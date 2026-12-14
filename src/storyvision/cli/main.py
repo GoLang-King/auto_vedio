@@ -76,6 +76,34 @@ def accept(
     console.print(f"[green]{shot_id} accepted candidate #{candidate}[/green]")
 
 
+@app.command("novel2video")
+def novel2video(
+    chapter: str = typer.Argument(..., help="章节文本文件路径"),
+    title: str = typer.Option("", help="章节标题（默认取文件名）"),
+    db: str = typer.Option("storyvision.db"),
+    out: str = typer.Option("./out"),
+    backend: str = typer.Option("tela", help="关键镜头视频后端：tela / wan"),
+    render_key_shots: bool = typer.Option(False, help="是否实渲染关键镜头视频（默认只出预览）"),
+):
+    """小说章节 → 镜头单 → 预览成片（MP4）。"""
+    from pathlib import Path as _P
+
+    from storyvision.core.pipeline.novel2video import PipelineOptions, run
+
+    text = _P(chapter).read_text(encoding="utf-8")
+    opts = PipelineOptions(
+        db=db, out_dir=_P(out), video_backend=backend, render_key_shots=render_key_shots,
+    )
+    with console.status("生成镜头单 + 预览…"):
+        report = run(text, title=title or _P(chapter).stem, opts=opts)
+    console.print(f"[green]chapter {report.chapter_id}[/green] "
+                  f"shots={report.shots} key={report.key_shots}")
+    if report.preview:
+        console.print(f"preview: {report.preview}")
+    for err in report.errors:
+        console.print(f"[red]error[/red] {err}")
+
+
 @app.command("check")
 def check(
     video: str = typer.Argument(..., help="待检 MP4"),
