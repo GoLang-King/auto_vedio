@@ -9,3 +9,8 @@ build/
 out/
 *.mp4
 *.safetensors
+
+# 生产产物
+artifacts/
+*.wav
+*.mp3

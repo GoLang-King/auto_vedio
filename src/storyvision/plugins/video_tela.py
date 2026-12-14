@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import time
@@ -20,6 +21,8 @@ from pathlib import Path
 
 from storyvision.core.backends.base import RenderRequest, RenderResult, VideoBackend
 from storyvision.plugins import registry
+
+_VRAM_RE = re.compile(r"peak_vram=([\d.]+)GiB")
 
 # tela 0.5.21 视频帧率；frames = 17k+5 序列，秒数向上取整到该序列
 TELA_FPS = 24
@@ -142,21 +145,45 @@ class TelaBackend(VideoBackend):
         self.steps = steps
 
     def health(self) -> bool:
-        return shutil.which(self.tela_bin) is not None
+        """tela 约定安装在 ~/.local/bin，PATH 未必含它。"""
+        if shutil.which(self.tela_bin):
+            return True
+        cand = Path.home() / ".local" / "bin" / "tela"
+        return cand.exists() and os.access(cand, os.X_OK)
+
+    def _resolved_bin(self) -> str:
+        if shutil.which(self.tela_bin):
+            return self.tela_bin
+        cand = Path.home() / ".local" / "bin" / "tela"
+        return str(cand) if cand.exists() else self.tela_bin
+
+    def _env(self) -> dict[str, str]:
+        env = os.environ.copy()
+        lib = str(Path.home() / ".local" / "lib" / "tela" / "lib")
+        if Path(lib).is_dir():
+            env["LD_LIBRARY_PATH"] = lib + ":" + env.get("LD_LIBRARY_PATH", "")
+        return env
 
     def _size_wh(self, size: str, aspect: str) -> str:
+        # custom_wh 由 RenderRequest.extra 直接给定，优先于预设
         w, h = SIZE_PRESETS.get((size, aspect), SIZE_PRESETS[("480p", "9:16")]).split("x")
         # 兜底：任何自定义预设都强制对齐到 32 的倍数
         return f"{int(w) // 32 * 32}x{int(h) // 32 * 32}"
 
     def _build_cmd(self, req: RenderRequest, out: Path) -> list[str]:
         checkpoint = resolve_checkpoint(self.checkpoint, Path(self.models_dir) if self.models_dir else None)
-        w, h = self._size_wh(req.size, req.aspect).split("x")
+        custom = req.extra.get("custom_wh")
+        if custom:
+            w = str(int(custom[0]) // 32 * 32)
+            h = str(int(custom[1]) // 32 * 32)
+        else:
+            w, h = self._size_wh(req.size, req.aspect).split("x")
 
         cmd = [
-            self.tela_bin, "render",
+            self._resolved_bin(), "render",
             "--checkpoint", checkpoint,
             "--quant", "dit=int8", "--quant", "text=int8",
+            "--vram-budget", "7gb",
             "--sampler", "piflow",
             "--steps", str(self.steps),
             "--shift", "12/3",
@@ -166,7 +193,7 @@ class TelaBackend(VideoBackend):
             "--cfg", "1.0",
             # H3 原生音频：DWD 路线直接出 32kHz 立体声，无需 Video VAE
             "--audio", "generate",
-            "--seed", "-1",
+            "--seed", str(req.extra.get("seed", -1)),
             "-o", str(out),
         ]
 
@@ -201,13 +228,19 @@ class TelaBackend(VideoBackend):
         cmd = self._build_cmd(req, out)
 
         t0 = time.monotonic()
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=req.extra.get("timeout_s", 3600))
+        proc = subprocess.run(
+            cmd, capture_output=True, text=True, env=self._env(),
+            timeout=req.extra.get("timeout_s", 3600),
+        )
         elapsed = time.monotonic() - t0
         if proc.returncode != 0 or not out.exists():
             return RenderResult(
                 shot_id=req.shot.shot_id, backend=self.name, elapsed_s=elapsed,
                 error=(proc.stderr or proc.stdout or "unknown")[-2000:],
             )
+        log = (proc.stdout or "") + (proc.stderr or "")
+        m = _VRAM_RE.search(log)
         return RenderResult(
             shot_id=req.shot.shot_id, backend=self.name, output=out, elapsed_s=elapsed,
+            peak_vram_mb=float(m.group(1)) * 1024 if m else None,
         )

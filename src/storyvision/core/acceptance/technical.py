@@ -34,7 +34,7 @@ def probe(path: str | Path) -> dict:
     out = subprocess.run(
         ["ffprobe", "-v", "error", "-print_format", "json",
          "-show_format", "-show_streams", str(path)],
-        capture_output=True, text=True, check=True,
+        capture_output=True, text=True, errors="replace", check=True,
     ).stdout
     return json.loads(out)
 
@@ -44,7 +44,7 @@ def check_black_frames(path: str | Path, threshold: float = -60.0) -> list[TechI
     proc = subprocess.run(
         ["ffmpeg", "-i", str(path), "-vf",
          f"blackdetect=d=0.1:pix_th={abs(threshold)}", "-an", "-f", "null", "-"],
-        capture_output=True, text=True,
+        capture_output=True, text=True, errors="replace",
     )
     issues = []
     for line in proc.stderr.splitlines():
@@ -63,7 +63,7 @@ def check_silence(path: str | Path, min_len: float = 2.0) -> list[TechIssue]:
     """异常静音检测：silencedetect。"""
     proc = subprocess.run(
         ["ffmpeg", "-i", str(path), "-af", f"silencedetect=n=-50dB:d={min_len}", "-f", "null", "-"],
-        capture_output=True, text=True,
+        capture_output=True, text=True, errors="replace",
     )
     issues = []
     for line in proc.stderr.splitlines():

@@ -123,5 +123,87 @@ def check(
     raise typer.Exit(1)
 
 
+@app.command("qc")
+def qc_cmd(
+    video: str = typer.Argument(..., help="待检 MP4"),
+    ass: str = typer.Option("", help="字幕 ASS 路径（可选）"),
+    out: str = typer.Option("./qc", help="报告输出目录"),
+):
+    """内容级质检：占位图 / 冻结 / 音频电平 / 音画同步 / 字幕。"""
+    from storyvision.core.acceptance.quality import run_full_qc
+
+    rep = run_full_qc(Path(video), ass=Path(ass) if ass else None)
+    d = Path(out)
+    rep.write(d / "qc_report.json", d / "qc_report.md")
+    console.print(f"结论：[{'green' if rep.ok else 'red'}]{'PASS' if rep.ok else 'FAIL'}[/]")
+    for c in rep.checks:
+        color = {"PASS": "green", "WARN": "yellow", "FAIL": "red"}[c.status]
+        console.print(f"  [{color}]{c.status}[/] {c.name}: {c.detail}")
+    raise typer.Exit(0 if rep.ok else 1)
+
+
+@app.command("produce")
+def produce_cmd(
+    story: str = typer.Argument(..., help="故事文本文件路径"),
+    title: str = typer.Option("", help="片名"),
+    workdir: str = typer.Option("./artifacts/demo", help="产物根目录"),
+    task_id: str = typer.Option("demo", help="任务 ID（断点续跑用）"),
+    width: int = typer.Option(480, help="输出宽（自动对齐 32）"),
+    height: int = typer.Option(864, help="输出高（自动对齐 32）"),
+    fps: int = typer.Option(24),
+    image_steps: int = typer.Option(6, help="关键帧采样步数"),
+    no_i2v: bool = typer.Option(False, help="禁用图生视频，仅用关键帧动态化"),
+    fresh: bool = typer.Option(False, help="清空任务状态，全量重跑"),
+):
+    """完整生产：分析 → 定妆 → 关键帧 → 配音 → 视频 → 剪辑 → QC。"""
+    from storyvision.core.pipeline.production import ProductionOptions, produce
+
+    wd = Path(workdir)
+    if fresh and (wd / "tasks.db").exists():
+        (wd / "tasks.db").unlink()
+    text = Path(story).read_text(encoding="utf-8")
+    opts = ProductionOptions(
+        workdir=wd, task_id=task_id, width=width, height=height, fps=fps,
+        image_steps=image_steps, enable_i2v=not no_i2v,
+    )
+    with console.status("生产进行中（真实关键帧 + 配音 + 剪辑）…"):
+        report = produce(text, opts, title=title or Path(story).stem)
+    s = report.summary()
+    console.print(f"[bold]{s['title'] or '未命名'}[/bold] 镜头 {s['shots']} "
+                  f"关键帧 {s['keyframes']} 片段 {s['clips']}")
+    console.print(f"成片：{s['final']}")
+    console.print(f"封面：{s['cover']}")
+    console.print(f"QC：[{'green' if report.qc_ok else 'red'}]{s['qc']}[/]  {report.qc_json}")
+    console.print(f"耗时：{s['timings'].get('total', 0)}s  GPU：{s['gpu_seconds']}s")
+    for err in report.errors:
+        console.print(f"[yellow]warn[/yellow] {err}")
+    raise typer.Exit(0 if report.qc_ok else 1)
+
+
+@app.command("tasks")
+def tasks_cmd(
+    workdir: str = typer.Option("./artifacts/demo"),
+    task_id: str = typer.Option("demo"),
+):
+    """查看任务执行状态与断点。"""
+    from storyvision.core.taskstore import TaskStore
+
+    ts = TaskStore(Path(workdir) / "tasks.db")
+    try:
+        table = Table(title=f"task {task_id}")
+        table.add_column("stage")
+        table.add_column("shot")
+        table.add_column("status")
+        table.add_column("elapsed", justify="right")
+        table.add_column("output", max_width=52)
+        for r in ts.rows(task_id):
+            table.add_row(r.stage, r.shot_id or "-", r.status,
+                          f"{r.elapsed_s:.1f}s", r.output_path[-52:])
+        console.print(table)
+        console.print(json.dumps(ts.summary(task_id), ensure_ascii=False))
+    finally:
+        ts.close()
+
+
 if __name__ == "__main__":
     app()
