@@ -99,12 +99,14 @@ def run(chapter_text: str, title: str = "未命名", opts: PipelineOptions | Non
     clips: list[Path] = []
     seg_dir = opts.out_dir / f"ch{chapter_id:04d}" / "segments"
     seg_dir.mkdir(parents=True, exist_ok=True)
+    frame_paths: dict[str, Path] = {}
     for card in cards:
         store.set_status(card.shot_id, ShotStatus.PENDING)
         # 占位静帧：真实流程中此处是 Qwen-Image-2.1 定妆/关键帧产物
         placeholder = seg_dir / f"{card.shot_id}_frame.png"
         if not placeholder.exists():
             _placeholder_frame(card, placeholder)
+        frame_paths[card.shot_id] = placeholder
         clip = seg_dir / f"{card.shot_id}.mp4"
         ken_burns_still(placeholder, card.duration_s, clip)
         clips.append(clip)
@@ -124,7 +126,10 @@ def run(chapter_text: str, title: str = "未命名", opts: PipelineOptions | Non
                 report.errors.append(f"{card.shot_id}: 预算超限，跳过")
                 continue
             store.set_status(card.shot_id, ShotStatus.RENDERING, backend.name)
-            req = _render_request(card, opts, {"out_dir": str(opts.out_dir / "tela")})
+            req = _render_request(card, opts, {
+                "out_dir": str(opts.out_dir / "tela"),
+                "placeholder_frame": str(frame_paths.get(card.shot_id, "")),
+            })
             result = backend.render(req)
             guard.record(card.shot_id)
             if result.error:
@@ -166,9 +171,21 @@ def _make_backend(opts: PipelineOptions):
 def _render_request(card: ShotCard, opts: PipelineOptions, extra: dict) -> "object":
     from storyvision.core.backends.base import RenderRequest
 
+    # 首尾帧：优先用镜头卡上的引用，其次用预览阶段生成的占位帧。
+    # FL2VA 后端硬性要求至少一个关键帧，缺帧会在 render() 里抛错。
+    first = card.first_frame_ref
+    last = card.last_frame_ref
+    if not first and not last:
+        placeholder = extra.get("placeholder_frame")
+        if placeholder and Path(placeholder).exists():
+            first = str(placeholder)
+
     return RenderRequest(
         shot=card, size=opts.size, aspect=opts.aspect,
-        duration_s=card.duration_s, extra=extra,
+        duration_s=card.duration_s,
+        first_frame=Path(first) if first else None,
+        last_frame=Path(last) if last else None,
+        extra=extra,
     )
 
 
