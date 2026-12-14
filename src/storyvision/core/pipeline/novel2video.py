@@ -100,6 +100,7 @@ def run(chapter_text: str, title: str = "未命名", opts: PipelineOptions | Non
     seg_dir = opts.out_dir / f"ch{chapter_id:04d}" / "segments"
     seg_dir.mkdir(parents=True, exist_ok=True)
     frame_paths: dict[str, Path] = {}
+    order: dict[str, int] = {}   # shot_id → 在 clips 中的下标，渲染成功后就地替换
     for card in cards:
         store.set_status(card.shot_id, ShotStatus.PENDING)
         # 占位静帧：真实流程中此处是 Qwen-Image-2.1 定妆/关键帧产物
@@ -109,6 +110,7 @@ def run(chapter_text: str, title: str = "未命名", opts: PipelineOptions | Non
         frame_paths[card.shot_id] = placeholder
         clip = seg_dir / f"{card.shot_id}.mp4"
         ken_burns_still(placeholder, card.duration_s, clip)
+        order[card.shot_id] = len(clips)
         clips.append(clip)
         cand_id = store.add_candidate(card.shot_id, str(clip), "preview", accepted=True)
         store.accept_candidate(card.shot_id, cand_id)  # 同步 record.selected
@@ -116,6 +118,7 @@ def run(chapter_text: str, title: str = "未命名", opts: PipelineOptions | Non
         bus.emit("shot.accepted", {"shot_id": card.shot_id, "path": str(clip)})
 
     # 4. 关键镜头视频生成（可选；默认关，Sprint 2 打开）
+    rendered: dict[str, Path] = {}
     if opts.render_key_shots:
         backend = _make_backend(opts)
         guard = BudgetGuard(store)
@@ -139,6 +142,9 @@ def run(chapter_text: str, title: str = "未命名", opts: PipelineOptions | Non
             else:
                 cand_id = store.add_candidate(card.shot_id, str(result.output), backend.name)
                 store.set_status(card.shot_id, ShotStatus.CANDIDATES, backend.name)
+                # 已渲染的关键镜头替换掉占位预览片段，成片里就是真视频
+                rendered[card.shot_id] = result.output
+                clips[order[card.shot_id]] = result.output
                 bus.emit("shot.candidates", {"shot_id": card.shot_id, "candidate_id": cand_id})
 
     # 5. 拼接预览
