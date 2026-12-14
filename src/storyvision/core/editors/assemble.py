@@ -255,8 +255,13 @@ def mux_final(
     out: Path,
     *,
     crf: int = 18,
+    loudnorm: bool = True,
 ) -> Path:
-    """合成最终成片：视频 + 音频 + 烧录字幕。"""
+    """合成最终成片：视频 + 音频 + 烧录字幕。
+
+    loudnorm 把整体响度拉到 -16 LUFS（网络视频通行标准），
+    避免 TTS 音量偏低导致成片整体过轻。
+    """
     out.parent.mkdir(parents=True, exist_ok=True)
     cmd = ["ffmpeg", "-y", "-i", str(video), "-i", str(audio)]
     if ass and Path(ass).exists():
@@ -266,11 +271,52 @@ def mux_final(
         cmd += ["-c:v", "libx264", "-preset", "medium", "-crf", str(crf), "-pix_fmt", "yuv420p"]
     else:
         cmd += ["-c:v", "copy"]
+    af = "loudnorm=I=-16:TP=-1.5:LRA=11" if loudnorm else "anull"
     cmd += [
+        "-af", af,
         "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
         "-shortest", "-movflags", "+faststart", str(out),
     ]
     run(cmd)
+    return out
+
+
+def ambient_bed(out: Path, *, duration: float, level_db: float = -31.0) -> Path:
+    """合成低噪声环境底噪（棕噪声 + 低通），填补无 BGM 时的死寂感。
+
+    不是伪造音乐：这是真实的物理噪声信号，作用等同于片场房间底噪。
+    """
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fade_out = max(0.5, duration - 2.0)
+    af = (
+        f"lowpass=f=260,highpass=f=45,"
+        f"volume={level_db}dB,"
+        f"afade=t=in:st=0:d=1.2,"
+        f"afade=t=out:st={fade_out:.2f}:d=2.0"
+    )
+    run([
+        "ffmpeg", "-y", "-f", "lavfi",
+        "-i", f"anoisesrc=color=brown:amplitude=0.35:d={duration:.3f}:seed=7",
+        "-af", af, "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2", str(out),
+    ])
+    return out
+
+
+def mix_bgm(voice_track: Path, bgm: Path, out: Path, *, duration: float,
+            bgm_db: float = -18.0) -> Path:
+    """人声轨 + 背景音乐，BGM 循环到成片长度并压低。"""
+    out.parent.mkdir(parents=True, exist_ok=True)
+    run([
+        "ffmpeg", "-y",
+        "-i", str(voice_track),
+        "-stream_loop", "-1", "-i", str(bgm),
+        "-filter_complex",
+        f"[1:a]aformat=sample_rates=48000:channel_layouts=stereo,"
+        f"volume={bgm_db}dB,atrim=0:{duration:.3f}[b];"
+        f"[0:a][b]amix=inputs=2:normalize=0:duration=first[out]",
+        "-map", "[out]", "-t", f"{duration:.3f}",
+        "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2", str(out),
+    ])
     return out
 
 

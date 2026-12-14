@@ -153,6 +153,7 @@ def produce_cmd(
     fps: int = typer.Option(24),
     image_steps: int = typer.Option(6, help="关键帧采样步数"),
     no_i2v: bool = typer.Option(False, help="禁用图生视频，仅用关键帧动态化"),
+    bgm: str = typer.Option("", help="背景音乐路径（留空则合成环境底噪）"),
     fresh: bool = typer.Option(False, help="清空任务状态，全量重跑"),
 ):
     """完整生产：分析 → 定妆 → 关键帧 → 配音 → 视频 → 剪辑 → QC。"""
@@ -164,7 +165,7 @@ def produce_cmd(
     text = Path(story).read_text(encoding="utf-8")
     opts = ProductionOptions(
         workdir=wd, task_id=task_id, width=width, height=height, fps=fps,
-        image_steps=image_steps, enable_i2v=not no_i2v,
+        image_steps=image_steps, enable_i2v=not no_i2v, bgm_path=bgm,
     )
     with console.status("生产进行中（真实关键帧 + 配音 + 剪辑）…"):
         report = produce(text, opts, title=title or Path(story).stem)

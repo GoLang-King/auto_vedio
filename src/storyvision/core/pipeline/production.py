@@ -43,6 +43,10 @@ class ProductionOptions:
     allow_placeholder: bool = False
     # 是否启用图生视频（关闭则用关键帧 + 运动镜头，须在报告中标注）
     enable_i2v: bool = True
+    # 背景音乐：给路径则混入；留空则合成环境底噪，避免成片死寂
+    bgm_path: str = ""
+    bgm_db: float = -18.0
+    ambient_db: float = -31.0
     style_suffix: str = (
         "cinematic film still, 35mm lens, shallow depth of field, "
         "natural film grain, muted teal and amber color grade, high detail"
@@ -516,6 +520,22 @@ def _run_stages(
     audio_path = ed.place_audio_tracks(
         global_tracks, dirs["audio"] / "full_mix.wav", total_dur=total_dur
     )
+
+    # 音乐层：有 BGM 用 BGM，否则合成环境底噪（真实噪声信号，非伪造音乐）
+    if opts.bgm_path and Path(opts.bgm_path).exists():
+        audio_path = ed.mix_bgm(
+            audio_path, Path(opts.bgm_path),
+            dirs["audio"] / "full_with_bgm.wav",
+            duration=total_dur, bgm_db=opts.bgm_db,
+        )
+    else:
+        bed = ed.ambient_bed(
+            dirs["audio"] / "ambient.wav", duration=total_dur, level_db=opts.ambient_db
+        )
+        audio_path = ed.mix_bgm(
+            audio_path, bed, dirs["audio"] / "full_with_bed.wav",
+            duration=total_dur, bgm_db=0.0,
+        )
 
     # 字幕：按全局时间轴
     cues: list[Cue] = []
