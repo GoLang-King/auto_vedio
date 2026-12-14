@@ -1,7 +1,13 @@
 """TelaBackend 实装：subprocess 调 `tela render`（CLI 单镜头路线）。
 
-命令骨架以官方 cli.md 为准；本实现把参数拼装隔离在 _build_cmd()，
-上游升级改这一个函数即可（插件化约定）。
+参数表以 tela 0.5.21 `tela render --help` 实测为准：
+- 输出是 `-o`，不是 `--out`
+- 模型根目录是 `--models`，不是 `--models-dir`
+- 没有 `--duration`；时长由 `--frames N` 决定（24 fps，N 会被向上取整到 17k+5）
+- pi-H3 1.5 走 `--dwd-adapter <file>`，且必须 `--cfg 1.0`、`--sampler piflow`
+- `--checkpoint` 不做别名解析，必须是 `diffusion_models/` 下的真实文件名
+
+上游升级只改 `_build_cmd()` 与 `resolve_checkpoint()` 两个函数。
 """
 
 from __future__ import annotations
@@ -15,8 +21,99 @@ from pathlib import Path
 from storyvision.core.backends.base import RenderRequest, RenderResult, VideoBackend
 from storyvision.plugins import registry
 
-# FL2VA 检查点（首尾帧模式）；用户可用 STORYVISION_TELA_CHECKPOINT 覆盖
-DEFAULT_FL2VA_CKPT = os.environ.get("STORYVISION_TELA_CHECKPOINT", "minimax-h3-fl2va-int8")
+# tela 0.5.21 视频帧率；frames = 17k+5 序列，秒数向上取整到该序列
+TELA_FPS = 24
+
+# 默认 FL2VA INT8 检查点（tela 官方 DWD 示例所用）
+DEFAULT_CHECKPOINT = "minimax_h3_fl2va_pruned_int8_convrot.safetensors"
+# 默认 pi-H3 1.5 2-step DWD adapter
+DEFAULT_DWD_ADAPTER = "pi_h3_1_5_2step_dwd_adapter_int8_convrot.safetensors"
+
+# 画幅预设：(size, aspect) → WxH。tela 只认 WxH 或 <megapixels>
+SIZE_PRESETS = {
+    ("480p", "9:16"): "480x854",
+    ("480p", "16:9"): "854x480",
+    ("720p", "9:16"): "720x1280",
+    ("720p", "16:9"): "1280x720",
+}
+
+
+def frames_for_duration(duration_s: float, fps: int = TELA_FPS) -> int:
+    """秒 → tela 合法帧数（17k+5，向上取整）。
+
+    tela 的 `round_up_frames()` 会把任意 N 向上取整到 17k+5，
+    这里提前算好，避免实际帧数与预期不符。
+    """
+    want = max(5, int(round(duration_s * fps)))
+    k = 0
+    while 17 * k + 5 < want:
+        k += 1
+    return 17 * k + 5
+
+
+def resolve_checkpoint(name: str, models_dir: Path | None = None) -> str:
+    """把 checkpoint 名解析成 `diffusion_models/` 下真实存在的文件名。
+
+    解析顺序：
+    1. 已是绝对路径且存在 → 原样返回
+    2. 在 models_dir/diffusion_models 下精确命中 → 返回文件名
+    3. 前缀匹配（如 `fl2va` 命中唯一文件）→ 返回该文件名
+    4. 都不命中 → 原样返回，让 tela 自己报错（错误信息里带搜索路径，便于诊断）
+    """
+    p = Path(name)
+    if p.is_absolute() and p.exists():
+        return str(p)
+
+    roots: list[Path] = []
+    if models_dir:
+        roots.append(Path(models_dir) / "diffusion_models")
+    env_dir = os.environ.get("TELA_MODELS")
+    if env_dir:
+        roots.append(Path(env_dir) / "diffusion_models")
+    roots.append(Path.home() / ".tela" / "models" / "diffusion_models")
+
+    for root in roots:
+        if not root.is_dir():
+            continue
+        exact = root / name
+        if exact.exists():
+            return name
+        hits = sorted(f.name for f in root.glob("*.safetensors") if name.lower() in f.name.lower())
+        if len(hits) == 1:
+            return hits[0]
+        if len(hits) > 1:
+            # 多个候选：取名字最短的（最接近用户意图），其余留给用户显式指定
+            return min(hits, key=len)
+    return name
+
+
+def resolve_dwd_adapter(name: str, models_dir: Path | None = None) -> str | None:
+    """解析 pi-H3 DWD adapter 文件名；找不到返回 None（退化为普通 VAE 解码路线）。"""
+    if not name:
+        return None
+    p = Path(name)
+    if p.is_absolute():
+        return str(p) if p.exists() else None
+
+    roots: list[Path] = []
+    for base in (
+        Path(models_dir) if models_dir else None,
+        Path(os.environ["TELA_MODELS"]) if os.environ.get("TELA_MODELS") else None,
+        Path.home() / ".tela" / "models",
+    ):
+        if base is None:
+            continue
+        roots.extend([base / "dwd_adapters", base / "loras"])
+
+    for root in roots:
+        if not root.is_dir():
+            continue
+        if (root / name).exists():
+            return str(root / name)
+        hits = sorted(f for f in root.glob("*.safetensors") if name.lower() in f.name.lower())
+        if hits:
+            return str(min(hits, key=lambda f: len(f.name)))
+    return None
 
 
 @registry.register("video_backend", "tela")
@@ -29,37 +126,57 @@ class TelaBackend(VideoBackend):
         tela_bin: str | None = None,
         models_dir: str | None = None,
         checkpoint: str | None = None,
+        dwd_adapter: str | None = None,
+        steps: int = 2,
     ):
         self.tela_bin = tela_bin or os.environ.get("STORYVISION_TELA_BIN", "tela")
         self.models_dir = models_dir or os.environ.get("TELA_MODELS")
-        self.checkpoint = checkpoint or os.environ.get("STORYVISION_TELA_CHECKPOINT", DEFAULT_FL2VA_CKPT)
+        self.checkpoint = checkpoint or os.environ.get(
+            "STORYVISION_TELA_CHECKPOINT", DEFAULT_CHECKPOINT
+        )
+        self.dwd_adapter = dwd_adapter if dwd_adapter is not None else os.environ.get(
+            "STORYVISION_TELA_DWD_ADAPTER", DEFAULT_DWD_ADAPTER
+        )
+        self.steps = steps
 
     def health(self) -> bool:
         return shutil.which(self.tela_bin) is not None
 
     def _size_wh(self, size: str, aspect: str) -> str:
-        """480p + 9:16 → WxH 字符串。"""
-        presets = {
-            ("480p", "9:16"): "480x854",
-            ("480p", "16:9"): "854x480",
-            ("720p", "9:16"): "720x1280",
-            ("720p", "16:9"): "1280x720",
-        }
-        return presets.get((size, aspect), "480x854")
+        return SIZE_PRESETS.get((size, aspect), SIZE_PRESETS[("480p", "9:16")])
 
     def _build_cmd(self, req: RenderRequest, out: Path) -> list[str]:
-        cmd = [self.tela_bin, "render", "--checkpoint", self.checkpoint,
-               "--size", self._size_wh(req.size, req.aspect),
-               "--duration", str(req.duration_s),
-               "--out", str(out)]
+        checkpoint = resolve_checkpoint(self.checkpoint, Path(self.models_dir) if self.models_dir else None)
+        w, h = self._size_wh(req.size, req.aspect).split("x")
+
+        cmd = [
+            self.tela_bin, "render",
+            "--checkpoint", checkpoint,
+            "--quant", "dit=int8", "--quant", "text=int8",
+            "--sampler", "piflow",
+            "--steps", str(self.steps),
+            "--shift", "12/3",
+            "--spark", "on",
+            "--width", w, "--height", h,
+            "--frames", str(frames_for_duration(req.duration_s)),
+            "--cfg", "1.0",
+            "--audio", "none",
+            "--seed", "-1",
+            "-o", str(out),
+        ]
+
+        adapter = resolve_dwd_adapter(self.dwd_adapter, Path(self.models_dir) if self.models_dir else None)
+        if adapter:
+            # DWD 路线跳过 Video VAE 解码，8GB 显存关键；必须单趟，不能开窗口
+            cmd += ["--dwd-adapter", adapter, "--lora", "none"]
+        if self.models_dir:
+            cmd += ["--models", self.models_dir]
         if req.first_frame:
             cmd += ["--first-frame", str(req.first_frame)]
         if req.last_frame:
             cmd += ["--last-frame", str(req.last_frame)]
         if req.shot.action:
             cmd += ["--prompt", req.shot.action]
-        if self.models_dir:
-            cmd += ["--models-dir", self.models_dir]
         return cmd
 
     def render(self, req: RenderRequest) -> RenderResult:

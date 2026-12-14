@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import importlib
 import pkgutil
+import sys
 from collections import defaultdict
 from pathlib import Path
 from typing import Any, Callable
@@ -42,13 +43,21 @@ class Registry:
         return {k: dict(v) for k, v in self._plugins.items()}
 
     def autoload(self, package_name: str = "storyvision.plugins") -> None:
-        """导入 plugins/ 下所有模块，触发 @registry.register 装饰器。"""
+        """导入 plugins/ 下所有模块，触发 @registry.register 装饰器。
+
+        幂等：重复调用不会因 duplicate plugin 抛错。
+        """
         pkg = importlib.import_module(package_name)
         pkg_path = Path(pkg.__file__).parent
         for mod in pkgutil.iter_modules([str(pkg_path)]):
             if mod.name.startswith("_"):
                 continue
+            if mod.name in sys.modules:
+                continue
             importlib.import_module(f"{package_name}.{mod.name}")
 
 
 registry = Registry()
+
+# 生产路径依赖：导入本模块即完成插件发现，调用方无需记得手动 autoload。
+registry.autoload()

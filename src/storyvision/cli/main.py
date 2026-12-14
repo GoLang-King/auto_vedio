@@ -80,10 +80,11 @@ def accept(
 def novel2video(
     chapter: str = typer.Argument(..., help="章节文本文件路径"),
     title: str = typer.Option("", help="章节标题（默认取文件名）"),
-    db: str = typer.Option("storyvision.db"),
-    out: str = typer.Option("./out"),
-    backend: str = typer.Option("tela", help="关键镜头视频后端：tela / wan"),
+    db: str = typer.Option("", help="SQLite 路径（默认取 storyvision.yaml 的 storage.db）"),
+    out: str = typer.Option("", help="产物目录（默认取 storyvision.yaml 的 storage.artifacts）"),
+    backend: str = typer.Option("", help="关键镜头视频后端：tela / wan（默认取配置）"),
     render_key_shots: bool = typer.Option(False, help="是否实渲染关键镜头视频（默认只出预览）"),
+    config: str = typer.Option("", help="storyvision.yaml 路径（默认 cwd 下查找）"),
 ):
     """小说章节 → 镜头单 → 预览成片（MP4）。"""
     from pathlib import Path as _P
@@ -91,8 +92,12 @@ def novel2video(
     from storyvision.core.pipeline.novel2video import PipelineOptions, run
 
     text = _P(chapter).read_text(encoding="utf-8")
-    opts = PipelineOptions(
-        db=db, out_dir=_P(out), video_backend=backend, render_key_shots=render_key_shots,
+    opts = PipelineOptions.from_config(
+        db=db or None,
+        out_dir=_P(out) if out else None,
+        video_backend=backend or None,
+        render_key_shots=render_key_shots,
+        config_path=config or None,
     )
     with console.status("生成镜头单 + 预览…"):
         report = run(text, title=title or _P(chapter).stem, opts=opts)

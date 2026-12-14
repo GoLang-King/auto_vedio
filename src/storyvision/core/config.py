@@ -12,11 +12,17 @@ from typing import Any
 import yaml
 
 _DEFAULTS: dict[str, Any] = {
-    "llm": {"provider": "openai_compat", "model": "", "base_url": ""},
+    "llm": {"provider": "openai_compat", "model": "", "base_url": "", "api_key": ""},
     "image": {"backend": "qwen_image", "comfyui_url": "http://127.0.0.1:8188"},
-    "video": {"default_backend": "tela", "fallback_backend": "wan"},
+    "video": {"default_backend": "tela", "fallback_backend": "wan", "size": "480p", "aspect": "9:16"},
     "tts": {"backend": "cosyvoice"},
-    "tela": {"bin": "tela", "models_dir": None},
+    "tela": {
+        "bin": "tela",
+        "models_dir": None,
+        "checkpoint": "minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+        "dwd_adapter": "pi_h3_1_5_2step_dwd_adapter_int8_convrot.safetensors",
+        "steps": 2,
+    },
     "storage": {"db": "storyvision.db", "artifacts": "./out"},
     "budget": {"max_retries_per_shot": 3, "max_cost_per_chapter": 1.0},
 }
@@ -32,8 +38,15 @@ def _deep_merge(base: dict, override: dict) -> dict:
     return out
 
 
+def _shallow_copy_defaults() -> dict[str, Any]:
+    """默认值深拷贝，避免调用方就地修改污染全局。"""
+    import copy
+
+    return copy.deepcopy(_DEFAULTS)
+
+
 def load_config(path: str | Path | None = None) -> dict[str, Any]:
-    cfg = dict(_DEFAULTS)
+    cfg = _shallow_copy_defaults()
     if path is None:
         path = Path("storyvision.yaml")
     p = Path(path)

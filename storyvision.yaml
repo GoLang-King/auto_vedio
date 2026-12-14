@@ -1,0 +1,33 @@
+# StoryVision 本地配置（默认值即本机实测可用配置）
+# 优先级：STORYVISION_* 环境变量 > 本文件 > 代码内置默认
+
+llm:
+  provider: openai_compat
+  # 本机 relay：把任意模型名改写到上游唯一可用的 qwen4-35b-a3b，并关闭思考链
+  base_url: http://127.0.0.1:8899/v1
+  model: qwen4-35b-a3b
+  api_key: ideal@2026
+
+video:
+  default_backend: tela
+  fallback_backend: wan
+  size: 480p
+  aspect: 9:16
+
+tela:
+  bin: tela
+  # None = 用 $TELA_MODELS，默认 ~/.tela/models
+  models_dir: null
+  # 必须是 diffusion_models/ 下的真实文件名，tela 不做别名解析
+  checkpoint: minimax_h3_fl2va_pruned_int8_convrot.safetensors
+  # pi-H3 1.5 2-step DWD adapter：跳过 Video VAE 解码，8GB 显存关键
+  dwd_adapter: pi_h3_1_5_2step_dwd_adapter_int8_convrot.safetensors
+  steps: 2
+
+storage:
+  db: storyvision.db
+  artifacts: ./out
+
+budget:
+  max_retries_per_shot: 3
+  max_cost_per_chapter: 1.0

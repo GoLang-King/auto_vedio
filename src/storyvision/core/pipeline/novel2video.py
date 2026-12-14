@@ -12,6 +12,7 @@ from pathlib import Path
 
 from storyvision.core.events import bus
 from storyvision.core.models.llm import chapter_to_shot_cards
+from storyvision.core.shot_manager.budget import BudgetGuard
 from storyvision.core.shot_manager.shot import ShotCard, ShotRecord, ShotStatus
 from storyvision.core.shot_manager.store import Store
 from storyvision.plugins import registry
@@ -25,9 +26,26 @@ class PipelineOptions:
     render_key_shots: bool = False  # 首版默认只出预览，不实渲染视频
     size: str = "480p"
     aspect: str = "9:16"
+    config_path: str | None = None  # storyvision.yaml 路径；None 时按 cwd 查找
 
     def __post_init__(self) -> None:
         self.out_dir = Path(self.out_dir)
+
+    @classmethod
+    def from_config(cls, **overrides) -> "PipelineOptions":
+        """从 storyvision.yaml + 环境变量构造；显式 overrides 优先级最高。"""
+        from storyvision.core.config import load_config
+
+        cfg = load_config(overrides.pop("config_path", None))
+        defaults = dict(
+            db=cfg["storage"]["db"],
+            out_dir=Path(cfg["storage"]["artifacts"]),
+            video_backend=cfg["video"]["default_backend"],
+            size=cfg["video"]["size"],
+            aspect=cfg["video"]["aspect"],
+        )
+        defaults.update({k: v for k, v in overrides.items() if v is not None})
+        return cls(**defaults)
 
 
 @dataclass
@@ -97,19 +115,26 @@ def run(chapter_text: str, title: str = "未命名", opts: PipelineOptions | Non
 
     # 4. 关键镜头视频生成（可选；默认关，Sprint 2 打开）
     if opts.render_key_shots:
-        backend_cls = registry.get("video_backend", opts.video_backend)
-        backend = backend_cls()
+        backend = _make_backend(opts)
+        guard = BudgetGuard(store)
         for card in cards:
             if not card.is_key_shot:
                 continue
-            req_kwargs: dict = {}
-            result = backend.render(_render_request(card, opts, req_kwargs))
+            if not guard.can_retry(card.shot_id):
+                report.errors.append(f"{card.shot_id}: 预算超限，跳过")
+                continue
+            store.set_status(card.shot_id, ShotStatus.RENDERING, backend.name)
+            req = _render_request(card, opts, {"out_dir": str(opts.out_dir / "tela")})
+            result = backend.render(req)
+            guard.record(card.shot_id)
             if result.error:
+                store.set_status(card.shot_id, ShotStatus.FAILED, backend.name)
                 report.errors.append(f"{card.shot_id}: {result.error}")
                 bus.emit("shot.failed", {"shot_id": card.shot_id, "error": result.error})
             else:
-                store.add_candidate(card.shot_id, str(result.output), backend.name)
-                bus.emit("shot.candidates", {"shot_id": card.shot_id})
+                cand_id = store.add_candidate(card.shot_id, str(result.output), backend.name)
+                store.set_status(card.shot_id, ShotStatus.CANDIDATES, backend.name)
+                bus.emit("shot.candidates", {"shot_id": card.shot_id, "candidate_id": cand_id})
 
     # 5. 拼接预览
     preview = opts.out_dir / f"ch{chapter_id:04d}" / "preview.mp4"
@@ -117,6 +142,24 @@ def run(chapter_text: str, title: str = "未命名", opts: PipelineOptions | Non
     _make_preview(clips, [], preview)
     report.preview = preview
     return report
+
+
+def _make_backend(opts: PipelineOptions):
+    """按配置实例化视频后端；tela 后端把 checkpoint/adapter/models_dir 传下去。"""
+    from storyvision.core.config import load_config
+
+    backend_cls = registry.get("video_backend", opts.video_backend)
+    if backend_cls.name != "tela":
+        return backend_cls()
+
+    cfg = load_config(opts.config_path)["tela"]
+    return backend_cls(
+        tela_bin=cfg.get("bin"),
+        models_dir=cfg.get("models_dir"),
+        checkpoint=cfg.get("checkpoint"),
+        dwd_adapter=cfg.get("dwd_adapter"),
+        steps=int(cfg.get("steps", 2)),
+    )
 
 
 def _render_request(card: ShotCard, opts: PipelineOptions, extra: dict) -> "object":

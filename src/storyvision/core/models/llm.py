@@ -102,11 +102,31 @@ def chapter_to_shot_cards(
 ) -> list[ShotCard]:
     """小说章节 → 校验过的镜头单。
 
-    环境变量：STORYVISION_LLM_MODEL / STORYVISION_LLM_BASE_URL / OPENAI_API_KEY（或对应 KEY 变量）
+    解析顺序：显式参数 > storyvision.yaml > 环境变量 > 内置默认。
+    环境变量：STORYVISION_LLM_MODEL / STORYVISION_LLM_BASE_URL / STORYVISION_LLM_API_KEY
     """
-    model = model or os.environ.get("STORYVISION_LLM_MODEL", "deepseek-chat")
-    base_url = base_url or os.environ.get("STORYVISION_LLM_BASE_URL", "https://api.deepseek.com/v1")
-    api_key = api_key or os.environ.get("STORYVISION_LLM_API_KEY") or os.environ.get("OPENAI_API_KEY", "")
+    from storyvision.core.config import load_config
+
+    cfg_llm = load_config().get("llm", {})
+    model = (
+        model
+        or os.environ.get("STORYVISION_LLM_MODEL")
+        or cfg_llm.get("model")
+        or "deepseek-chat"
+    )
+    base_url = (
+        base_url
+        or os.environ.get("STORYVISION_LLM_BASE_URL")
+        or cfg_llm.get("base_url")
+        or "https://api.deepseek.com/v1"
+    )
+    api_key = (
+        api_key
+        or os.environ.get("STORYVISION_LLM_API_KEY")
+        or os.environ.get("OPENAI_API_KEY")
+        or cfg_llm.get("api_key")
+        or ""
+    )
 
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
