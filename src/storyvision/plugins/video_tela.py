@@ -29,10 +29,12 @@ DEFAULT_CHECKPOINT = "minimax_h3_fl2va_pruned_int8_convrot.safetensors"
 # 默认 pi-H3 1.5 2-step DWD adapter
 DEFAULT_DWD_ADAPTER = "pi_h3_1_5_2step_dwd_adapter_int8_convrot.safetensors"
 
-# 画幅预设：(size, aspect) → WxH。tela 只认 WxH 或 <megapixels>
+# 画幅预设：(size, aspect) → WxH。
+# 硬约束：tela 要求宽高均为 32 的正整数倍（否则报
+# "the output size WxH is not a positive multiple of 32"）。
 SIZE_PRESETS = {
-    ("480p", "9:16"): "480x854",
-    ("480p", "16:9"): "854x480",
+    ("480p", "9:16"): "480x864",
+    ("480p", "16:9"): "864x480",
     ("720p", "9:16"): "720x1280",
     ("720p", "16:9"): "1280x720",
 }
@@ -143,7 +145,9 @@ class TelaBackend(VideoBackend):
         return shutil.which(self.tela_bin) is not None
 
     def _size_wh(self, size: str, aspect: str) -> str:
-        return SIZE_PRESETS.get((size, aspect), SIZE_PRESETS[("480p", "9:16")])
+        w, h = SIZE_PRESETS.get((size, aspect), SIZE_PRESETS[("480p", "9:16")]).split("x")
+        # 兜底：任何自定义预设都强制对齐到 32 的倍数
+        return f"{int(w) // 32 * 32}x{int(h) // 32 * 32}"
 
     def _build_cmd(self, req: RenderRequest, out: Path) -> list[str]:
         checkpoint = resolve_checkpoint(self.checkpoint, Path(self.models_dir) if self.models_dir else None)
