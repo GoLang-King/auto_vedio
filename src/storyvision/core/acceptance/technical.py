@@ -76,10 +76,23 @@ def check_silence(path: str | Path, min_len: float = 2.0) -> list[TechIssue]:
     return issues
 
 
+def check_streams(path: str | Path) -> list[TechIssue]:
+    """输出规格检查：必须同时具备视频流与音频流。"""
+    info = probe(path)
+    kinds = {s.get("codec_type") for s in info.get("streams", [])}
+    issues = []
+    if "video" not in kinds:
+        issues.append(TechIssue("spec", 0.0, "缺少视频流"))
+    if "audio" not in kinds:
+        issues.append(TechIssue("spec", 0.0, "缺少音频流"))
+    return issues
+
+
 def technical_check(path: str | Path) -> TechReport:
     report = TechReport(path=str(path))
     report.issues.extend(check_black_frames(path))
     report.issues.extend(check_silence(path))
+    report.issues.extend(check_streams(path))
     return report
 
 
