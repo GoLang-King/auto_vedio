@@ -312,6 +312,10 @@
 5. **镜头级可恢复**：每个镜头是独立任务，可单独重做（新增）
 6. **预算感知**：记录成本、重试、废片率（新增）
 7. **本地优先**：素材留在本机，坏一镜只返工一镜（新增）
+8. **防重构三支柱**（v3.1 新增）：
+   - **插件注册表**：新功能 = `plugins/` 下新文件 + `@registry.register(kind, name)`，`autoload()` 自动发现；kind 约定 `video_backend` / `pipeline` / `acceptance` / `tts` / `image` / `publisher` / `asset_source`
+   - **事件总线**：生产者只 emit（如 `shot.accepted`），消费者按需订阅；加 QC/通知/统计不动渲染代码
+   - **配置外置**：`storyvision.yaml` + `STORYVISION_*` 环境变量覆盖；新后端/新参数进配置默认值，不改调用方
 
 ### 5.2 技术栈建议（修订版）
 
@@ -337,7 +341,13 @@
 
 ```
 storyvision/
+├── plugins/                 # ★ 插件目录：新增功能只加文件，不改核心（v3.1）
+│   ├── __init__.py          #   Registry + autoload
+│   ├── video_tela.py        #   @registry.register("video_backend", "tela")
+│   └── video_wan.py         #   @registry.register("video_backend", "wan")
 ├── core/
+│   ├── events.py            # ★ 事件总线（v3.1）
+│   ├── config.py            # ★ 配置加载：YAML + 环境变量（v3.1）
 │   ├── workflow/          # 工作流引擎
 │   │   ├── dag.py         # DAG 定义与执行
 │   │   ├── nodes.py       # 节点类型
@@ -345,12 +355,10 @@ storyvision/
 │   ├── models/            # 模型适配器
 │   │   ├── llm.py         # LLM 统一接口（Instructor 结构化输出）
 │   │   ├── image_gen.py   # 图像生成适配（Qwen-Image-2.1）
-│   │   ├── video_gen.py   # 视频生成适配（Tela/Wan2.2/HunyuanVideo-1.5/LTX-2）
+│   │   ├── video_gen.py   # 视频生成适配（经 registry 取后端）
 │   │   └── tts.py         # TTS 适配（CosyVoice）
-│   ├── backends/          # 视频生成后端（新增）
-│   │   ├── tela.py        # TelaVideoBackend（本地关键镜头渲染器）
-│   │   ├── wan.py         # WanVideoBackend（云端关键镜头渲染器）
-│   │   └── base.py        # 后端抽象基类
+│   ├── backends/          # 后端抽象基类（具体实现在 plugins/）
+│   │   └── base.py        # VideoBackend / RenderRequest / RenderResult
 │   ├── pipeline/          # 核心流水线
 │   │   ├── novel2video.py # 小说转视频
 │   │   ├── template2video.py # 模板转视频

@@ -44,10 +44,16 @@ jianji/
 ├── docs/
 │   └── PRD.md                 # 产品需求文档 v3.0
 ├── src/storyvision/
+│   ├── plugins/               # ★ 插件目录：新增功能只加文件，不改核心
+│   │   ├── __init__.py        #   Registry + autoload（自动发现）
+│   │   ├── video_tela.py      #   @registry.register("video_backend", "tela")
+│   │   └── video_wan.py       #   @registry.register("video_backend", "wan")
 │   ├── core/
+│   │   ├── events.py          # ★ 事件总线：模块间 emit/subscribe 解耦
+│   │   ├── config.py          # ★ 配置：YAML + 环境变量覆盖，加配置项不改代码
 │   │   ├── workflow/          # DAG 工作流引擎
 │   │   ├── models/            # LLM / 图像 / 视频 / TTS 适配器
-│   │   ├── backends/          # TelaVideoBackend / WanVideoBackend（新增）
+│   │   ├── backends/          # VideoBackend 抽象基类（具体后端在 plugins/）
 │   │   ├── pipeline/          # novel2video / template2video / edit
 │   │   ├── shot_manager/      # 镜头数据模型 / 预算控制 / 镜头级返工
 │   │   └── acceptance/        # FFmpeg 技术检查 + Qwen3-VL 内容检查
@@ -57,6 +63,24 @@ jianji/
 │   └── skills/                # Agent Skill 入口
 ├── tests/
 └── examples/
+```
+
+## 扩展约定（防重构三支柱）
+
+1. **插件注册表**（`storyvision/plugins/`）：新功能 = 新文件 + `@registry.register(kind, name)`，`registry.autoload()` 自动发现。kind 约定：`video_backend` / `pipeline` / `acceptance` / `tts` / `image` / `publisher` / `asset_source`。
+2. **事件总线**（`core/events.py`）：生产者只 `bus.emit("shot.accepted", {...})`，消费者按需订阅；加 QC、通知、统计都不动渲染代码。
+3. **配置外置**（`core/config.py`）：`storyvision.yaml` + `STORYVISION_*` 环境变量覆盖；新后端/新参数进配置默认值，不改调用方。
+
+```python
+# 例：三个月后新增一个"可灵"后端，只需新建 plugins/video_kling.py
+from storyvision.core.backends.base import VideoBackend
+from storyvision.plugins import registry
+
+@registry.register("video_backend", "kling")
+class KlingBackend(VideoBackend):
+    name = "kling"
+    ...
+# 然后 storyvision.yaml 里 video.default_backend: kling —— 核心代码零改动
 ```
 
 ## 关键选型（Stars 为 2026-12-15 GitHub API 查证值）

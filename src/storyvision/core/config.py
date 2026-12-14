@@ -1,0 +1,51 @@
+"""配置加载：YAML 文件 + 环境变量覆盖，新增配置项不改代码。
+
+优先级：环境变量 STORYVISION_<KEY> > 项目配置 <cwd>/storyvision.yaml > 内置默认。
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+_DEFAULTS: dict[str, Any] = {
+    "llm": {"provider": "openai_compat", "model": "", "base_url": ""},
+    "image": {"backend": "qwen_image", "comfyui_url": "http://127.0.0.1:8188"},
+    "video": {"default_backend": "tela", "fallback_backend": "wan"},
+    "tts": {"backend": "cosyvoice"},
+    "tela": {"bin": "tela", "models_dir": None},
+    "storage": {"db": "storyvision.db", "artifacts": "./out"},
+    "budget": {"max_retries_per_shot": 3, "max_cost_per_chapter": 1.0},
+}
+
+
+def _deep_merge(base: dict, override: dict) -> dict:
+    out = dict(base)
+    for k, v in override.items():
+        if isinstance(v, dict) and isinstance(out.get(k), dict):
+            out[k] = _deep_merge(out[k], v)
+        else:
+            out[k] = v
+    return out
+
+
+def load_config(path: str | Path | None = None) -> dict[str, Any]:
+    cfg = dict(_DEFAULTS)
+    if path is None:
+        path = Path("storyvision.yaml")
+    p = Path(path)
+    if p.exists():
+        cfg = _deep_merge(cfg, yaml.safe_load(p.read_text()) or {})
+    # 环境变量覆盖：STORYVISION_VIDEO__DEFAULT_BACKEND=wan
+    for env_key, env_val in os.environ.items():
+        if not env_key.startswith("STORYVISION_"):
+            continue
+        parts = env_key[len("STORYVISION_"):].lower().split("__")
+        node = cfg
+        for part in parts[:-1]:
+            node = node.setdefault(part, {})
+        node[parts[-1]] = env_val
+    return cfg
