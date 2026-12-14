@@ -123,8 +123,26 @@ storyvision novel2video chapter.txt --out ./out/
 |------|------|------|
 | tela v0.5.21 (cu128) | ✅ 已安装，`tela doctor` 通过 | `~/.local/lib/tela/`，软链 `~/.local/bin/tela` |
 | GPU | ✅ RTX 4060 Laptop 8GB (sm_89) supported | driver 13.5 / runtime 12.8 |
-| FL2VA hybrid 权重 | ⏳ 下载中（20.97GB，~/.tela/models/diffusion_models/） | smhfacct/Minimax-H3-fl2va-ref2va-hybrid-models |
-| pi-H3 1.5 2step DWD adapter | ⏳ 排队下载（FL2VA 完成后） | Lakonik/pi-H3 |
-| Toonflow | 📋 未安装（体验基线，非核心依赖；release v2.0.12 linux-x64 tar.zst 可装） | - |
+| FL2VA pruned INT8 主检查点 | ⏳ 下载中（20.97GB） | `~/.tela/models/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors` |
+| Qwen3-VL 32B INT8 text encoder | ⏳ 下载中（27.14GB） | `~/.tela/models/text_encoders/` |
+| pi-H3 1.5 2step DWD adapter | ✅ 已完成（2,192,176,240 字节） | `~/.tela/models/dwd_adapters/` |
+| BigVGAN Audio VAE / Video VAE | ⏳ 排队（text encoder 之后） | `~/.tela/models/vae/` |
+| Toonflow v2.0.12 | ✅ 已部署并可启动 | `/home/user/Dev/Projects/Toonflow/`，见 [docs/toonflow_baseline.md](docs/toonflow_baseline.md) |
 
 运行前需 `export LD_LIBRARY_PATH=$HOME/.local/lib/tela/lib:$LD_LIBRARY_PATH`
+
+## 配置
+
+默认配置在 [storyvision.yaml](storyvision.yaml)：本地 LLM 走 `http://127.0.0.1:8899/v1`（relay 改写到 `qwen4-35b-a3b`），视频后端 `tela` + pi-H3 1.5 2-step DWD adapter。
+
+优先级：`STORYVISION_*` 环境变量 > `storyvision.yaml` > 代码内置默认。
+
+```bash
+# 只出预览（不调视频后端）
+storyvision novel2video chapter.txt --out ./out
+
+# 关键镜头实渲染
+storyvision novel2video chapter.txt --out ./out --render-key-shots
+```
+
+包已 `pip install -e .` 装入 `.venv`，无需 `PYTHONPATH=src`。
