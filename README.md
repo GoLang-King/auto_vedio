@@ -146,3 +146,17 @@ storyvision novel2video chapter.txt --out ./out --render-key-shots
 ```
 
 包已 `pip install -e .` 装入 `.venv`，无需 `PYTHONPATH=src`。
+
+### Tela FL2VA + pi-H3 1.5 实测（2026-12-15 02:48）
+
+| 指标 | 值 |
+|------|-----|
+| 命令 | `tela render --checkpoint minimax_h3_fl2va_pruned_int8_convrot --first-frame --last-frame --dwd-adapter pi_h3_1_5_2step_dwd_adapter_int8_convrot --size 384x672 --frames 25 --steps 2 --vram-budget 6gb` |
+| 冷启动 | 31.9s（含权重流式加载 18.1 GiB streamed 11/50 blocks） |
+| 渲染耗时 | 18.1s（DiT 8.4s · encode 7.9s · decode 0.1s · other 1.6s） |
+| 峰值 VRAM | 4.37 GiB（RTX 4060 Laptop 8GB 内） |
+| 输出 | 384x672 h264 + aac，1.625s，39 帧，223KB |
+| 首尾帧 | ✅ `--first-frame` / `--last-frame` 均被接受 |
+| pi-H3 1.5 DWD | ✅ adapter overlay 73 weight overrides，SolH3DWDHead decode |
+
+**结论**：Tela + pi-H3 1.5 在 8GB RTX 4060 Laptop 上可跑 FL2VA 首尾帧渲染，峰值 VRAM 4.37GiB，冷启动 32s，2 步渲染 18s。符合 PRD 9.3 PoC 预期。
