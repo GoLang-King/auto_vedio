@@ -15,7 +15,7 @@ from storyvision.core.models.llm import chapter_to_shot_cards
 from storyvision.core.shot_manager.budget import BudgetGuard
 from storyvision.core.shot_manager.shot import ShotCard, ShotRecord, ShotStatus
 from storyvision.core.shot_manager.store import Store
-from storyvision.plugins import registry
+from storyvision.plugins import autoload_plugins, registry
 
 
 @dataclass
@@ -148,6 +148,7 @@ def _make_backend(opts: PipelineOptions):
     """按配置实例化视频后端；tela 后端把 checkpoint/adapter/models_dir 传下去。"""
     from storyvision.core.config import load_config
 
+    autoload_plugins()
     backend_cls = registry.get("video_backend", opts.video_backend)
     if backend_cls.name != "tela":
         return backend_cls()

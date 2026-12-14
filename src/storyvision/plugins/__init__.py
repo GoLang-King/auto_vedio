@@ -58,6 +58,18 @@ class Registry:
 
 
 registry = Registry()
+_AUTOLOADED = False
 
-# 生产路径依赖：导入本模块即完成插件发现，调用方无需记得手动 autoload。
-registry.autoload()
+
+def autoload_plugins() -> None:
+    """生产路径的插件发现入口（惰性 + 幂等）。
+
+    不能在模块级直接 autoload：core/backends/base.py 会 `from storyvision.plugins
+    import registry`，插件模块又反向 import base，模块级触发会形成循环导入。
+    由核心入口（pipeline / cli）在用到注册表前调用。
+    """
+    global _AUTOLOADED
+    if _AUTOLOADED:
+        return
+    _AUTOLOADED = True
+    registry.autoload()
