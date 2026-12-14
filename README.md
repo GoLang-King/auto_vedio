@@ -160,3 +160,35 @@ storyvision novel2video chapter.txt --out ./out --render-key-shots
 | pi-H3 1.5 DWD | ✅ adapter overlay 73 weight overrides，SolH3DWDHead decode |
 
 **结论**：Tela + pi-H3 1.5 在 8GB RTX 4060 Laptop 上可跑 FL2VA 首尾帧渲染，峰值 VRAM 4.37GiB，冷启动 32s，2 步渲染 18s。符合 PRD 9.3 PoC 预期。
+
+## 本地环境最终状态（2026-12-15 02:50）
+
+| 组件 | 状态 | 位置/版本 |
+|------|------|-----------|
+| **tela** | ✅ 已安装 | v0.5.21 (cu128)，`~/.local/lib/tela/`，软链 `~/.local/bin/tela` |
+| **GPU** | ✅ 支持 | RTX 4060 Laptop 8GB (sm_89)，driver 13.5 / runtime 12.8 |
+| **FL2VA checkpoint** | ✅ 已下载 | `~/.tela/models/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors` (20.97GB) |
+| **text encoder** | ✅ 已下载 | `~/.tela/models/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors` (27.14GB) |
+| **pi-H3 1.5 DWD adapter** | ✅ 已下载 | `~/.tela/models/dwd_adapters/pi_h3_1_5_2step_dwd_adapter_int8_convrot.safetensors` (2.19GB) |
+| **Toonflow** | 📋 未安装 | 体验基线，非核心依赖；release v2.0.12 linux-x64 可装 |
+
+### 运行前环境
+
+```bash
+export LD_LIBRARY_PATH=$HOME/.local/lib/tela/lib:$LD_LIBRARY_PATH
+export TELA_MODELS=$HOME/.tela/models
+```
+
+### 快速验证命令
+
+```bash
+tela render \
+  --checkpoint $TELA_MODELS/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors \
+  --first-frame /path/to/first.png \
+  --last-frame /path/to/last.png \
+  --prompt "your scene description" \
+  --size 384x672 --frames 25 --steps 2 \
+  --dwd-adapter $TELA_MODELS/dwd_adapters/pi_h3_1_5_2step_dwd_adapter_int8_convrot.safetensors \
+  --vram-budget 6gb \
+  -o output.mp4
+```
