@@ -117,3 +117,14 @@ storyvision novel2video chapter.txt --out ./out/
 ## 许可
 
 本项目自身采用 MIT。Tela / pi-H3 / 各模型权重遵循其上游许可，见 [docs/PRD.md](docs/PRD.md) 第十二节。
+## 本地环境状态（2026-12-15 实测）
+
+| 组件 | 状态 | 位置 |
+|------|------|------|
+| tela v0.5.21 (cu128) | ✅ 已安装，`tela doctor` 通过 | `~/.local/lib/tela/`，软链 `~/.local/bin/tela` |
+| GPU | ✅ RTX 4060 Laptop 8GB (sm_89) supported | driver 13.5 / runtime 12.8 |
+| FL2VA hybrid 权重 | ⏳ 下载中（20.97GB，~/.tela/models/diffusion_models/） | smhfacct/Minimax-H3-fl2va-ref2va-hybrid-models |
+| pi-H3 1.5 2step DWD adapter | ⏳ 排队下载（FL2VA 完成后） | Lakonik/pi-H3 |
+| Toonflow | 📋 未安装（体验基线，非核心依赖；release v2.0.12 linux-x64 tar.zst 可装） | - |
+
+运行前需 `export LD_LIBRARY_PATH=$HOME/.local/lib/tela/lib:$LD_LIBRARY_PATH`
