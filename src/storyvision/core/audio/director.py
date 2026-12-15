@@ -5,7 +5,7 @@
 | 轨 | 内容 | 来源 |
 |---|---|---|
 | Dialogue / Narration | 台词与旁白 | TTS（已有） |
-| Ambience | 环境音 | **优先取 H3 原生音频**，缺失则程序合成 |
+| Ambience | 环境音 | 连续场景底音；原生音默认禁入 |
 | SFX | 动作拟音 | `Shot.audio` 关键词 → 程序合成 |
 | BGM | 配乐 | 用户指定文件 → 否则程序合成，且必须标注 |
 
@@ -47,6 +47,7 @@ class ShotTiming:
     audio_text: str = ""
     transition_in: str = "cut"
     clip: Path | None = None
+    ambience_group: str = ""
 
 
 @dataclass
@@ -80,6 +81,7 @@ class AmbienceCue:
     source: str          # h3_native / synth:<recipe> / none
     synth: bool
     level_db: float = -26.0
+    group: str = ""
 
 
 @dataclass
@@ -220,9 +222,10 @@ class AudioDirector:
         music_dir: str | Path = "",
         music_rms_db: float = -30.0,
         ambience_rms_db: float = -38.0,
-        sfx_peak_db: float = -9.0,
+        sfx_peak_db: float = -14.0,
         duck_db: float = -9.0,
         allow_synth_music: bool = True,
+        allow_native_audio: bool = False,
     ):
         self.workdir = Path(workdir)
         self.bgm_path = Path(bgm_path) if bgm_path else None
@@ -232,6 +235,7 @@ class AudioDirector:
         self.sfx_peak_db = sfx_peak_db
         self.duck_db = duck_db
         self.allow_synth_music = allow_synth_music
+        self.allow_native_audio = allow_native_audio
 
     # -------- 素材选择 --------
 
@@ -260,6 +264,8 @@ class AudioDirector:
 
     def prepare_ambience(self, timings: list[ShotTiming]) -> dict[str, str]:
         """抽取 H3 原生音轨作为环境音；静音轨直接丢弃，交给程序合成兜底。"""
+        if not self.allow_native_audio:
+            return {}
         out_dir = self.workdir / "audio" / "ambience"
         out_dir.mkdir(parents=True, exist_ok=True)
         result: dict[str, str] = {}
@@ -321,43 +327,61 @@ class AudioDirector:
                 s.synth = False
         plan.music = segs
 
-        # ---- Ambience：优先 H3 原生音频，其次按关键词合成
+        # Plan by scene rather than restarting a bed on every picture cut.
+        from collections import Counter
+        by_group = {}
         for t in timings:
-            src, is_synth = "none", False
+            candidates = synth.classify_sfx(t.audio_text)
+            if "滴水" in t.audio_text and not any(word in t.audio_text for word in ("海浪", "河", "瀑布")):
+                candidates = [r for r in candidates if r != "water"]
+            group = t.ambience_group or "default"
+            by_group.setdefault(group, Counter()).update(r for r in candidates if r in ("water", "rain", "wind"))
+        for t in timings:
+            group = t.ambience_group or "default"
             native = self.workdir / "audio" / "ambience" / f"{t.shot_id}.wav"
-            if native.exists():
-                src, is_synth = f"h3_native:{Path(t.clip).name if t.clip else ''}", False
-            if src == "none":
-                recipes = synth.classify_sfx(t.audio_text)
-                cont = next((r for r in recipes
-                             if r in ("rain", "wind", "water", "room")), None)
-                if cont:
-                    src, is_synth = f"synth:{cont}", True
-                else:
-                    src, is_synth = "synth:room", True
-            plan.ambience.append(AmbienceCue(
-                shot_id=t.shot_id, start=round(t.start, 3),
-                dur=round(t.dur, 3), source=src, synth=is_synth,
-                level_db=0.0,
-            ))
-            if is_synth:
-                plan.notes.append(
-                    f"{t.shot_id} 环境音为程序合成（{src}），非实录"
-                )
+            if self.allow_native_audio and t.clip and native.exists():
+                src = f"h3_native:{Path(t.clip).name}"
+            else:
+                counts = by_group[group]
+                cont = max(("water", "rain", "wind"), key=lambda key: counts[key]) if counts else "room"
+                src = f"synth:{cont}"
+            if (plan.ambience and src.startswith("synth:") and plan.ambience[-1].source == src
+                    and plan.ambience[-1].group == group
+                    and t.start <= plan.ambience[-1].start + plan.ambience[-1].dur + .10):
+                prev = plan.ambience[-1]
+                prev.dur = round(max(t.start + t.dur - prev.start, prev.dur), 3)
+            else:
+                lead = min(.36, t.start) if plan.ambience and src.startswith("synth:") else 0.
+                if lead:
+                    old = plan.ambience[-1]
+                    old.dur = max(old.dur, t.start - old.start + .16)
+                plan.ambience.append(AmbienceCue(
+                    shot_id=t.shot_id, start=round(t.start - lead, 3), dur=round(t.dur + lead, 3),
+                    source=src, synth=src.startswith("synth:"), level_db=0., group=group))
+        if plan.ambience and not self.allow_native_audio:
+            plan.notes.append("视频原音（含历史缓存）不进入混音；环境底音按场景连续铺设")
 
-        # ---- SFX：`Shot.audio` 里的动作拟音
+        # ---- SFX：同一设备跨相邻镜头只作一次起音，不重新触发。
+        last_gear_end = {}
         for t in timings:
             for rec in synth.classify_sfx(t.audio_text):
-                if rec in ("room",):
+                if rec in ("room", "water", "rain", "wind"):
                     continue
+                group = "gear" if rec == "gear" else (t.ambience_group or "default")
+                if rec == "gear" and t.start <= last_gear_end.get(group, -10.) + .55:
+                    last_gear_end[group] = t.start + t.dur
+                    continue
+                at = min(.65, t.dur * .26)
+                if rec == "gear":
+                    last_gear_end[group] = t.start + t.dur
                 plan.sfx.append(SfxCue(
-                    shot_id=t.shot_id, start=round(t.start + 0.05, 3),
-                    dur=round(min(t.dur, max(1.0, t.dur * 0.8)), 3),
+                    shot_id=t.shot_id, start=round(t.start + at, 3),
+                    dur=round(min(t.dur-at, max(.5, t.dur * (.65 if rec == "gear" else .28))), 3),
                     recipe=rec,
                     keyword=t.audio_text[:60], synth=True,
                     source=f"synth:{rec}",
                 ))
-            if not any(s.shot_id == t.shot_id for s in plan.sfx) and t.audio_text.strip():
+            if not synth.classify_sfx(t.audio_text) and "whoosh" in t.audio_text.lower():
                 plan.sfx.append(SfxCue(
                     shot_id=t.shot_id, start=round(t.start + 0.05, 3),
                     dur=round(min(t.dur, 1.6), 3), recipe="whoosh",
@@ -439,7 +463,7 @@ class AudioDirector:
                 arr = synth.ambience_bed(recipe, length,
                                          seed=zlib.crc32(a_cue.shot_id.encode()) % 9999)
             arr = _to_stereo(arr, int(round(length * SR)))
-            arr = synth.fade_edge(arr, fade_in=0.7, fade_out=1.0)
+            arr = synth.fade_edge(arr, fade_in=.30, fade_out=.40)
             s0 = int(round(a_cue.start * SR))
             s1 = min(n, s0 + len(arr))
             if s1 > s0:
@@ -523,6 +547,7 @@ class AudioDirector:
             "voice_to_bed_db": round(_db(v_rms / m_rms) if m_rms > 0 else 99.0, 2),
             "voice_to_bed_active_db": round(ratio_active, 2),
             "speech_detected": bool(active.any()),
+            "native_audio_policy": "opt_in" if self.allow_native_audio else "blocked",
             "clipping_samples": over,
             "music": seg_rows,
             "sfx": sfx_rows,

@@ -10,18 +10,13 @@ from storyvision.core.director.bible import StoryBible
 from storyvision.core.pipeline.production import ProductionOptions, job_lock, produce
 
 
-def revise_shot(source: Path, output: Path, shot_id: str, *, motion: str, seed: int,
-                profile: str | None = None) -> dict:
-    source, output = source.resolve(strict=True), output.resolve()
-    if not motion.strip() or len(motion) > 3000:
-        raise ValueError("动作提示词须为 1–3000 字")
+def _fork_job(source: Path, output: Path, *, redraw: str = "") -> tuple[StoryBible, str, dict]:
     if output.exists() or output.is_relative_to(source):
         raise ValueError("返工请使用源目录之外的全新目录")
     with job_lock(source):
         bible = StoryBible.model_validate_json((source / "input/bible.json").read_text("utf-8"))
-        shot = next((s for s in bible.shots if s.shot_id == shot_id), None)
-        if not shot:
-            raise ValueError(f"未找到镜头 {shot_id}")
+        if redraw and not any(s.shot_id == redraw for s in bible.shots):
+            raise ValueError(f"未找到镜头 {redraw}")
         if not all((source / "generated_clips" / f"{s.shot_id}.mp4").is_file() for s in bible.shots):
             raise ValueError("请先完成源制作再做单镜返工")
         if not (source / "logs/production_report.json").is_file():
@@ -47,17 +42,40 @@ def revise_shot(source: Path, output: Path, shot_id: str, *, motion: str, seed: 
                         dest = output / old_path.relative_to(source)
                         downstream.execute("UPDATE tasks SET output_path=? WHERE task_id=? AND stage=? AND shot_id=?",
                                            (str(dest), tid, stage, sid))
-            downstream.execute("DELETE FROM tasks WHERE stage='clip' AND shot_id=? AND task_id=?",
-                               (shot_id, task_id))
+            if redraw:
+                downstream.execute("DELETE FROM tasks WHERE stage='clip' AND shot_id=? AND task_id=?",
+                                   (redraw, task_id))
     options_path = output / "input/production_options.json"
     options = json.loads(options_path.read_text("utf-8")) if options_path.is_file() else {}
+    options_path.unlink(missing_ok=True)
+    return bible, task_id, options
+
+
+def remaster(source: Path, output: Path, *, profile: str | None = None, no_music: bool = False) -> dict:
+    source, output = source.resolve(strict=True), output.resolve()
+    bible, task_id, options = _fork_job(source, output)
+    if profile:
+        options["profile"] = profile
+    if no_music:
+        options.update(bgm_path="", music_dir="", allow_synth_music=False)
+    options.update(workdir=output, task_id=task_id, use_identity=False, reuse_only=True)
+    story = (output / "input/story.txt").read_text("utf-8")
+    return produce(story, ProductionOptions(**options), title=bible.title).summary()
+
+
+def revise_shot(source: Path, output: Path, shot_id: str, *, motion: str, seed: int,
+                profile: str | None = None) -> dict:
+    source, output = source.resolve(strict=True), output.resolve()
+    if not motion.strip() or len(motion) > 3000:
+        raise ValueError("动作提示词须为 1–3000 字")
+    bible, task_id, options = _fork_job(source, output, redraw=shot_id)
+    shot = next(s for s in bible.shots if s.shot_id == shot_id)
     # 只允许显式改交付尺寸，不重新生成非目标画面。
     if profile:
         options["profile"] = profile
     options.update(workdir=output, task_id=task_id, rework_shot=shot_id, force_seed=seed,
                    enable_i2v=True)
     opts = ProductionOptions(**options)
-    options_path.unlink(missing_ok=True)
     shot.video_prompt = motion.strip()
     (output / "input/bible.json").write_text(bible.model_dump_json(indent=2), "utf-8")
     (output / "generated_clips" / f"{shot_id}.mp4").unlink()

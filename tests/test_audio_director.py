@@ -104,7 +104,7 @@ def test_ambience_from_clip_native_audio(tmp_path):
          "-c:v", "libx264", "-c:a", "aac", str(clip)],
         check=True, capture_output=True,
     )
-    d = AudioDirector(tmp_path)
+    d = AudioDirector(tmp_path, allow_native_audio=True)
     t = [ShotTiming("S01", 0.0, 2.0, "紧张", "静", clip=clip)]
     native = d.prepare_ambience(t)
     assert "S01" in native

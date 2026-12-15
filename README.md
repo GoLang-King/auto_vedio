@@ -54,3 +54,17 @@ storyvision rework artifacts/lighthouse --shot S01 \
 python -m pip install -e '.[web,dev]'
 python -m pytest -q
 ```
+
+## 编辑质量与实机检查
+
+- `tela doctor` 查看运行时识别的 CUDA 设备；实际渲染时用
+  `nvidia-smi --query-compute-apps=pid,gpu_uuid,process_name,used_gpu_memory --format=csv` 查看推理进程落在哪块显卡。CPU/RAM/NVMe 权重流式加载不代表 CPU 推理。
+- 生成端给 H3 提供独立的首态／可见动作／尾态／机位／微动态描述，并为同一作品共享调色、镜头质感提示。默认用已有首帧；在该任务的 `keyframes/` 放置自有并审过的 `S03_end.png`（按实际镜头 ID 命名），下次重做该镜会把它作为可选尾帧。素材切换仍需内容审片，不用技术报告代替。
+- `cut` 按帧硬切；旧分镜的 `dissolve` 解释为交叉叠化，而不是 FFmpeg 像素溶解。离屏旁白可利用前镜余量先入，ASS 字幕跟随语音；画面中说话的人物不套用这个偏移。H3 原声默认不生成，历史缓存原声不进入混音。
+- 已有作品可复制一份并重新剪辑、调色、排字幕、混音，不重新调用模型：
+
+```bash
+storyvision remaster artifacts/lighthouse --out artifacts/lighthouse-new --profile 480p --no-music
+```
+
+- 素材模式默认用简洁片名和按主题选择的连续合成环境床，不把模板阶段标签烧进画面。若提供有实际意义的自定义分镜字幕，仍可以烧录。通用后期预设只做轻量饱和度和对比度处理，不宣称自动匹配素材色彩、神经网络超分或语音情绪控制。

@@ -15,12 +15,12 @@ from storyvision.adapters.assets.search import Asset, commons_search, local_asse
 from storyvision.core.acceptance.quality import run_full_qc
 from storyvision.core.audio import AudioDirector, ShotTiming
 from storyvision.core.editors import assemble as ed
-from storyvision.core.editors.subtitle import Cue, write_ass, write_srt
+from storyvision.core.editors.subtitle import Cue, add_title_card, write_ass, write_srt
 
 
 class Beat(BaseModel):
     query: str = Field(min_length=1, max_length=120)
-    caption: str = Field(min_length=1, max_length=120)
+    caption: str = Field(default="", max_length=120)
     seconds: float = Field(default=4, ge=2, le=10)
     mood: str = "平静"
 
@@ -51,10 +51,24 @@ def plan_edit(topic: str, *, planner: str = "template") -> EditBrief:
             "灯塔": "lighthouse", "森林": "forest", "日出": "sunrise", "城市": "city skyline"}
     query = next((q for k, q in tags.items() if k in topic), topic)
     return EditBrief(title=topic, beats=[
-        Beat(query=query, caption=f"{topic} · 开场"),
-        Beat(query=f"{query}" if query != topic else topic, caption="看见细节", seconds=3),
-        Beat(query=query, caption=f"{topic} · 回望"),
+        Beat(query=query, seconds=3.5),
+        Beat(query=query, seconds=2.25),
+        Beat(query=query, seconds=4.25),
     ])
+
+
+def _template_caption(text: str) -> bool:
+    return text.strip() == "看见细节" or bool(re.search(r"[·•]\s*(开场|回望|收束)\s*$", text))
+
+
+def _sound_theme(title: str) -> str:
+    if re.search(r"瀑布|海浪|海岸|河流|waterfall|ocean", title, re.I):
+        return "持续水声"
+    if re.search(r"雨|rain", title, re.I):
+        return "持续雨声"
+    if re.search(r"森林|草原|forest|wind", title, re.I):
+        return "微风"
+    return ""
 
 
 def _tokens(s: str) -> set[str]:
@@ -144,7 +158,7 @@ def edit_material(brief: EditBrief, workdir: Path, *, local: Path | None = None,
                     start = _scene_start(path, duration=dur, wanted=used) if kind == "video" else 0.
                     segment = media / f"{n:02}.mp4"
                     ed.normalize_clip(path, segment, duration=used, width=width, height=height,
-                                      fps=24, is_image=kind == "image", start=start)
+                                      fps=24, is_image=kind == "image", start=start, grade="documentary")
                     seconds = ed.probe_duration(segment)
                     row = asdict(asset)
                     row.pop("path")
@@ -156,9 +170,11 @@ def edit_material(brief: EditBrief, workdir: Path, *, local: Path | None = None,
                     selected.append(row)
                     seen.add(str(asset.path or asset.url))
                     playlist.append(segment)
-                    cues.append(Cue(cursor + .05, cursor + seconds - .05, beat.caption))
+                    if beat.caption.strip() and not _template_caption(beat.caption):
+                        cues.append(Cue(cursor + .05, cursor + seconds - .05, beat.caption))
                     timings.append(ShotTiming(shot_id=f"M{n:02}", start=cursor, dur=seconds,
-                                              emotion=beat.mood, audio_text="", transition_in="cut"))
+                                              emotion=beat.mood, audio_text=_sound_theme(brief.title),
+                                              transition_in="cut", ambience_group="material"))
                     cursor += seconds
                     accepted = True
                     break
@@ -192,13 +208,18 @@ def edit_material(brief: EditBrief, workdir: Path, *, local: Path | None = None,
                 raise RuntimeError(f"第 {n} 镜配音超出显示区间，请增加该镜时长或缩短字幕")
             voice_tracks.append((Path(audio["path"]), cue.start))
     narration = ed.place_audio_tracks(voice_tracks, workdir / "voice.wav", total_dur=cursor)
-    audio_dir = AudioDirector(workdir)
+    audio_dir = AudioDirector(workdir, allow_synth_music=False, ambience_rms_db=-23.)
     plan = audio_dir.plan(timings)
     plan.clamp(cursor)
     audio = workdir / "mix.wav"
     mix = audio_dir.render(plan, narration, audio)
     dump("mix.json", mix)
+    title_only = not cues
     ass = write_ass(cues, workdir / "subtitle.ass", width=width, height=height)
+    if title_only:
+        sec = min(1.9, cursor - .3)
+        add_title_card(ass, brief.title, width=width, height=height, dur=sec)
+        cues = [Cue(.22, .22+sec, brief.title)]
     write_srt(cues, workdir / "subtitle.srt")
     final = ed.mux_final(video, audio, ass, workdir / "material-edit.mp4")
     qc = run_full_qc(final, ass=ass)
@@ -206,7 +227,7 @@ def edit_material(brief: EditBrief, workdir: Path, *, local: Path | None = None,
     rep = {"title": brief.title, "final": str(final), "qc": "PASS" if qc.ok else "FAIL",
            "shots": len(selected), "duration_s": ed.probe_duration(final),
            "edl": "edl.json", "credits": "credits.txt", "subtitle": "subtitle.srt",
-           "publish_ready": qc.ok, "published": False}
+           "publish_ready": qc.ok, "content_review": "needs_review", "published": False}
     dump("report.json", rep)
     dump("manifest.json", {"files": {key: _content_hash(workdir / key) for key in (
         final.name, "subtitle.srt", "edl.json", "credits.txt", "qc.json", "report.json")}})
