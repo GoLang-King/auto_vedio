@@ -81,7 +81,7 @@ def _chat(messages: list[dict], *, model: str, base_url: str, api_key: str,
     }
     if max_tokens is not None:
         body["max_tokens"] = max_tokens
-    if json_mode:
+    if json_mode and os.getenv("STORYVISION_LLM_JSON_MODE", "1") != "0":
         body["response_format"] = {"type": "json_object"}
     req = urllib.request.Request(
         url,
@@ -91,7 +91,7 @@ def _chat(messages: list[dict], *, model: str, base_url: str, api_key: str,
             **({"Authorization": f"Bearer {api_key}"} if api_key else {}),
         },
     )
-    with urllib.request.urlopen(req, timeout=120) as resp:
+    with urllib.request.urlopen(req, timeout=int(os.getenv("STORYVISION_LLM_TIMEOUT", "240"))) as resp:
         data = json.loads(resp.read().decode())
     if usage_out is not None:
         u = data.get("usage") or {}
@@ -101,7 +101,13 @@ def _chat(messages: list[dict], *, model: str, base_url: str, api_key: str,
             "total_tokens": int(u.get("total_tokens") or 0),
             "model": data.get("model") or model,
         })
-    return data["choices"][0]["message"]["content"]
+    choice = data["choices"][0]
+    answer = choice["message"].get("content")
+    if choice.get("finish_reason") == "length":
+        raise ValueError("模型输出达到长度上限，JSON 被截断")
+    if not isinstance(answer, str) or not answer.strip():
+        raise ValueError("模型返回空文本")
+    return answer
 
 
 def _extract_json(text: str) -> dict:

@@ -87,6 +87,7 @@ def normalize_clip(
     motion: str = "zoom_in",
     start: float = 0.,
     grade: str = "",
+    reference_style: dict | None = None,
 ) -> Path:
     """把任意素材归一成统一分辨率/帧率/时长的片段。
 
@@ -102,6 +103,10 @@ def normalize_clip(
         raise ValueError("未知调色预设")
     finish = {"": "", "subtle": ",eq=saturation=0.94:contrast=1.025",
               "documentary": ",eq=saturation=0.88:contrast=1.015"}[grade]
+    if reference_style:
+        from storyvision.core.director.reference import finish_filter
+        if matched := finish_filter(reference_style):
+            finish = "," + matched
     if is_image:
         # zoompan 需要在放大后的画布上工作，否则会抖
         big_w, big_h = width * 2, height * 2

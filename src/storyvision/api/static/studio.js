@@ -1,0 +1,231 @@
+"use strict";
+const $ = id => document.getElementById(id);
+const el = (tag, str) => Object.assign(document.createElement(tag), str === undefined ? {} : {textContent:str});
+const delay = ms => new Promise(r => setTimeout(r,ms));
+let task, reference, refBusy = false, editBusy = false, current;
+const editMode = location.pathname === "/materials";
+const q = new URLSearchParams(location.search);
+$("edit").hidden = !editMode;
+$("novel").hidden = editMode;
+$(editMode ? "edit-nav" : "novel-nav").setAttribute("aria-current","page");
+$("heading").textContent = editMode ? "把素材剪成故事" : "先看分镜，再拍短剧";
+$("subhead").textContent = editMode ? "用自己的素材或在线可用素材，自动编排、配声和导出。" :
+  "先生成并修改真正送给模型的提示词，确认关键帧之后再让 Tela + pi‑H3 拍摄。";
+const status = (id, text, error=false) => {$(id).textContent=text; $(id).classList.toggle("error",error);};
+async function api(url, {method="GET",data,blob}={}) {
+  const options={method};
+  if(blob) Object.assign(options,{body:blob,headers:{"Content-Type":"application/octet-stream"}});
+  if(data !== undefined) Object.assign(options,{body:JSON.stringify(data),headers:{"Content-Type":"application/json"}});
+  const resp=await fetch(url,options);
+  const result=await resp.json();
+  if(!resp.ok) throw Error(typeof result.detail==="string" ? result.detail : JSON.stringify(result.detail || result.error));
+  return result;
+}
+function figure(url, caption, video=false) {
+  const fig=el("figure"), media=el(video ? "video" : "img");
+  media.src=url;
+  if(video){media.controls=true;media.playsInline=true;media.preload="metadata";}
+  else {media.alt=caption;media.loading="lazy";}
+  fig.append(media,el("figcaption",caption));return fig;
+}
+function link(text,url){const a=el("a",text);a.href=url;return a;}
+function details(title, rows) {
+  const d=el("details"), list=el("dl"); d.append(el("summary",title),list);
+  Object.entries(rows).forEach(([name,val])=>{if(val)list.append(el("dt",name),el("dd",val));});
+  return d;
+}
+function action(text,fn){const b=el("button",text); b.className="secondary"; b.addEventListener("click",fn);return b;}
+function readyReference() {if(refBusy) throw Error("请等参考片分析完成");return reference || "";}
+async function loadRef(rid) {
+  refBusy=true; $("ref-start").disabled=true;
+  try {
+    while(true) {
+      const state=await api("/api/references/"+rid);
+      if(state.status==="failed") throw Error(state.error);
+      if(state.status==="done"){
+        const a=state.analysis, group=el("div");group.className="grid";
+        for(const f of a.frames) group.append(figure(`/api/references/${rid}/frames/${f.file}`,f.seconds+"s"));
+        const extras = details("实测与画面分析",{"阴影／中间调／高光":Object.values(a.palette).join(" / "),
+          "估计切点":a.estimated_cuts+"（前 "+a.scan_seconds+" 秒）",
+          "典型镜长":a.median_shot_seconds ? a.median_shot_seconds+" 秒" : "切点不足",...a.visual});
+        $("ref-result").replaceChildren(group,extras);
+        status("ref-status",a.vision_warning || (a.visual ? "已分析画面、人物造型、色调和估计节奏" : "已提取色调和估计节奏；人物造型请在下方补充"),!!a.vision_warning);
+        reference=rid;sessionStorage.setItem("storyvision-reference",rid);
+        break;
+      }
+      status("ref-status","等待抽帧和分析…");await delay(1000);
+    }
+  } finally {refBusy=false;$("ref-start").disabled=false;}
+}
+$("ref-start").onclick=async()=>{
+  const file=$("ref-file").files[0];
+  if(!file) return status("ref-status","先选择一段参考视频",true);
+  refBusy=true;reference=null;sessionStorage.removeItem("storyvision-reference");$("ref-start").disabled=true;$("ref-result").replaceChildren();
+  status("ref-status","正在上传参考片…");
+  try {
+    const r=await api("/api/references?vision="+$("vision").checked,{method:"POST",blob:file});
+    await loadRef(r.reference_id);
+  } catch(err){status("ref-status",err.message,true);refBusy=false;$("ref-start").disabled=false;}
+};
+$("sample").onclick=()=>{
+  $("title").value="灯塔来信";
+  $("story").value="海雾吞没了最后一盏岸灯。守塔女孩把一只白纸船放在窗沿，压住船尾的铜钮扣。港外传来两短一长的汽笛，她凝视纸船，指尖发颤。她握住开关，把灯塔点亮。光束扫过漫雾海面，一艘正失去方向的船缓慢转回航道。";
+  $("brief").value="悬疑竖屏短剧。首镜从黑暗中只有汽笛的处境切入，白纸船和铜钮扣始终是同一件道具。用动作和表情而不是旁白推进，亮灯才释放紧张感。";
+};
+function taskFile(tid,path,version=""){return "/api/tasks/"+tid+"/file/"+path.split("/").map(encodeURIComponent).join("/")+(version?"?v="+encodeURIComponent(version):"");}
+async function refreshHistory(){
+  try {
+    const rows=await api("/api/studio");
+    $("history").replaceChildren(...rows.map(r=>link(r.title+" · "+(ZH[r.status] || r.status),"/?task="+r.task_id)));
+  } catch (_) {}
+}
+const ZH={planning:"生成分镜与提示词",prompts:"等待确认提示词",running:"正在处理",draft_failed:"分镜失败",frames:"等待审看关键帧",clips:"等待审看逐镜视频",done:"已导出",qc_failed:"技术质检未通过",
+  keyframes:"定妆、场景与关键帧",export:"剪辑、字幕、混音与质检"};
+const LABELS={subject:"人物／主体",performance:"神态表演",set_design:"场景",light:"光影",optics:"镜头构图",render:"渲染质感",grade:"调色滤镜",continuity:"连续性",review:"复核意见"};
+function paint(r){
+  current=r;
+  const phase=r.phase && (ZH[r.phase] || r.phase);
+  status("novel-status",(ZH[r.status] || r.status)+(phase?" · "+phase:"")+(r.error?" · "+r.error:""),!!r.error);
+  const progress={planning:1,prompts:1,frames:2,clips:3,done:4,qc_failed:4,running:{keyframes:2,clips:3,export:4}[r.phase]}[r.status] || 0;
+  [...$("steps").children].forEach((node,i)=>node.classList.toggle("active",i===progress));
+  $("frames").hidden = r.status!=="prompts";
+  $("clips").hidden = r.status!=="frames";
+  $("export").hidden = !["clips","qc_failed"].includes(r.status);
+  if(!r.plan) return;
+  const {bible, design, requested_model, usage, warnings}=r.plan;
+  const actual=[...new Set(usage.map(x=>x.model).filter(Boolean))].join(" / ");
+  const tokens=usage.reduce((n,x)=>n+(x.total_tokens || 0),0);
+  const children=[el("h2",bible.title),el("p",bible.logline),
+    el("p",`导演模型：${requested_model}${actual ? " · 接口实际返回："+actual:""} · 已回报 Token：${tokens}`)];
+  for(const error of [...warnings,...(r.warnings || [])])children.push(el("p",error));
+  children.push(details("全片风格",bible.look || {"美术":bible.style}));
+  children.push(details("人物与场景档案",Object.fromEntries([...bible.characters,...bible.scenes].map(c=>[c.name,
+    [c.appearance,c.hair,c.costume,c.description,c.lighting,c.palette].filter(Boolean).join("；")]))));
+  for(const [i,s] of bible.shots.entries()){
+    const d=el("details");d.className="shot"; d.open=i===0;
+    d.append(el("summary",`${s.shot_id} · ${s.shot_size} · ${s.duration}s · ${s.visual}`),el("blockquote",s.source_text));
+    const art=design[s.shot_id] || {};
+    d.append(details("导演细节与连续性复核",Object.fromEntries(Object.entries(art).map(([k,v])=>[LABELS[k]||k,v]))));
+    const card=el("div");card.dataset.shot=s.shot_id;
+    for(const [type,text] of [["image_prompt","图片提示词 · 首帧与美术"],["video_prompt","视频提示词 · 动作与运镜"]]){
+      const label=el("label",text), field=el("textarea");field.rows=type==="image_prompt"?7:5;
+      field.maxLength=18000;field.name=type; field.value=s[type]; field.dataset.original=s[type];
+      field.readOnly=!["prompts","frames","clips"].includes(r.status);
+      label.append(field);card.append(label);
+    }
+    d.append(card);
+    const wrap=el("div");wrap.className="assets";
+    const still="keyframes/"+s.shot_id+".png", clip="generated_clips/"+s.shot_id+".mp4";
+    if(r.assets.keyframes.includes(still))wrap.append(figure(taskFile(task,still,r.updated),"关键帧"));
+    if(r.assets.clips.includes(clip))wrap.append(figure(taskFile(task,clip,r.updated),r.clips[s.shot_id]?.mode || "视频",true));
+    d.append(wrap);
+    if(["frames","clips"].includes(r.status)){
+      const redo=kind=>async()=>runStage("/shots/"+s.shot_id+"/redo",
+        {...getCard(card),kind,seed:crypto.getRandomValues(new Uint32Array(1))[0] & 2147483647},true);
+      d.append(action("重做这张关键帧",redo("keyframe")));
+      if(r.status==="clips")d.append(" ",action("重做这段视频",redo("clip")));
+    }
+    children.push(d);
+  }
+  if(r.stages.length)children.push(details("查看各环节实际状态",Object.fromEntries(r.stages.map(s=>
+    [s.stage+" "+s.shot,`${s.status} · ${s.elapsed}s${s.error ? " · "+s.error:""}`]))));
+  $("director").replaceChildren(...children);
+  const final=r.report.final;
+  $("delivery").replaceChildren();
+  if(final && ["done","qc_failed"].includes(r.status)){
+    const path="final/"+final.split("/").pop(), url=taskFile(task,path,r.updated);
+    const a=link("下载 MP4",url);a.download="";
+    $("delivery").append(el("h2","成片"),figure(url,"技术 QC："+r.report.qc+" · 内容待审",true),a);
+  }
+}
+async function watch(tid){
+  task=tid;
+  while(task===tid){
+    const r=await api("/api/studio/"+tid);
+    if(task!==tid)return;
+    paint(r);
+    if(!["planning","running"].includes(r.status)){refreshHistory();return;}
+    await delay(1500);
+  }
+}
+const getCard=card=>Object.fromEntries([...card.querySelectorAll("textarea")].map(field=>[field.name,field.value]));
+async function runStage(suffix,body,discard=false){
+  const buttons=[...$("novel").querySelectorAll("button")];
+  const cards=[...$("director").querySelectorAll("[data-shot]")];
+  if(discard && cards.some(c=>c.dataset.shot!==suffix.split("/")[2] &&
+      [...c.querySelectorAll("textarea")].some(t=>t.value!==t.dataset.original))){
+    if(!confirm("其他镜头的编辑还没提交。这次只重做当前镜头，继续会放弃其他未提交的修改。"))return;
+  }
+  buttons.forEach(b=>b.disabled=true);
+  try {await api("/api/studio/"+task+suffix,{method:"POST",data:body});await watch(task);}
+  catch(err){status("novel-status",err.message,true);}
+  finally{buttons.forEach(b=>b.disabled=false);}
+}
+for(const [id,stage] of [["frames","keyframes"],["clips","clips"],["export","export"]]){
+  $(id).onclick=()=>runStage("/stage",{stage,prompts:stage==="export"?{}:Object.fromEntries(
+    [...$("director").querySelectorAll("[data-shot]")].map(c=>[c.dataset.shot,getCard(c)]))});
+}
+$("plan").onclick=async()=>{
+  $("plan").disabled=true;
+  try{
+    const data={...Object.fromEntries(["title","story","brief","quality","profile","notes"].map(k=>[k,$(k).value])),
+      reference_id:readyReference()};
+    status("novel-status","正在提交导演分析…");
+    const out=await api("/api/studio",{method:"POST",data});history.replaceState(null,"","/?task="+out.task_id);
+    await watch(out.task_id);
+  }catch(err){status("novel-status",err.message,true);}
+  finally{$("plan").disabled=false;}
+};
+if(!editMode && q.get("task")){
+  (async()=>{
+    const r=await api("/api/studio/"+q.get("task")); $("story").value=r.story;$("title").value=r.title || "";
+    if(r.reference_id) loadRef(r.reference_id).catch(e=>status("ref-status",e.message,true));
+    await watch(q.get("task"));
+  })().catch(err=>status("novel-status",err.message,true));
+}
+async function watchEdit(id){
+  while(true){
+    const r=await api("/api/materials/"+id);
+    status("edit-status",r.error || (ZH[r.status] || r.status),!!r.error);
+    if(r.report){
+      const url=taskFile(id,"material-edit.mp4"), a=link("下载 MP4",url);a.download="";
+      const sub=el("div");
+      for(const [text,p] of [["片段来源与时间线","edl.json"],["素材署名","credits.txt"],["字幕","subtitle.srt"]])
+        sub.append(link(text,taskFile(id,p)),"　");
+      $("edit-output").replaceChildren(figure(url,"技术 QC："+r.report.qc+" · 内容待审",true),a,sub);
+      return;
+    }
+    if(!["queued","running"].includes(r.status))return;
+    await delay(1500);
+  }
+}
+$("edit-start").onclick=async()=>{
+  if(editBusy)return;
+  editBusy=true;$("edit-start").disabled=true;$("edit-output").replaceChildren();
+  try{
+    const ref=readyReference(), files=[...$("library").files], own=$("own").checked, commons=$("commons").checked, topic=$("topic").value.trim();
+    if(!topic)throw Error("请输入剪辑主题");
+    if(!files.length && !commons)throw Error("上传素材或启用 Wikimedia");
+    if(files.length && !own)throw Error("请先确认有权使用上传素材");
+    let media_bin="";
+    if(files.length){
+      if(files.length>20 || files.some(f=>f.size>100*1024*1024))throw Error("最多 20 个素材，每个最大 100 MiB");
+      media_bin=(await api("/api/media-bins",{method:"POST"})).bin_id;
+      for(const [i,file] of files.entries()){
+        status("edit-status",`上传素材 ${i+1}/${files.length}…`);
+        await api("/api/media-bins/"+media_bin+"?name="+encodeURIComponent(file.name),{method:"POST",blob:file});
+      }
+    }
+    const r=await api("/api/materials",{method:"POST",data:{topic,media_bin,own,commons,planner:$("planner").value,
+      reference_id:ref, style_notes:$("notes").value}});
+    history.replaceState(null,"","/materials?task="+r.task_id);
+    await watchEdit(r.task_id);
+  }catch(err){status("edit-status",err.message,true);}
+  finally{editBusy=false;$("edit-start").disabled=false;}
+};
+if(editMode && q.get("task"))watchEdit(q.get("task")).catch(err=>status("edit-status",err.message,true));
+refreshHistory();
+
+if (!(!editMode && q.get("task")) && sessionStorage.getItem("storyvision-reference")) {
+  loadRef(sessionStorage.getItem("storyvision-reference")).catch(e=>status("ref-status",e.message,true));
+}

@@ -52,7 +52,11 @@ class ProductionOptions:
     config_path: str | None = None
     rework_shot: str = ""
     reuse_only: bool = False
+    stop_after: str = ""  # keyframes or clips, otherwise full production
+    reviewed_plan: bool = False
+    reference_style: dict | None = None
     force_seed: int | None = None
+    preview_seed_shot: str = ""
     toonflow_json: str = ""
     max_shots: int = 8
     # 生产模式禁止占位图；调试时显式设 True
@@ -177,6 +181,8 @@ def _build_keyframe_prompt(
     """
     parts: list[str] = []
     # 1. 本镜主体与动作（导演给的英文提示词，含构图意图）
+    if opts.reviewed_plan:
+        return shot.image_prompt
     if shot.image_prompt:
         parts.append(shot.image_prompt)
     elif shot.visual:
@@ -209,13 +215,11 @@ def _negative_for(shot: Shot, bible: StoryBible) -> str:
     base = [
         "blurry", "low quality", "worst quality", "watermark", "text", "logo",
         "deformed hands", "extra fingers", "distorted face", "bad anatomy",
-        "cartoon", "anime", "3d render", "cgi",
     ]
     # 特写/近景时禁止出现整间房间，否则模型会退回环境全景
     if any(k in shot.shot_size for k in ("特写", "近景")):
         base += ["wide shot", "full room", "empty room", "distant figure"]
-    if len(shot.characters) <= 1:
-        base.append(", ".join(c.name for c in bible.characters))
+    base.extend(ch.negative_block() for cid in shot.characters if (ch := bible.char(cid)) and ch.forbidden)
     return ", ".join(base)
 
 
@@ -253,12 +257,12 @@ def _produce(
         raise ValueError("该制作目录已有别的原文，使用新目录制作新故事")
     source.write_text(story_text, encoding="utf-8")
     options_path = dirs["input"] / "production_options.json"
-    parameters = {k: v for k, v in asdict(opts).items() if k not in ("workdir", "rework_shot", "force_seed", "reuse_only")}
+    parameters = {k: v for k, v in asdict(opts).items() if k not in ("workdir", "rework_shot", "force_seed", "reuse_only", "stop_after", "preview_seed_shot")}
     if options_path.exists():
         old = json.loads(options_path.read_text("utf-8"))
         for key in ("task_id", "width", "height", "aspect", "ref_mode", "image_backend", "video_backend",
-                    "tts_backend", "image_steps", "video_steps", "profile", "enable_i2v", "style_suffix", "toonflow_json"):
-            if old.get(key) != parameters.get(key):
+                    "tts_backend", "image_steps", "video_steps", "profile", "enable_i2v", "style_suffix", "toonflow_json", "reviewed_plan", "reference_style"):
+            if old.get(key, False if key == "reviewed_plan" else None) != parameters.get(key):
                 raise ValueError(f"制作配置 {key} 已改变，请使用新目录以免复用旧素材")
     options_path.write_text(json.dumps(parameters, ensure_ascii=False, indent=2), "utf-8")
     autoload_plugins()
@@ -335,7 +339,11 @@ def _run_stages(
                               prompt_tokens=usage["prompt_tokens"], completion_tokens=usage["completion_tokens"])
                 cm.write(dirs["cost"] / "cost_ledger.json", dirs["cost"] / "COST_REPORT.md")
 
-            if opts.toonflow_json:
+            if opts.reviewed_plan:
+                from storyvision.core.director.atelier import validate_plan
+                bible = StoryBible.model_validate_json((dirs["input"] / "approved.json").read_text("utf-8"))
+                validate_plan(bible, story_text)
+            elif opts.toonflow_json:
                 from storyvision.adapters.toonflow import import_storyboard
                 bible = import_storyboard(json.loads(Path(opts.toonflow_json).read_text("utf-8")),
                                           story_text, title=title)
@@ -368,6 +376,7 @@ def _run_stages(
     image_cls = registry.get("image_backend", opts.image_backend)
     img = image_cls(**tela_common) if opts.image_backend == "tela" else image_cls()
 
+    global_look = (rep.bible.look.prompt() if rep.bible.look else "") or rep.bible.style or opts.style_suffix
     # ---------- 2. 角色定妆图 ----------
     t0 = time.monotonic()
     for ch in rep.bible.characters:
@@ -381,7 +390,7 @@ def _run_stages(
         prompt = (
             f"character reference sheet, full body portrait, "
             f"{_char_prompt(ch)}, standing, neutral background, soft studio light, "
-            f"{opts.style_suffix}"
+            f"{global_look}"
         )
         req = ImageRequest(
             prompt=prompt, negative=", ".join(ch.forbidden) or "blurry, low quality",
@@ -434,7 +443,7 @@ def _run_stages(
         tasks.start(opts.task_id, stage, sid)
         prompt = (
             f"establishing shot, empty scene, no people, {sc.prompt_block()}, "
-            f"{opts.style_suffix}"
+            f"{global_look}"
         )
         req = ImageRequest(
             prompt=prompt, negative="people, person, human, blurry, text",
@@ -492,7 +501,7 @@ def _run_stages(
             refs=refs,
             ref_mode="latent" if opts.ref_mode == "latent" else "prompt",
             width=opts.width, height=opts.height,
-            seed=_seed_of(f"{opts.task_id}:kf:{shot.shot_id}"),
+            seed=opts.force_seed if opts.preview_seed_shot == sid and opts.force_seed is not None else _seed_of(f"{opts.task_id}:kf:{sid}"),
             steps=opts.image_steps,
             extra={"refmods": refmods, "refmod_strength": opts.refmod_strength},
         )
@@ -510,6 +519,11 @@ def _run_stages(
             tasks.done(opts.task_id, stage, sid, output=str(r.path), elapsed=r.elapsed_s)
             bus.emit("stage.keyframe", {"shot_id": shot.shot_id, "path": str(r.path)})
     rep.timings["keyframes"] = time.monotonic() - t0
+
+    if opts.stop_after == "keyframes":
+        if len(rep.keyframes) != len(rep.bible.shots):
+            raise RuntimeError("关键帧不完整：" + "; ".join(rep.errors[-4:]))
+        return
 
     # ---------- 5. 配音（先做，用实际音频长度定镜头时长）----------
     t0 = time.monotonic()
@@ -645,10 +659,14 @@ def _run_stages(
         dur = shot_durs[shot.shot_id]
         stage, sid = "clip", shot.shot_id
         out = dirs["clips"] / f"{shot.shot_id}.mp4"
+        from hashlib import sha256
+        digest = sha256(shot.video_prompt.encode()).hexdigest()
         if tasks.is_done(opts.task_id, stage, sid) and out.exists():
             rep.clips[shot.shot_id] = out
             clip_sources.setdefault(sid, {"mode": "cached_unverified"})
-            continue
+            if not opts.reviewed_plan or (clip_sources[sid]["mode"] == opts.video_backend
+                                           and clip_sources[sid].get("prompt_sha256") == digest):
+                continue
         if opts.reuse_only:
             raise RuntimeError(f"缺少既有视频 {sid}，停止无推理重剪")
         tasks.start(opts.task_id, stage, sid)
@@ -669,20 +687,25 @@ def _run_stages(
                 size="custom", aspect=opts.aspect,
                 duration_s=dur,
                 extra={"out_dir": str(dirs["clips"]), "custom_wh": (opts.width, opts.height),
-                       "seed": opts.force_seed if opts.rework_shot == sid and opts.force_seed is not None else
+                       "seed": opts.force_seed if opts.force_seed is not None and sid in {opts.rework_shot, opts.preview_seed_shot} else
                        _seed_of(f"{opts.task_id}:clip:{sid}"),
                        "require_dwd": opts.video_backend == "tela", "audio_mode": "none"},
             )
             from storyvision.core.director.motion import compile_motion
-            card.action = compile_motion(shot, rep.bible, seconds=dur, tail=bool(req.last_frame),
-                                         override=opts.rework_shot == sid)
+            if opts.reviewed_plan and opts.rework_shot != sid:
+                card.action = shot.video_prompt
+                if req.last_frame:
+                    card.action += "\nLand on the supplied ending frame without changing identity or props."
+            else:
+                card.action = compile_motion(shot, rep.bible, seconds=dur, tail=bool(req.last_frame),
+                                             override=opts.rework_shot == sid)
             prompt_path = dirs["logs"] / f"{sid}_motion.txt"
             prompt_path.write_text(card.action, "utf-8")
             res = vid.render(req)
             if res.output and Path(res.output).exists():
                 Path(res.output).replace(out)
                 ok = True
-                clip_sources[sid] = {"mode": vid.name, **res.meta}
+                clip_sources[sid] = {"mode": vid.name, **res.meta, "prompt_sha256": digest}
                 rep.gpu_seconds += res.elapsed_s
                 rep.vram_peak_gib = max(rep.vram_peak_gib, (res.peak_vram_mb or 0) / 1024)
                 if vid.name == "tela":
@@ -694,15 +717,16 @@ def _run_stages(
                               elapsed_s=res.elapsed_s, note=f"替代后端 {shot.shot_id}")
                 tasks.done(opts.task_id, stage, sid, output=str(out), elapsed=res.elapsed_s)
             else:
-                if opts.rework_shot == sid:
+                if opts.rework_shot == sid or opts.reviewed_plan:
                     tasks.fail(opts.task_id, stage, sid, res.error or "缺少可用视频")
                     raise RuntimeError(f"{sid} 返工失败：{res.error or '缺少可用视频'}")
                 rep.errors.append(
                     f"{shot.shot_id} 图生视频失败，降级关键帧动态化：{(res.error or '')[:200]}"
                 )
         if not ok:
-            if opts.rework_shot == sid:
-                raise RuntimeError(f"{sid} 返工失败：视频后端未就绪")
+            if opts.rework_shot == sid or opts.reviewed_plan:
+                tasks.fail(opts.task_id, stage, sid, "视频后端未就绪")
+                raise RuntimeError(f"{sid} 渲染失败：视频后端未就绪")
             clip_sources[sid] = {"mode": "ken_burns", "reason": "disabled_or_failed"}
             # 降级：关键帧 + 运动镜头。报告中必须标注
             motion = {"推": "zoom_in", "拉": "zoom_out"}.get(shot.camera_movement, "hold")
@@ -718,6 +742,9 @@ def _run_stages(
     clip_sources_path.write_text(json.dumps(clip_sources, ensure_ascii=False, indent=2), "utf-8")
     rep.clip_sources = clip_sources
 
+    if opts.stop_after == "clips":
+        return
+
     # ---------- 7. 剪辑 ----------
     t0 = time.monotonic()
     ordered = [s for s in rep.bible.shots if s.shot_id in rep.clips]
@@ -730,7 +757,7 @@ def _run_stages(
         n = ed.normalize_clip(
             rep.clips[shot.shot_id], norm_dir / f"{shot.shot_id}.mp4",
             width=opts.width, height=opts.height, fps=opts.fps,
-            duration=shot_durs[shot.shot_id], start=lead, grade="subtle",
+            duration=shot_durs[shot.shot_id], start=lead, grade="subtle", reference_style=opts.reference_style,
             is_image=False,
         )
         norm_clips.append(n)

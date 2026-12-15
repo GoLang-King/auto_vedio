@@ -30,7 +30,7 @@ class EditBrief(BaseModel):
     beats: list[Beat] = Field(min_length=2, max_length=12)
 
 
-def plan_edit(topic: str, *, planner: str = "template") -> EditBrief:
+def plan_edit(topic: str, *, planner: str = "template", style: dict | None = None) -> EditBrief:
     if not topic.strip() or len(topic) > 100:
         raise ValueError("主题须为 1–100 字")
     topic = topic.strip()
@@ -42,7 +42,7 @@ def plan_edit(topic: str, *, planner: str = "template") -> EditBrief:
                 '你是纪录片素材导演。只输出 JSON：{"title":"","beats":[{"query":"English stock media keywords",'
                 '"caption":"中文短字幕","seconds":4,"mood":"平静"}]}。给出 3–5 段, 开场/细节/收束，'
                 '每段只找一种客观可见画面，关键词短而具体。不要编造素材来源。')},
-            {"role": "user", "content": topic},
+            {"role": "user", "content": (topic + "\n只借鉴参考中的镜头节奏和画面质感，不改主题："+json.dumps(style, ensure_ascii=False) if style else topic)},
         ], **kw, max_tokens=1400)
         return EditBrief.model_validate(_extract_json(data))
     if planner != "template":
@@ -50,10 +50,11 @@ def plan_edit(topic: str, *, planner: str = "template") -> EditBrief:
     tags = {"瀑布": "waterfall", "雨林": "rainforest", "海浪": "ocean wave", "海岸": "ocean coast",
             "灯塔": "lighthouse", "森林": "forest", "日出": "sunrise", "城市": "city skyline"}
     query = next((q for k, q in tags.items() if k in topic), topic)
+    pace = ((style or {}).get("measured") or {}).get("median_shot_seconds")
+    scale = min(1.35, max(.65, pace / 3.5)) if pace else 1.0
     return EditBrief(title=topic, beats=[
-        Beat(query=query, seconds=3.5),
-        Beat(query=query, seconds=2.25),
-        Beat(query=query, seconds=4.25),
+        Beat(query=query, seconds=max(2, round(seconds * scale, 2)))
+        for seconds in (3.5, 2.25, 4.25)
     ])
 
 
@@ -113,7 +114,7 @@ def _content_hash(path: Path) -> str:
 
 def edit_material(brief: EditBrief, workdir: Path, *, local: Path | None = None,
                   own: bool = False, commons: bool = True, width: int = 480, height: int = 864,
-                  voice: bool = False) -> dict:
+                  voice: bool = False, reference_style: dict | None = None) -> dict:
     if not commons and local is None:
         raise ValueError("需选择本地素材或 Wikimedia")
     workdir = workdir.resolve()
@@ -158,7 +159,8 @@ def edit_material(brief: EditBrief, workdir: Path, *, local: Path | None = None,
                     start = _scene_start(path, duration=dur, wanted=used) if kind == "video" else 0.
                     segment = media / f"{n:02}.mp4"
                     ed.normalize_clip(path, segment, duration=used, width=width, height=height,
-                                      fps=24, is_image=kind == "image", start=start, grade="documentary")
+                                      fps=24, is_image=kind == "image", start=start, grade="documentary",
+                                      reference_style=reference_style)
                     seconds = ed.probe_duration(segment)
                     row = asdict(asset)
                     row.pop("path")
@@ -188,7 +190,7 @@ def edit_material(brief: EditBrief, workdir: Path, *, local: Path | None = None,
     def dump(name: str, data: dict) -> None:
         (workdir / name).write_text(json.dumps(data, ensure_ascii=False, indent=2), "utf-8")
 
-    dump("edl.json", {"title": brief.title, "timeline": selected, "search_notes": issues})
+    dump("edl.json", {"title": brief.title, "timeline": selected, "search_notes": issues, "reference_style": reference_style})
     credits = ["素材署名 · 已剪辑并重新配乐", ""]
     for a in selected:
         credits += [f"{a['index']}. {a['title']} — {a['author'] or '未提供署名'}",
