@@ -13,13 +13,17 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import time
+import uuid
 from pathlib import Path
 
 from storyvision.core.backends.base import RenderRequest, RenderResult, VideoBackend
 from storyvision.plugins import registry
+
+_VRAM_RE = re.compile(r"peak_vram=([\d.]+)GiB")
 
 # tela 0.5.21 视频帧率；frames = 17k+5 序列，秒数向上取整到该序列
 TELA_FPS = 24
@@ -29,10 +33,12 @@ DEFAULT_CHECKPOINT = "minimax_h3_fl2va_pruned_int8_convrot.safetensors"
 # 默认 pi-H3 1.5 2-step DWD adapter
 DEFAULT_DWD_ADAPTER = "pi_h3_1_5_2step_dwd_adapter_int8_convrot.safetensors"
 
-# 画幅预设：(size, aspect) → WxH。tela 只认 WxH 或 <megapixels>
+# 画幅预设：(size, aspect) → WxH。
+# 硬约束：tela 要求宽高均为 32 的正整数倍（否则报
+# "the output size WxH is not a positive multiple of 32"）。
 SIZE_PRESETS = {
-    ("480p", "9:16"): "480x854",
-    ("480p", "16:9"): "854x480",
+    ("480p", "9:16"): "480x864",
+    ("480p", "16:9"): "864x480",
     ("720p", "9:16"): "720x1280",
     ("720p", "16:9"): "1280x720",
 }
@@ -140,19 +146,45 @@ class TelaBackend(VideoBackend):
         self.steps = steps
 
     def health(self) -> bool:
-        return shutil.which(self.tela_bin) is not None
+        """tela 约定安装在 ~/.local/bin，PATH 未必含它。"""
+        if shutil.which(self.tela_bin):
+            return True
+        cand = Path.home() / ".local" / "bin" / "tela"
+        return cand.exists() and os.access(cand, os.X_OK)
+
+    def _resolved_bin(self) -> str:
+        if shutil.which(self.tela_bin):
+            return self.tela_bin
+        cand = Path.home() / ".local" / "bin" / "tela"
+        return str(cand) if cand.exists() else self.tela_bin
+
+    def _env(self) -> dict[str, str]:
+        env = os.environ.copy()
+        lib = str(Path.home() / ".local" / "lib" / "tela" / "lib")
+        if Path(lib).is_dir():
+            env["LD_LIBRARY_PATH"] = lib + ":" + env.get("LD_LIBRARY_PATH", "")
+        return env
 
     def _size_wh(self, size: str, aspect: str) -> str:
-        return SIZE_PRESETS.get((size, aspect), SIZE_PRESETS[("480p", "9:16")])
+        # custom_wh 由 RenderRequest.extra 直接给定，优先于预设
+        w, h = SIZE_PRESETS.get((size, aspect), SIZE_PRESETS[("480p", "9:16")]).split("x")
+        # 兜底：任何自定义预设都强制对齐到 32 的倍数
+        return f"{int(w) // 32 * 32}x{int(h) // 32 * 32}"
 
     def _build_cmd(self, req: RenderRequest, out: Path) -> list[str]:
         checkpoint = resolve_checkpoint(self.checkpoint, Path(self.models_dir) if self.models_dir else None)
-        w, h = self._size_wh(req.size, req.aspect).split("x")
+        custom = req.extra.get("custom_wh")
+        if custom:
+            w = str(int(custom[0]) // 32 * 32)
+            h = str(int(custom[1]) // 32 * 32)
+        else:
+            w, h = self._size_wh(req.size, req.aspect).split("x")
 
         cmd = [
-            self.tela_bin, "render",
+            self._resolved_bin(), "render",
             "--checkpoint", checkpoint,
             "--quant", "dit=int8", "--quant", "text=int8",
+            "--vram-budget", "7gb",
             "--sampler", "piflow",
             "--steps", str(self.steps),
             "--shift", "12/3",
@@ -160,8 +192,9 @@ class TelaBackend(VideoBackend):
             "--width", w, "--height", h,
             "--frames", str(frames_for_duration(req.duration_s)),
             "--cfg", "1.0",
-            "--audio", "none",
-            "--seed", "-1",
+            # H3 原生音频：DWD 路线直接出 32kHz 立体声，无需 Video VAE
+            "--audio", "generate",
+            "--seed", str(req.extra.get("seed", -1)),
             "-o", str(out),
         ]
 
@@ -192,17 +225,38 @@ class TelaBackend(VideoBackend):
 
         out_dir = Path(req.extra.get("out_dir", "./out/tela"))
         out_dir.mkdir(parents=True, exist_ok=True)
-        out = out_dir / f"{req.shot.shot_id}_{int(time.time())}.mp4"
+        out = out_dir / f"{req.shot.shot_id}_{uuid.uuid4().hex[:12]}.mp4"
         cmd = self._build_cmd(req, out)
 
+        if req.extra.get("require_dwd") and "--dwd-adapter" not in cmd:
+            return RenderResult(shot_id=req.shot.shot_id, backend=self.name,
+                                error="要求 pi-H3 DWD，但 adapter 未找到")
         t0 = time.monotonic()
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=req.extra.get("timeout_s", 3600))
+        try:
+            proc = subprocess.run(
+                cmd, capture_output=True, text=True, errors="replace", env=self._env(),
+                timeout=req.extra.get("timeout_s", 3600),
+            )
+        except (OSError, subprocess.TimeoutExpired) as e:
+            out.unlink(missing_ok=True)
+            return RenderResult(shot_id=req.shot.shot_id, backend=self.name, error=str(e),
+                                elapsed_s=time.monotonic() - t0)
         elapsed = time.monotonic() - t0
-        if proc.returncode != 0 or not out.exists():
+        if proc.returncode != 0 or not out.is_file() or out.stat().st_size == 0:
+            out.unlink(missing_ok=True)
             return RenderResult(
                 shot_id=req.shot.shot_id, backend=self.name, elapsed_s=elapsed,
                 error=(proc.stderr or proc.stdout or "unknown")[-2000:],
             )
+        log = (proc.stdout or "") + (proc.stderr or "")
+        m = _VRAM_RE.search(log)
         return RenderResult(
             shot_id=req.shot.shot_id, backend=self.name, output=out, elapsed_s=elapsed,
+            peak_vram_mb=float(m.group(1)) * 1024 if m else None,
+            meta={"checkpoint": self.checkpoint,
+                  "dwd_adapter": Path(cmd[cmd.index("--dwd-adapter") + 1]).name if "--dwd-adapter" in cmd else None,
+                  "steps": self.steps, "seed": req.extra.get("seed", -1),
+                  "peak_vram_mib": round(float(m.group(1)) * 1024, 2) if m else None,
+                  "elapsed_s": round(elapsed, 2),
+                  "dwd_log_detected": bool(re.search(r"DWD|SolH3DWDHead|DWD adapter", log, re.I))},
         )

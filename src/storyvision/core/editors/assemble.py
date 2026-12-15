@@ -1,0 +1,388 @@
+"""自动剪辑：归一化 → 转场串联 → 音频混合 → 字幕烧录 → 成片。
+
+所有时长由实际音频决定，不硬编码。转场按镜头卡 transition 字段执行，
+至少支持 cut / fade / dissolve 三种，不允许整片同一转场。
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+from dataclasses import dataclass, field
+from pathlib import Path
+
+# 转场映射：镜头卡的 transition → xfade transition 名
+XFADE_MAP = {
+    "cut": "fade",
+    "fade": "fadeblack",
+    "dissolve": "dissolve",
+    "wipe": "wipeleft",
+    "slide": "slideleft",
+}
+XFADE_DUR = {"cut": 0.06, "fade": 0.45, "dissolve": 0.55, "wipe": 0.4, "slide": 0.4}
+
+
+def run(cmd: list[str], *, timeout: int = 1800) -> subprocess.CompletedProcess:
+    """执行 ffmpeg/ffprobe，失败时带上 stderr 抛错。"""
+    p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, errors="replace")
+    if p.returncode != 0:
+        raise RuntimeError(f"命令失败({p.returncode}): {' '.join(cmd[:6])}...\n{p.stderr[-1500:]}")
+    return p
+
+
+def probe_duration(path: str | Path) -> float:
+    p = subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+         "-of", "default=nw=1:nk=1", str(path)],
+        capture_output=True, text=True, timeout=60, errors="replace",
+    )
+    try:
+        return float(p.stdout.strip())
+    except ValueError:
+        return 0.0
+
+
+def probe_streams(path: str | Path) -> list[dict]:
+    p = subprocess.run(
+        ["ffprobe", "-v", "error", "-show_streams", "-of", "json", str(path)],
+        capture_output=True, text=True, timeout=60, errors="replace",
+    )
+    try:
+        return json.loads(p.stdout).get("streams", [])
+    except json.JSONDecodeError:
+        return []
+
+
+def normalize_clip(
+    src: str | Path,
+    dst: Path,
+    *,
+    width: int,
+    height: int,
+    fps: int,
+    duration: float,
+    is_image: bool = False,
+    motion: str = "zoom_in",
+    start: float = 0.,
+) -> Path:
+    """把任意素材归一成统一分辨率/帧率/时长的片段。
+
+    静帧走 zoompan 做缓推/缓拉，让画面有运动感而不是死画面。
+    """
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    frames = max(2, int(round(duration * fps)))
+    vf_base = (
+        f"scale={width}:{height}:force_original_aspect_ratio=increase,"
+        f"crop={width}:{height},setsar=1"
+    )
+    if is_image:
+        # zoompan 需要在放大后的画布上工作，否则会抖
+        big_w, big_h = width * 2, height * 2
+        zexpr = {
+            "zoom_in": "min(1.0+0.0009*on,1.12)",
+            "zoom_out": "max(1.12-0.0009*on,1.0)",
+            "pan_left": "1.06",
+        }.get(motion, "1.0")
+        xexpr = {"pan_left": "iw/2-(iw/zoom/2)-on*1.2"}.get(motion, "iw/2-(iw/zoom/2)")
+        yexpr = "ih/2-(ih/zoom/2)"
+        vf = (
+            f"scale={big_w}:{big_h}:force_original_aspect_ratio=increase,"
+            f"crop={big_w}:{big_h},"
+            f"zoompan=z='{zexpr}':x='{xexpr}':y='{yexpr}':d={frames}:s={width}x{height}:fps={fps},"
+            f"setsar=1,format=yuv420p"
+        )
+        cmd = [
+            "ffmpeg", "-y", "-loop", "1", "-i", str(src),
+            "-vf", vf, "-t", f"{duration:.3f}", "-r", str(fps),
+            "-c:v", "libx264", "-preset", "medium", "-crf", "18",
+            "-pix_fmt", "yuv420p", "-an", str(dst),
+        ]
+    else:
+        vf = f"{vf_base},fps={fps},tpad=stop_mode=clone:stop=-1,format=yuv420p"
+        # 视频短于目标时长则定格补足，长则裁切
+        cmd = [
+            "ffmpeg", "-y", "-ss", f"{start:.3f}", "-i", str(src),
+            "-vf", vf, "-t", f"{duration:.3f}", "-r", str(fps),
+            "-c:v", "libx264", "-preset", "medium", "-crf", "18",
+            "-pix_fmt", "yuv420p", "-an", str(dst),
+        ]
+    run(cmd)
+    return dst
+
+
+def concat_with_transitions(
+    clips: list[Path],
+    transitions: list[str],
+    out: Path,
+    *,
+    fps: int,
+    crf: int = 18,
+) -> Path:
+    """xfade 串联。transitions[i] 是 clips[i] → clips[i+1] 的转场类型。"""
+    if len(clips) == 1:
+        run(["ffmpeg", "-y", "-i", str(clips[0]), "-c", "copy", str(out)])
+        return out
+
+    durs = [probe_duration(c) for c in clips]
+    parts: list[str] = []
+    for i, c in enumerate(clips):
+        parts.append(f"[{i}:v]settb=AVTB,setpts=PTS-STARTPTS[v{i}]")
+
+    td_list = [XFADE_DUR.get(t if t in XFADE_DUR else "dissolve", 0.45) for t in transitions]
+    cur = "v0"
+    offset = 0.0
+    for k in range(len(clips) - 1):
+        td = td_list[k]
+        offset += durs[k] - td
+        name = f"x{k}"
+        parts.append(
+            f"[{cur}][v{k + 1}]xfade=transition={XFADE_MAP.get(transitions[k], 'fade')}"
+            f":duration={td:.3f}:offset={offset:.3f}[{name}]"
+        )
+        cur = name
+
+    inputs: list[str] = []
+    for c in clips:
+        inputs += ["-i", str(c)]
+    out.parent.mkdir(parents=True, exist_ok=True)
+    cmd = [
+        "ffmpeg", "-y", *inputs,
+        "-filter_complex", ";".join(parts),
+        "-map", f"[{cur}]",
+        "-c:v", "libx264", "-preset", "medium", "-crf", str(crf),
+        "-pix_fmt", "yuv420p", "-r", str(fps), "-an", str(out),
+    ]
+    run(cmd)
+    return out
+
+
+@dataclass
+class AudioItem:
+    path: Path
+    start: float = 0.0        # 在本镜内相对起点
+    gain_db: float = 0.0
+    label: str = ""
+
+
+@dataclass
+class ShotAudio:
+    """一个镜头的全部音频元素。"""
+
+    items: list[AudioItem] = field(default_factory=list)
+
+    def total(self) -> float:
+        return sum(probe_duration(i.path) for i in self.items)
+
+
+def mix_shot_audio(shot: ShotAudio, out: Path, *, total_dur: float,
+                   tempo: float = 1.0) -> Path:
+    """把一镜的旁白/对白/环境音混成单轨 wav。
+
+    tempo > 1 时整体加速（atempo），用于音频略长于镜头时长时保持同步。
+    """
+    out.parent.mkdir(parents=True, exist_ok=True)
+    valid = [i for i in shot.items if Path(i.path).exists()]
+    if not valid:
+        run([
+            "ffmpeg", "-y", "-f", "lavfi",
+            "-i", f"anullsrc=r=48000:cl=stereo:d={total_dur:.3f}",
+            "-c:a", "pcm_s16le", str(out),
+        ])
+        return out
+
+    inputs: list[str] = []
+    chains: list[str] = []
+    for idx, it in enumerate(valid):
+        inputs += ["-i", str(it.path)]
+        # 起点也按 tempo 缩放，保持内部相对时序
+        ms = int(it.start / tempo * 1000)
+        chains.append(
+            f"[{idx}:a]aformat=sample_rates=48000:channel_layouts=stereo,"
+            f"atempo={tempo:.4f},volume={it.gain_db}dB,adelay={ms}|{ms}[a{idx}]"
+        )
+    silence_idx = len(valid)
+    inputs += ["-f", "lavfi", "-i", f"anullsrc=r=48000:cl=stereo:d={total_dur:.3f}"]
+    mix_in = "".join(f"[a{i}]" for i in range(len(valid))) + f"[{silence_idx}:a]"
+    # duration=longest：铺满整镜，不能取首轨长度否则会截断后续台词
+    chains.append(f"{mix_in}amix=inputs={len(valid) + 1}:normalize=0:duration=longest[out]")
+    cmd = [
+        "ffmpeg", "-y", *inputs,
+        "-filter_complex", ";".join(chains),
+        "-map", "[out]", "-t", f"{total_dur:.3f}",
+        "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2", str(out),
+    ]
+    run(cmd)
+    return out
+
+
+def place_audio_tracks(tracks: list[tuple[Path, float]], out: Path, *, total_dur: float) -> Path:
+    """把每镜混好的音轨按全局起点拼成完整音轨。"""
+    out.parent.mkdir(parents=True, exist_ok=True)
+    if not tracks:
+        run([
+            "ffmpeg", "-y", "-f", "lavfi",
+            "-i", f"anullsrc=r=48000:cl=stereo:d={total_dur:.3f}",
+            "-c:a", "pcm_s16le", str(out),
+        ])
+        return out
+
+    inputs: list[str] = []
+    chains: list[str] = []
+    for idx, (path, start) in enumerate(tracks):
+        inputs += ["-i", str(path)]
+        ms = max(0, int(start * 1000))
+        chains.append(
+            f"[{idx}:a]aformat=sample_rates=48000:channel_layouts=stereo,"
+            f"adelay={ms}|{ms}[t{idx}]"
+        )
+    sidx = len(tracks)
+    inputs += ["-f", "lavfi", "-i", f"anullsrc=r=48000:cl=stereo:d={total_dur:.3f}"]
+    mix_in = "".join(f"[t{i}]" for i in range(len(tracks))) + f"[{sidx}:a]"
+    # duration=longest：取最长输入，配合 -t 精确截到成片时长
+    chains.append(f"{mix_in}amix=inputs={len(tracks) + 1}:normalize=0:duration=longest[out]")
+    run([
+        "ffmpeg", "-y", *inputs,
+        "-filter_complex", ";".join(chains),
+        "-map", "[out]", "-t", f"{total_dur:.3f}",
+        "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2", str(out),
+    ])
+    return out
+
+
+def mux_final(
+    video: Path,
+    audio: Path,
+    ass: Path | None,
+    out: Path,
+    *,
+    crf: int = 18,
+    loudnorm: bool = True,
+) -> Path:
+    """合成最终成片：视频 + 音频 + 烧录字幕。
+
+    loudnorm 把整体响度拉到 -16 LUFS（网络视频通行标准），
+    避免 TTS 音量偏低导致成片整体过轻。
+    """
+    out.parent.mkdir(parents=True, exist_ok=True)
+    cmd = ["ffmpeg", "-y", "-i", str(video), "-i", str(audio)]
+    if ass and Path(ass).exists():
+        # ass 过滤器路径需转义冒号与反斜杠
+        esc = str(ass).replace("\\", "/").replace(":", r"\:")
+        cmd += ["-vf", f"ass='{esc}'"]
+        cmd += ["-c:v", "libx264", "-preset", "medium", "-crf", str(crf), "-pix_fmt", "yuv420p"]
+    else:
+        cmd += ["-c:v", "copy"]
+    af = "loudnorm=I=-16:TP=-1.5:LRA=11" if loudnorm else "anull"
+    cmd += [
+        "-af", af,
+        "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
+        "-shortest", "-movflags", "+faststart", str(out),
+    ]
+    run(cmd)
+    return out
+
+
+def burn_subtitles(video: Path, ass: Path, out: Path, *, crf: int = 17) -> Path:
+    """在已定分辨率的视频上烧录字幕（用于超分后再上字幕，避免字被放大糊掉）。"""
+    out.parent.mkdir(parents=True, exist_ok=True)
+    esc = str(ass).replace("\\", "/").replace(":", r"\:")
+    run([
+        "ffmpeg", "-y", "-i", str(video),
+        "-vf", f"ass='{esc}'",
+        "-c:v", "libx264", "-preset", "slow", "-crf", str(crf),
+        "-pix_fmt", "yuv420p", "-c:a", "copy",
+        "-movflags", "+faststart", str(out),
+    ])
+    return out
+
+
+def ambient_bed(out: Path, *, duration: float, level_db: float = -31.0) -> Path:
+    """合成低噪声环境底噪（棕噪声 + 低通），填补无 BGM 时的死寂感。
+
+    不是伪造音乐：这是真实的物理噪声信号，作用等同于片场房间底噪。
+    """
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fade_out = max(0.5, duration - 2.0)
+    af = (
+        f"lowpass=f=260,highpass=f=45,"
+        f"volume={level_db}dB,"
+        f"afade=t=in:st=0:d=1.2,"
+        f"afade=t=out:st={fade_out:.2f}:d=2.0"
+    )
+    run([
+        "ffmpeg", "-y", "-f", "lavfi",
+        "-i", f"anoisesrc=color=brown:amplitude=0.35:d={duration:.3f}:seed=7",
+        "-af", af, "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2", str(out),
+    ])
+    return out
+
+
+def mix_bgm(voice_track: Path, bgm: Path, out: Path, *, duration: float,
+            bgm_db: float = -18.0) -> Path:
+    """人声轨 + 背景音乐，BGM 循环到成片长度并压低。"""
+    out.parent.mkdir(parents=True, exist_ok=True)
+    run([
+        "ffmpeg", "-y",
+        "-i", str(voice_track),
+        "-stream_loop", "-1", "-i", str(bgm),
+        "-filter_complex",
+        f"[1:a]aformat=sample_rates=48000:channel_layouts=stereo,"
+        f"volume={bgm_db}dB,atrim=0:{duration:.3f}[b];"
+        f"[0:a][b]amix=inputs=2:normalize=0:duration=first[out]",
+        "-map", "[out]", "-t", f"{duration:.3f}",
+        "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2", str(out),
+    ])
+    return out
+
+
+def make_cover(keyframe: Path, title: str, out: Path, *, width: int, height: int) -> Path:
+    """封面：关键帧 + 底部渐变 + 标题。"""
+    out.parent.mkdir(parents=True, exist_ok=True)
+    safe_title = title.replace("'", "").replace(":", "：").replace("\\", "")
+    vf = (
+        f"scale={width}:{height}:force_original_aspect_ratio=increase,"
+        f"crop={width}:{height},"
+        f"drawbox=x=0:y=ih*0.62:w=iw:h=ih*0.38:color=black@0.55:t=fill,"
+        f"drawtext=text='{safe_title}':fontfile=/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc:"
+        f"fontsize={int(height * 0.075)}:fontcolor=white:"
+        f"x=(w-text_w)/2:y=h*0.70:line_spacing=12"
+    )
+    run([
+        "ffmpeg", "-y", "-i", str(keyframe), "-vf", vf,
+        "-frames:v", "1", "-q:v", "2", str(out),
+    ])
+    return out
+
+
+def contact_sheet(images: list[Path], out: Path, *, cols: int = 4, thumb_w: int = 320) -> Path:
+    """关键帧总览图，便于一眼检查画面质量。"""
+    if not images:
+        raise ValueError("无图片")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    args: list[str] = []
+    for p in images:
+        args += ["-i", str(p)]
+    n = len(images)
+    rows = (n + cols - 1) // cols
+    filt = "".join(
+        f"[{i}:v]scale={thumb_w}:-1,setsar=1,pad={thumb_w}:ih+8:0:4:color=white[v{i}];"
+        for i in range(n)
+    )
+    # xstack 需要固定网格；不足的格子补黑
+    layout = []
+    for i in range(rows * cols):
+        r, c = divmod(i, cols)
+        layout.append(f"{c * thumb_w}_{r}0")
+    stack = "".join(f"[v{i}]" if i < n else "" for i in range(rows * cols))
+    if n < rows * cols:
+        # 简化：不足时用 xstack 只拼实际数量
+        layout = layout[:n]
+        stack = "".join(f"[v{i}]" for i in range(n))
+        filt += f"{stack}xstack=inputs={n}:layout={'|'.join(layout)}:fill=white[out]"
+    else:
+        filt += f"{stack}xstack=inputs={n}:layout={'|'.join(layout)}:fill=white[out]"
+    run([
+        "ffmpeg", "-y", *args,
+        "-filter_complex", filt, "-map", "[out]", "-frames:v", "1", str(out),
+    ])
+    return out

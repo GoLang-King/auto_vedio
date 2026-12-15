@@ -1,0 +1,213 @@
+"""素材制作：主题拍摄计划 → 检索、选片 → 有出处的剪辑交付。"""
+from __future__ import annotations
+
+from dataclasses import asdict
+from hashlib import sha256
+import json
+import math
+from pathlib import Path
+import re
+from urllib.error import URLError
+
+from pydantic import BaseModel, Field
+
+from storyvision.adapters.assets.search import Asset, commons_search, local_assets, materialize
+from storyvision.core.acceptance.quality import run_full_qc
+from storyvision.core.audio import AudioDirector, ShotTiming
+from storyvision.core.editors import assemble as ed
+from storyvision.core.editors.subtitle import Cue, write_ass, write_srt
+
+
+class Beat(BaseModel):
+    query: str = Field(min_length=1, max_length=120)
+    caption: str = Field(min_length=1, max_length=120)
+    seconds: float = Field(default=4, ge=2, le=10)
+    mood: str = "平静"
+
+
+class EditBrief(BaseModel):
+    title: str = Field(min_length=1, max_length=100)
+    beats: list[Beat] = Field(min_length=2, max_length=12)
+
+
+def plan_edit(topic: str, *, planner: str = "template") -> EditBrief:
+    if not topic.strip() or len(topic) > 100:
+        raise ValueError("主题须为 1–100 字")
+    topic = topic.strip()
+    if planner == "llm":
+        from storyvision.core.models.llm import _chat, _extract_json, llm_settings
+        kw = llm_settings()
+        data = _chat([
+            {"role": "system", "content": (
+                '你是纪录片素材导演。只输出 JSON：{"title":"","beats":[{"query":"English stock media keywords",'
+                '"caption":"中文短字幕","seconds":4,"mood":"平静"}]}。给出 3–5 段, 开场/细节/收束，'
+                '每段只找一种客观可见画面，关键词短而具体。不要编造素材来源。')},
+            {"role": "user", "content": topic},
+        ], **kw, max_tokens=1400)
+        return EditBrief.model_validate(_extract_json(data))
+    if planner != "template":
+        raise ValueError("planner 应为 template 或 llm")
+    tags = {"瀑布": "waterfall", "雨林": "rainforest", "海浪": "ocean wave", "海岸": "ocean coast",
+            "灯塔": "lighthouse", "森林": "forest", "日出": "sunrise", "城市": "city skyline"}
+    query = next((q for k, q in tags.items() if k in topic), topic)
+    return EditBrief(title=topic, beats=[
+        Beat(query=query, caption=f"{topic} · 开场"),
+        Beat(query=f"{query}" if query != topic else topic, caption="看见细节", seconds=3),
+        Beat(query=query, caption=f"{topic} · 回望"),
+    ])
+
+
+def _tokens(s: str) -> set[str]:
+    en = set(re.findall(r"[a-z0-9]+", s.lower()))
+    for q in re.findall(r"[\u3400-\u9fff]+", s):
+        en.update(q[i:i+2] for i in range(len(q)-1))
+        en.add(q)
+    return en
+
+
+def _rank(asset: Asset, beat: Beat, *, shape: float) -> float:
+    q = _tokens(beat.query)
+    match = len(q & _tokens(asset.title + " " + asset.keywords)) / max(1, len(q))
+    fit = math.exp(-abs(math.log(asset.width / asset.height / shape))) if asset.width and asset.height else .5
+    return round(4 * match + 2 * (asset.kind == "video") + fit + .4 * (asset.duration >= beat.seconds), 4)
+
+
+def _scene_start(source: Path, *, duration: float, wanted: float) -> float:
+    """首 24 秒低分辨率测切点，优先在一个连续素材镜头内取段。"""
+    if duration <= wanted + 0.4:
+        return 0.
+    stop = min(duration, 24.)
+    result = ed.run(["ffmpeg", "-hide_banner", "-nostdin", "-v", "info",
+                     "-t", str(stop), "-i", str(source), "-an",
+                     "-vf", "fps=4,scale=160:-2,select='gt(scene,0.32)',showinfo",
+                     "-f", "null", "-"], timeout=45)
+    cuts = [0., *[float(t) for t in re.findall(r"pts_time:([\d.]+)", result.stderr)], stop]
+    windows = [(a, b) for a, b in zip(cuts, cuts[1:]) if b - a >= wanted + .15]
+    if not windows:
+        return 0.
+    a, b = max(windows, key=lambda window: window[1] - window[0])
+    return round(a + min(.55, (b - a - wanted) / 2), 3)
+
+
+def _content_hash(path: Path) -> str:
+    out = sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            out.update(chunk)
+    return out.hexdigest()
+
+
+def edit_material(brief: EditBrief, workdir: Path, *, local: Path | None = None,
+                  own: bool = False, commons: bool = True, width: int = 480, height: int = 864,
+                  voice: bool = False) -> dict:
+    if not commons and local is None:
+        raise ValueError("需选择本地素材或 Wikimedia")
+    workdir = workdir.resolve()
+    if local and workdir.is_relative_to(local.resolve()):
+        raise ValueError("输出目录应放在素材库之外")
+    media = workdir / "segments"
+    media.mkdir(parents=True, exist_ok=True)
+    (workdir / "brief.json").write_text(brief.model_dump_json(indent=2), "utf-8")
+    files = local_assets(local, own=own) if local else []
+    playlist, selected, cues, timings, issues = [], [], [], [], []
+    queries: dict[tuple[str, str], list[Asset]] = {}
+    seen = set()
+    cursor = 0.
+    for n, beat in enumerate(brief.beats, 1):
+        contenders = []
+        for kind in ("video", "image"):
+            pool = [a for a in files if a.kind == kind]
+            key = (beat.query, kind)
+            if commons and key not in queries:
+                try:
+                    queries[key] = commons_search(beat.query, kind=kind)
+                except (ValueError, OSError, URLError) as e:
+                    queries[key] = []
+                    issues.append(f"{beat.query}: {e}")
+            pool += queries.get(key, [])
+            distinct = [a for a in pool if str(a.path or a.url) not in seen]
+            ordered = sorted(distinct, key=lambda a: _rank(a, beat, shape=width/height), reverse=True)
+            contenders.extend({"title": a.title, "rank": _rank(a, beat, shape=width/height),
+                               "source": a.page or str(a.path), "license": a.license}
+                              for a in ordered[:8])
+            accepted = False
+            for asset in ordered[:8]:
+                try:
+                    path = materialize(asset, workdir / "media_cache")
+                    if not any(s.get("codec_type") == "video" and s.get("width", 0) >= 120
+                               and s.get("height", 0) >= 120 for s in ed.probe_streams(path)):
+                        raise ValueError("不可解码或分辨率过低")
+                    dur = ed.probe_duration(path)
+                    if kind == "video" and (not math.isfinite(dur) or dur < 1.5):
+                        raise ValueError("视频过短")
+                    used = min(dur, beat.seconds) if kind == "video" else beat.seconds
+                    start = _scene_start(path, duration=dur, wanted=used) if kind == "video" else 0.
+                    segment = media / f"{n:02}.mp4"
+                    ed.normalize_clip(path, segment, duration=used, width=width, height=height,
+                                      fps=24, is_image=kind == "image", start=start)
+                    seconds = ed.probe_duration(segment)
+                    row = asdict(asset)
+                    row.pop("path")
+                    row.update(index=n, query=beat.query, source_sha256=_content_hash(path),
+                               start_in_source=start, end_in_source=round(start + used, 3),
+                               timeline_in=round(cursor, 3), timeline_out=round(cursor + seconds, 3),
+                               transform="裁切/竖屏重构/重编码/替换原声", candidates=contenders,
+                               local_name=asset.path.name if asset.path else None)
+                    selected.append(row)
+                    seen.add(str(asset.path or asset.url))
+                    playlist.append(segment)
+                    cues.append(Cue(cursor + .05, cursor + seconds - .05, beat.caption))
+                    timings.append(ShotTiming(shot_id=f"M{n:02}", start=cursor, dur=seconds,
+                                              emotion=beat.mood, audio_text="", transition_in="cut"))
+                    cursor += seconds
+                    accepted = True
+                    break
+                except (RuntimeError, ValueError, OSError, URLError) as e:
+                    issues.append(f"{asset.title}: {e}")
+            if accepted:
+                break
+        if not accepted:
+            raise RuntimeError(f"第 {n} 段「{beat.query}」没有足够的不重复可用素材：{'; '.join(issues[-4:])}")
+    # 保留逐镜候选与署名；所有素材均通过白名单或用户自有声明。
+    def dump(name: str, data: dict) -> None:
+        (workdir / name).write_text(json.dumps(data, ensure_ascii=False, indent=2), "utf-8")
+
+    dump("edl.json", {"title": brief.title, "timeline": selected, "search_notes": issues})
+    credits = ["素材署名 · 已剪辑并重新配乐", ""]
+    for a in selected:
+        credits += [f"{a['index']}. {a['title']} — {a['author'] or '未提供署名'}",
+                    f"   {a['license']} {a['license_url']}".rstrip(),
+                    f"   {a['page']}".rstrip()]
+    (workdir / "credits.txt").write_text("\n".join(credits) + "\n", "utf-8")
+    from storyvision.core.acceptance.technical import concat_clips
+    video = concat_clips(playlist, workdir / "picture.mp4")
+    voice_tracks = []
+    if voice:
+        from storyvision.plugins.tts_edge import EdgeTTSBackend
+        for n, cue in enumerate(cues, 1):
+            audio = EdgeTTSBackend().synthesize(cue.text, media / f"{n:02}.mp3", voice_hint="旁白")
+            if not audio.get("path"):
+                raise RuntimeError(f"第 {n} 镜配音失败：{audio.get('error')}")
+            if ed.probe_duration(audio["path"]) > cue.end - cue.start + .1:
+                raise RuntimeError(f"第 {n} 镜配音超出显示区间，请增加该镜时长或缩短字幕")
+            voice_tracks.append((Path(audio["path"]), cue.start))
+    narration = ed.place_audio_tracks(voice_tracks, workdir / "voice.wav", total_dur=cursor)
+    audio_dir = AudioDirector(workdir)
+    plan = audio_dir.plan(timings)
+    plan.clamp(cursor)
+    audio = workdir / "mix.wav"
+    mix = audio_dir.render(plan, narration, audio)
+    dump("mix.json", mix)
+    ass = write_ass(cues, workdir / "subtitle.ass", width=width, height=height)
+    write_srt(cues, workdir / "subtitle.srt")
+    final = ed.mux_final(video, audio, ass, workdir / "material-edit.mp4")
+    qc = run_full_qc(final, ass=ass)
+    qc.write(workdir / "qc.json", workdir / "qc.md")
+    rep = {"title": brief.title, "final": str(final), "qc": "PASS" if qc.ok else "FAIL",
+           "shots": len(selected), "duration_s": ed.probe_duration(final),
+           "edl": "edl.json", "credits": "credits.txt", "subtitle": "subtitle.srt",
+           "publish_ready": qc.ok, "published": False}
+    dump("report.json", rep)
+    dump("manifest.json", {"files": {key: _content_hash(workdir / key) for key in (
+        final.name, "subtitle.srt", "edl.json", "credits.txt", "qc.json", "report.json")}})
+    return rep
