@@ -51,6 +51,9 @@ def analyze_chapter(
     config_path=None,
     before_call: Callable | None = None,
     after_call: Callable | None = None,
+    director_context: dict | None = None,
+    strict_source: bool = False,
+    token_limit: int = 8192,
 ) -> StoryBible:
     """章节文本 → StoryBible。`usage_out` 回填真实 token 用量（成本核算用）。"""
     from storyvision.core.models.llm import _chat, _extract_json, llm_settings
@@ -61,11 +64,14 @@ def analyze_chapter(
         {"role": "system", "content": DIRECTOR_SYSTEM},
         {"role": "user", "content": f"小说片段：\n\n{text}"},
     ]
+    if director_context:
+        messages.append({"role": "user", "content": "制作要求和风格参考（只参考美术与镜头，不复制演员身份和剧情）："
+                         + json.dumps(director_context, ensure_ascii=False)})
     last_err: Exception | None = None
     raw = ""
     for _ in range(max_retries + 1):
         try:
-            max_tokens = 8192
+            max_tokens = token_limit
             if before_call:
                 before_call(messages, max_tokens, settings)
             usage: dict = {}
@@ -78,6 +84,12 @@ def analyze_chapter(
             data = _extract_json(raw)
             bible = StoryBible.model_validate(data)
             _enforce_director_rules(bible)
+            if strict_source:
+                if len(bible.shots) > 12:
+                    raise ValueError("最多 12 个镜头")
+                for shot in bible.shots:
+                    if not shot.source_text.strip() or shot.source_text not in text:
+                        raise ValueError(f"{shot.shot_id} 的 source_text 并非小说逐字引用")
             return bible
         except (ValidationError, ValueError, KeyError, json.JSONDecodeError) as e:
             last_err = e

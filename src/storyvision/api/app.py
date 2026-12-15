@@ -112,6 +112,9 @@ class MaterialTask(BaseModel):
     own: bool = False
     commons: bool = True
     planner: str = "template"
+    reference_id: str = ""
+    style_notes: str = Field(default="", max_length=3500)
+    media_bin: str = ""
 
 
 def _run_material(task_id: str, body: MaterialTask) -> None:
@@ -120,9 +123,11 @@ def _run_material(task_id: str, body: MaterialTask) -> None:
     with _lock:
         _jobs[task_id]["status"] = "running"
     try:
-        plan = plan_edit(body.topic, planner=body.planner)
+        from storyvision.api.studio import read_reference
+        style = read_reference(body.reference_id, body.style_notes)
+        plan = plan_edit(body.topic, planner=body.planner, style=style)
         report = edit_material(plan, wd, local=Path(body.library) if body.library else None,
-                               own=body.own, commons=body.commons)
+                               own=body.own, commons=body.commons, reference_style=style)
     except Exception as e:
         with _lock:
             _jobs[task_id].update(status="failed", error=str(e)[:800])
@@ -133,11 +138,16 @@ def _run_material(task_id: str, body: MaterialTask) -> None:
 
 @app.get("/materials", response_class=HTMLResponse)
 def materials_page() -> HTMLResponse:
-    return HTMLResponse((STATIC / "materials.html").read_text("utf-8"))
+    return HTMLResponse((STATIC / "studio.html").read_text("utf-8"))
 
 
 @app.post("/api/materials", status_code=202)
 def create_material(body: MaterialTask) -> dict:
+    from storyvision.api.studio import read_reference
+    read_reference(body.reference_id, body.style_notes)
+    if body.media_bin:
+        from storyvision.api.material_bin import bin_path
+        body.library = str(bin_path(body.media_bin).resolve())
     task_id = "m" + uuid4().hex[:16]
     wd = _workdir(task_id)
     wd.mkdir(parents=True, exist_ok=False)
@@ -162,7 +172,7 @@ def material_detail(task_id: str) -> dict:
 
 @app.get("/", response_class=HTMLResponse)
 def index() -> HTMLResponse:
-    f = STATIC / "index.html"
+    f = STATIC / "studio.html"
     if not f.exists():
         raise HTTPException(500, "前端文件缺失")
     return HTMLResponse(f.read_text(encoding="utf-8"))
@@ -221,7 +231,7 @@ def list_tasks() -> list[dict]:
     rows: list[dict] = []
     if ARTIFACTS.exists():
         for d in sorted(ARTIFACTS.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True):
-            if not d.is_dir() or (d / "material_request.json").is_file():
+            if not d.is_dir() or d.name.startswith("_") or (d / "material_request.json").is_file():
                 continue
             rep = _read_json(d / "logs" / "production_report.json") or {}
             job = _jobs.get(d.name, {})
@@ -396,6 +406,28 @@ def get_file(task_id: str, rel_path: str):
 @app.exception_handler(Exception)
 def on_error(_req, exc):  # noqa: ANN001
     return JSONResponse(status_code=500, content={"error": str(exc)[:800]})
+
+
+@app.get("/classic", response_class=HTMLResponse)
+def classic_page():
+    return HTMLResponse((STATIC / "index.html").read_text("utf-8"))
+
+
+@app.get("/studio.js")
+def studio_script():
+    return FileResponse(STATIC / "studio.js", media_type="text/javascript")
+
+
+@app.get("/studio.css")
+def studio_css():
+    return FileResponse(STATIC / "studio.css", media_type="text/css")
+
+
+from storyvision.api.studio import router as studio_router
+from storyvision.api.material_bin import router as media_router
+
+app.include_router(studio_router)
+app.include_router(media_router)
 
 
 def main() -> None:  # pragma: no cover - 入口

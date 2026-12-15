@@ -1,70 +1,41 @@
-# StoryVision
+# StoryVision：把小说拍成短剧，把素材剪成视频
 
-本地优先的双模式视频工作台：**小说做成视频**，也可以**根据主题找素材剪片**。小说运动镜头默认保留 **Tela + MiniMax H3 FL2VA INT8 + pi‑H3 1.5 DWD**，改一镜可另存修订版，不重生成其他镜头。
+**[快速使用：怎么打开工作台、从哪一步开始](README-QUICKSTART.md)**
 
-## 立即使用
+StoryVision 是本地优先的双模式 Web 工作台。它把「小说是不是改对了、画面是不是做对了、动作是不是拍对了」分开，让你在每一步都能检查、修改和确认。小说运动镜头保留 **Tela + MiniMax H3 FL2VA INT8 + pi‑H3 1.5 DWD**。
 
-Linux / Python 3.10+，系统需要 FFmpeg、ffprobe。建议安装含中文字符的字体，例如 Noto Sans CJK。
+## 小说生成 AI 视频
 
-```bash
-./run_demo.sh                        # http://127.0.0.1:8767
-./run_demo.sh material 瀑布          # 不用 GPU / LLM 密钥，联网查 Wikimedia
-./run_demo.sh novel                   # 内置原创小说，需 Tela 权重和 LLM 接口
-```
+| 你看到的环节 | 系统实际做什么 |
+| --- | --- |
+| 1. 小说 → 分镜 | 导演模型提炼冲突、铺垫和反转，安排景别、时长、角色和场景。每张镜头卡都带可在小说中逐字找到的原文。 |
+| 2. 分镜 → 提示词 | 摄影模型分批精修人物造型、神态表演、场景陈设、光影、取景、材质渲染和调色；连续性复核再检查道具和空间关系。分开输出静态首帧提示词与动态视频提示词。 |
+| 3. 提示词 → 关键帧 | 你可以先编辑提示词再确认。Tela 生成定妆图、场景概念和关键帧；refmod 尽量稳定角色。关键帧画错，优先重做图。 |
+| 4. 关键帧 → 逐镜视频 | 审完图才启动 H3 + pi‑H3。用首帧和已确认的视频提示词渲染；可逐镜重做。导演工作台不把动态静帧当成成功的图生视频。 |
+| 5. 逐镜视频 → 成片 | 你确认后，系统配声、混音、排字幕、拼接和导出。配音时长在视频阶段已用于确定镜头时长。技术 QC 检查黑屏、冻结等问题，内容审片仍由人决定。 |
 
-无界面也可使用 `python -m pip install -e '.[web]'` 后的 CLI。默认生成文件落到 `artifacts/`，不进 Git。若不想访问公开 API，可用自己的素材库：
+工作台会展示导演服务声明的实际模型和回报的 Token；不是靠缩短提示词省费用。精修的目标是生成**可执行且不冲突的细节**：例如「眼睛先看左侧门缝；右侧冷窗光擦亮眉骨，左脸留在阴影」，而不是反复堆砌“高级电影感”。
 
-```bash
-storyvision material-edit 瀑布 --library /path/to/my-media --own --local-only --workdir ./artifacts/my-edit
-storyvision export-material ./artifacts/my-edit --out ./artifacts/my-edit.zip
-```
+## 上传参考片后会发生什么
 
-`--own` 是自有声明；混合素材库改用与素材同目录的 `assets.json`，键为相对文件路径，条目可填写 `title`、`keywords`、`license`、`author`、`source`、`license_url`。`CC-BY` 条目须保留作者、原始来源和许可链接。Wikimedia 只取一组可改编许可：Public Domain、CC0、CC BY，跳过未知、NC、ND、SA 和额外限制。支持视频优先、同镜不足时静图轻推拉；交付前可按时间线复核裁切和署名。素材包在本地完成质检和签收，不会代你向平台上传。
+- **总是执行：** 在本机抽帧、估计阴影／中间调／高光、明暗与饱和程度，并在前 45 秒估计切点。结果和抽样小图可在界面审阅。色调统计会参与生成提示词，并对两条链路的剪辑输出施加轻量调色。
+- **可选视觉分析：** 你主动开启后，将少量抽样帧发给服务器指定的视觉模型。视觉模型分析造型比例、服装材质、表情、置景、光影和镜头语言，并把它们作为导演与摄影流程的输入。人物不可见或模型分析失败时，界面会显示相应结果，仍可手填风格要求。
+- **它不是直接用参照片段训练或做整段视频条件生成。** 不会把原演员、参考画面或原声直接拼入作品，也不宣称从成片恢复原片的滤镜参数、镜头型号或制作引擎。参考越切题，效果越容易判断；不同题材的参考优先借用可迁移的风格，不照搬内容。
 
-## 实际接线
+## AI 自动剪辑
 
-| 阶段 | 当前实现 |
-|---|---|
-| 小说导演与分镜 | OpenAI 兼容 JSON → Pydantic `StoryBible`。默认回环 LLM relay；也可通过 `produce --toonflow <storyboard.json>` 从 Toonflow 导入，导入时逐镜核对原文引用。 |
-| 人物、场景、静态关键帧 | Tela/H3，记录定妆与参考图；可用 refmod 做身份锚点。锚点改善一致性，不保证像素级复现。 |
-| 运动镜头 | Tela CLI，H3 FL2VA + pi‑H3 DWD。缺指定 adapter、渲染失败会记录；全片可明确降级为关键帧运动，单镜返工要求真实渲染成功。选配 Wan 是独立的 ComfyUI 接口。 |
-| 音轨与字幕 | Edge TTS（联网）、按实测配音布局的 SRT/ASS，程序配乐或自有配乐、拟音与 H3 环境音，FFmpeg 混音。 |
-| 剪辑与质检 | FFmpeg 统一时长、画幅、转场、合成；检查解码、黑屏、冻结、电平、音画同步与字幕。技术 QC 通过不等于叙事和构图合格。 |
-| 素材剪辑 | 开场/细节/收束模板或 `--planner llm` → 本机素材与 Wikimedia → 授权过滤、下载上限、去重、元数据相关性和画幅排序 → 低清切点检测 → FFmpeg 剪辑与配乐 → MP4/SRT/EDL/署名/校验清单。 |
-| 调度与可返工 | FastAPI 工作台 / Typer CLI、SQLite 阶段状态。Web 同一进程串行运行视频任务。镜头级修订保留原片和其他镜头的生成文件。 |
+输入主题 → LLM 规划每段要找的画面（或用固定分段）→ 从上传素材及可选 Wikimedia 素材中检索、过滤许可、排候选、去重 → 从素材内选择连续画面 → 裁成竖屏、调色、混音 → 下载 MP4 和片段来源。参考片的节奏可供 AI 策划使用；它不会把实拍素材转成另一种人物建模。导出不会自动发布到平台。
 
-```bash
-storyvision produce examples/lighthouse.txt --workdir artifacts/lighthouse
-storyvision rework artifacts/lighthouse --shot S01 \
-  --motion 'A slow lateral camera glide, the copper lamp remains still; no cut.' \
-  --seed 2301 --out artifacts/lighthouse-rev1
-```
+## 为什么这样选技术
 
-生产用 `produce`；旧 `novel2video` 仍是可明确区分的分镜预览工具（没有真实图时用占位帧）。`480p` 是低显存原生生成档，`720p` 和 `1080p` 输出使用 Lanczos 重采样与锐化，而非原生高清或神经超分。`storyvision probe-res` 为独立显存探针。
+| 组件 | 用途 |
+| --- | --- |
+| FastAPI + 浏览器原生页面 | 两个工作区，逐阶段确认，不用额外装前端运行时。 |
+| OpenAI 兼容文本 API + Pydantic | Qwen 等文本模型专注改编和写提示词；按结构和原文逐镜核验。DeepSeek 官方可用 `deepseek-flash`；GLM 等填入实际接入服务提供的模型 ID。 |
+| 可独立配置的视觉模型 | 负责参考片语义分析，不要求导演文本模型必须能看图。 |
+| [Tela](https://github.com/sfumato-ai/tela) + [H3](https://huggingface.co/MiniMaxAI/MiniMax-H3) + [pi‑H3](https://huggingface.co/Lakonik/pi-H3) | 画面在本机 GPU 渲染；加速适配器不替代底模。 |
+| FFmpeg、Edge TTS、SQLite | 分轨、旁白、竖屏、字幕、导出和阶段缓存。Edge TTS 走联网服务。 |
 
-## 本地依赖与网络边界
+产品对标方向是**红果短剧的叙事节奏**、**即梦的参考与节点可控性**；这两项是创作和产品体验目标，不代表已经达到这些平台的画质或拥有相同的多模态视频后端。是否达到目标，以同一场戏的人物、画面、动作和剪辑对照为准。720p/1080p 是重采样交付规格，不是原生高清。
 
-- Tela 运行时与权重需独立安装。本机验证档为 Linux + RTX 4060 Laptop 8 GB；总权重约 54 GB（十进制）。检查点、DWD adapter、采样步数见 [storyvision.yaml](storyvision.yaml)；另需兼容的 H3 文本编码器与音/视频 VAE。
-- `STORYVISION_LLM_BASE_URL`、`STORYVISION_LLM_MODEL`、`STORYVISION_LLM_API_KEY` 可覆盖模型连接；不设置云端地址就不会自动切到云端。回环 relay 自己可能连接上游；Edge TTS 会发送配音文本，Wikimedia 会收到检索词。素材归档、SQLite 和渲染留在本机并不代表所有模型调用离线。
-- 小说用外部付费 LLM 且设置预算时，为对应 endpoint 配置 `pricing.llm_price_endpoint` 和 `pricing.services.llm` 的输入/输出单价。回环代理上游账单由代理端管理。
-- 可选 Wan2.2：设 `STORYVISION_WAN_URL`、`STORYVISION_WAN_WORKFLOW`，传入已配置 Wan 权重的 ComfyUI API 格式工作流。工作流输入使用 `$PROMPT`、`$FIRST_FRAME`、可选 `$LAST_FRAME`、`$WIDTH`、`$HEIGHT`、`$FRAMES`、`$SEED` 作为整值绑定，输出 MP4；该后端不是默认体验要求。
-- 本项目 MIT；外部运行时和权重按各自的 [Tela](https://github.com/sfumato-ai/tela)、[MiniMax H3](https://huggingface.co/MiniMaxAI/MiniMax-H3) 与 [pi‑H3](https://huggingface.co/Lakonik/pi-H3) 条款使用。
-
-```bash
-python -m pip install -e '.[web,dev]'
-python -m pytest -q
-```
-
-## 编辑质量与实机检查
-
-- `tela doctor` 查看运行时识别的 CUDA 设备；实际渲染时用
-  `nvidia-smi --query-compute-apps=pid,gpu_uuid,process_name,used_gpu_memory --format=csv` 查看推理进程落在哪块显卡。CPU/RAM/NVMe 权重流式加载不代表 CPU 推理。
-- 生成端给 H3 提供独立的首态／可见动作／尾态／机位／微动态描述，并为同一作品共享调色、镜头质感提示。默认用已有首帧；在该任务的 `keyframes/` 放置自有并审过的 `S03_end.png`（按实际镜头 ID 命名），下次重做该镜会把它作为可选尾帧。素材切换仍需内容审片，不用技术报告代替。
-- `cut` 按帧硬切；旧分镜的 `dissolve` 解释为交叉叠化，而不是 FFmpeg 像素溶解。离屏旁白可利用前镜余量先入，ASS 字幕跟随语音；画面中说话的人物不套用这个偏移。H3 原声默认不生成，历史缓存原声不进入混音。
-- 已有作品可复制一份并重新剪辑、调色、排字幕、混音，不重新调用模型：
-
-```bash
-storyvision remaster artifacts/lighthouse --out artifacts/lighthouse-new --profile 480p --no-music
-```
-
-- 素材模式默认用简洁片名和按主题选择的连续合成环境床，不把模板阶段标签烧进画面。若提供有实际意义的自定义分镜字幕，仍可以烧录。通用后期预设只做轻量饱和度和对比度处理，不宣称自动匹配素材色彩、神经网络超分或语音情绪控制。
+仓库不含模型权重、参考片、素材或成片。上游 relay、文本／视觉 API、素材搜索、配音可能走网络；项目默认不自行切换到云端模型。CLI 保留 Toonflow JSON 导入、Wan 可选后端、单镜修订和不重跑模型的重剪。

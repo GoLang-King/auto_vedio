@@ -1,0 +1,317 @@
+"""Staged, local-first browser workbench. No GPU runs before prompt approval."""
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import re
+from uuid import uuid4
+
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
+from typing import Literal
+
+router = APIRouter()
+
+
+def _save(path: Path, data: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".part")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), "utf-8")
+    tmp.replace(path)
+
+
+def _root():
+    from storyvision.api.app import ARTIFACTS
+    return ARTIFACTS
+
+
+def _ref(ref_id: str) -> Path:
+    if not re.fullmatch(r"v[a-f0-9]{16}", ref_id):
+        raise HTTPException(404, "参考片不存在")
+    path = _root() / "_references" / ref_id
+    if not (path / "state.json").is_file():
+        raise HTTPException(404, "参考片不存在")
+    return path
+
+
+def read_reference(ref_id: str, notes: str = "") -> dict | None:
+    from storyvision.core.director.reference import style_context
+    if not ref_id:
+        return style_context(None, notes)
+    wd = _ref(ref_id)
+    path = wd / "analysis.json"
+    if not path.is_file():
+        raise HTTPException(409, "参考片尚未分析完成")
+    return style_context(json.loads(path.read_text("utf-8")), notes)
+
+
+def _analyze_ref(path: Path, vision: bool):
+    from storyvision.core.director.reference import analyze_reference
+    try:
+        info = analyze_reference(path / "source.video", path / "frames", use_vision=vision)
+        _save(path / "analysis.json", info)
+        _save(path / "state.json", {"status": "done"})
+    except Exception as exc:
+        _save(path / "state.json", {"status": "failed", "error": str(exc)[:500]})
+
+
+@router.post("/api/references", status_code=202)
+async def upload_reference(request: Request, vision: bool = False):
+    from storyvision.api.app import _workers
+    limit = 150 * 1024 * 1024
+    if request.headers.get("content-length", "").isdigit() and int(request.headers["content-length"]) > limit:
+        raise HTTPException(413, "参考片最多 150 MiB")
+    if request.headers.get("content-type") != "application/octet-stream":
+        raise HTTPException(415, "请从参考片面板选择本地视频")
+    rid = "v" + uuid4().hex[:16]
+    path = _root() / "_references" / rid
+    path.mkdir(parents=True, mode=0o700)
+    size = 0
+    try:
+        with (path / "source.video").open("xb") as handle:
+            async for chunk in request.stream():
+                size += len(chunk)
+                if size > limit:
+                    raise HTTPException(413, "参考片最多 150 MiB")
+                handle.write(chunk)
+        if not size:
+            raise HTTPException(422, "请选择非空视频")
+        _save(path / "state.json", {"status": "queued"})
+        _workers.submit(_analyze_ref, path, vision)
+    except BaseException:
+        import shutil
+        shutil.rmtree(path, ignore_errors=True)
+        raise
+    return {"reference_id": rid}
+
+
+@router.get("/api/references/{ref_id}")
+def reference_detail(ref_id: str):
+    path = _ref(ref_id)
+    state = json.loads((path / "state.json").read_text("utf-8"))
+    if state["status"] == "done":
+        state["analysis"] = json.loads((path / "analysis.json").read_text("utf-8"))
+    return state
+
+
+@router.get("/api/references/{ref_id}/frames/{name}")
+def reference_frame(ref_id: str, name: str):
+    if not re.fullmatch(r"0[1-6]\.jpg", name):
+        raise HTTPException(404, "画面不存在")
+    path = _ref(ref_id) / "frames" / name
+    if not path.is_file():
+        raise HTTPException(404, "画面不存在")
+    return FileResponse(path, media_type="image/jpeg", headers={"X-Content-Type-Options": "nosniff"})
+
+
+class PlanInput(BaseModel):
+    title: str = Field(default="", max_length=100)
+    story: str = Field(min_length=20, max_length=24000)
+    brief: str = Field(default="", max_length=3500)
+    notes: str = Field(default="", max_length=3500)
+    reference_id: str = ""
+    profile: Literal["480p", "720p", "1080p"] = "480p"
+    quality: Literal["standard", "detail"] = "standard"
+    budget_cny: float | None = Field(default=None, ge=0)
+
+
+class PromptEdit(BaseModel):
+    image_prompt: str = Field(min_length=1, max_length=18000)
+    video_prompt: str = Field(min_length=1, max_length=18000)
+
+
+class StageInput(BaseModel):
+    stage: Literal["keyframes", "clips", "export"]
+    prompts: dict[str, PromptEdit] = Field(default_factory=dict, max_length=12)
+
+
+def _studio(task_id: str) -> Path:
+    from storyvision.api.app import _workdir
+    path = _workdir(task_id)
+    if not (path / "input/studio.json").is_file():
+        raise HTTPException(404, "制作不存在")
+    return path
+
+
+def _state(path: Path) -> dict:
+    state = json.loads((path / "studio_state.json").read_text("utf-8"))
+    if state.get("owner") not in (None, os.getpid()):
+        if state["status"] == "running":
+            return {"status": state.get("resume", "prompts"), "error": "服务曾重启，可从此阶段继续。"}
+        if state["status"] == "planning":
+            return {"status": "draft_failed", "error": "服务曾重启，请重新生成分镜和提示词。"}
+    return state
+
+
+def _run_plan(wd: Path, body: PlanInput, ref: dict | None):
+    from storyvision.core.director.atelier import make_plan
+    try:
+        plan = make_plan(body.story, workdir=wd, title=body.title, brief=body.brief,
+                         reference=ref, budget=body.budget_cny,
+                         progress=lambda phase: _save(wd / "studio_state.json", {"status": "planning", "phase": phase, "owner": os.getpid()}))
+        _save(wd / "input" / "plan.json", plan)
+        _save(wd / "studio_state.json", {"status": "prompts"})
+    except Exception as exc:
+        _save(wd / "studio_state.json", {"status": "draft_failed", "error": str(exc)[:1000]})
+
+
+@router.post("/api/studio", status_code=202)
+def create_plan(body: PlanInput):
+    from storyvision.api.app import _workdir, _workers
+    if len(body.story.strip()) < 20:
+        raise HTTPException(422, "至少输入 20 个有效字符")
+    ref = read_reference(body.reference_id, body.notes)
+    tid = "s" + uuid4().hex[:16]
+    wd = _workdir(tid)
+    _save(wd / "input" / "studio.json", body.model_dump(exclude={"story"}))
+    (wd / "input" / "story.txt").write_text(body.story, "utf-8")
+    _save(wd / "studio_state.json", {"status": "planning", "phase": "排队", "owner": os.getpid()})
+    _workers.submit(_run_plan, wd, body, ref)
+    return {"task_id": tid}
+
+
+@router.get("/api/studio")
+def studio_history():
+    root = _root()
+    rows = []
+    for path in sorted(root.glob("s*/input/studio.json"), key=lambda p: p.stat().st_mtime, reverse=True)[:60]:
+        wd = path.parent.parent
+        cfg = json.loads(path.read_text("utf-8"))
+        if (wd / "studio_state.json").is_file():
+            rows.append({"task_id": wd.name, "title": cfg["title"] or wd.name, **_state(wd)})
+    return rows
+
+
+@router.get("/api/studio/{task_id}")
+def studio_detail(task_id: str):
+    from storyvision.api.app import _read_json, task_detail
+    wd = _studio(task_id)
+    plan = _read_json(wd / "input/plan.json")
+    if plan and (approval := _read_json(wd / "input/approved.json")):
+        plan["bible"] = approval
+    detail = task_detail(task_id)
+    cfg = _read_json(wd / "input/studio.json") or {}
+    return {**_state(wd), "plan": plan, "assets": detail["assets"], "stages": detail["stages"],
+            "report": detail["report"], "reference_id": cfg.get("reference_id"), "title": cfg.get("title"),
+            "story": (wd / "input/story.txt").read_text("utf-8"),
+            "clips": _read_json(wd / "logs/clip_sources.json") or {}}
+
+
+def _run_stage(wd: Path, stage: str, plan: dict, resume_state: str, take: dict | None = None):
+    from storyvision.core.pipeline.production import ProductionOptions, produce
+    from storyvision.core.taskstore import TaskStore
+    from storyvision.core.director.bible import StoryBible
+    cfg = json.loads((wd / "input/studio.json").read_text("utf-8"))
+    state_path = wd / "studio_state.json"
+    try:
+        approved = wd / "input/approved.json"
+        story = (wd / "input/story.txt").read_text("utf-8")
+        previous = json.loads(approved.read_text("utf-8")) if approved.is_file() else {}
+        if stage == "keyframes" and (wd / "tasks.db").is_file():
+            old_prompts = {x["shot_id"]: x["image_prompt"] for x in previous.get("shots", [])}
+            ts = TaskStore(wd / "tasks.db")
+            try:
+                with ts.conn:
+                    for shot in plan["bible"]["shots"]:
+                        sid = shot["shot_id"]
+                        if sid in old_prompts and old_prompts[sid] != shot["image_prompt"]:
+                            ts.conn.execute("DELETE FROM tasks WHERE task_id=? AND shot_id=? AND stage IN ('keyframe','clip')",
+                                            (wd.name, sid))
+                            for sub, suffix in (("keyframes", ".png"), ("generated_clips", ".mp4")):
+                                (wd / sub / (sid + suffix)).unlink(missing_ok=True)
+            finally:
+                ts.close()
+        _save(approved, plan["bible"])
+        bible_path = wd / "input/bible.json"
+        if bible_path.exists():
+            _save(bible_path, plan["bible"])
+        detail = cfg["quality"] == "detail"
+        opts = ProductionOptions(workdir=wd, task_id=wd.name, reviewed_plan=True,
+                                 profile=cfg["profile"], budget_cny=cfg["budget_cny"],
+                                 width=544 if detail else 480, height=960 if detail else 864,
+                                 image_steps=9 if detail else 6, video_steps=8 if detail else None,
+                                 stop_after=stage if stage != "export" else "", reference_style=plan["reference"])
+        if take:
+            sid = take["shot"]
+            # Save the previous logical state and invalidate dependencies only for this shot.
+            ts = TaskStore(wd / "tasks.db")
+            try:
+                with ts.conn:
+                    ts.conn.execute("DELETE FROM tasks WHERE task_id=? AND shot_id=? AND stage IN (?,?)",
+                                    (wd.name, sid, take["kind"], "clip"))
+            finally:
+                ts.close()
+            opts.preview_seed_shot, opts.force_seed = sid, take["seed"]
+            if take["kind"] == "keyframe":
+                (wd / "keyframes" / f"{sid}.png").unlink(missing_ok=True)
+            (wd / "generated_clips" / f"{sid}.mp4").unlink(missing_ok=True)
+        report = produce(story, opts, title=StoryBible.model_validate(plan["bible"]).title)
+        status = {"keyframes": "frames", "clips": "clips", "export": "done" if report.qc_ok else "qc_failed"}[stage]
+        _save(state_path, {"status": status, "warnings": report.errors[:20], "updated": uuid4().hex[:8]})
+    except Exception as exc:
+        _save(state_path, {"status": resume_state, "error": str(exc)[:1200], "updated": uuid4().hex[:8]})
+
+
+@router.post("/api/studio/{task_id}/stage", status_code=202)
+def advance(task_id: str, body: StageInput):
+    from storyvision.api.app import _lock, _read_json, _workers
+    from storyvision.core.director.atelier import validate_plan
+    from storyvision.core.director.bible import StoryBible
+    wd = _studio(task_id)
+    with _lock:
+        state = _state(wd)["status"]
+        if state not in {"keyframes": {"prompts"}, "clips": {"frames"}, "export": {"clips", "qc_failed"}}[body.stage]:
+            raise HTTPException(409, "先完成并检查上一阶段")
+        plan = _read_json(wd / "input/plan.json")
+        approved = _read_json(wd / "input/approved.json")
+        bible = StoryBible.model_validate(approved or plan["bible"])
+        ids = {s.shot_id for s in bible.shots}
+        if not set(body.prompts) <= ids or (body.stage == "export" and body.prompts):
+            raise HTTPException(422, "镜头提示词不适用于此阶段")
+        for s in bible.shots:
+            if change := body.prompts.get(s.shot_id):
+                if body.stage == "clips" and s.image_prompt != change.image_prompt:
+                    raise HTTPException(409, "修改图片提示词后请先重做该关键帧")
+                if not change.image_prompt.strip() or not change.video_prompt.strip():
+                    raise HTTPException(422, "提示词不可为空")
+                s.image_prompt, s.video_prompt = change.image_prompt, change.video_prompt
+        validate_plan(bible, (wd / "input/story.txt").read_text("utf-8"))
+        plan["bible"] = bible.model_dump()
+        _save(wd / "studio_state.json", {"status": "running", "phase": body.stage, "owner": os.getpid(), "resume": state})
+        _workers.submit(_run_stage, wd, body.stage, plan, state)
+    return {"status": "running"}
+
+
+class TakeInput(PromptEdit):
+    kind: Literal["keyframe", "clip"]
+    seed: int = Field(default=2026, ge=0, le=2147483647)
+
+
+@router.post("/api/studio/{task_id}/shots/{shot_id}/redo", status_code=202)
+def redo(task_id: str, shot_id: str, body: TakeInput):
+    from storyvision.api.app import _lock, _read_json, _workers
+    wd = _studio(task_id)
+    with _lock:
+        if _state(wd)["status"] not in {"frames", "clips"}:
+            raise HTTPException(409, "先生成关键帧，或等待当前工序完成")
+        plan = _read_json(wd / "input/plan.json")
+        plan["bible"] = _read_json(wd / "input/approved.json")
+        shot = next((x for x in plan["bible"]["shots"] if x["shot_id"] == shot_id), None)
+        if not shot:
+            raise HTTPException(404, "镜头不存在")
+        if not body.image_prompt.strip() or not body.video_prompt.strip():
+            raise HTTPException(422, "提示词不可为空")
+        if body.kind == "clip" and body.image_prompt != shot["image_prompt"]:
+            raise HTTPException(409, "图片提示词有改动，请先重做关键帧")
+        shot.update(image_prompt=body.image_prompt, video_prompt=body.video_prompt)
+        # A single-clip redraw before the whole clipping phase is intentionally disabled.
+        if body.kind == "clip" and _state(wd)["status"] != "clips":
+            raise HTTPException(409, "先生成整组片段，再单独重做视频")
+        stage = "keyframes" if body.kind == "keyframe" else "clips"
+        _save(wd / "studio_state.json", {"status": "running", "phase": stage, "owner": os.getpid(),
+                                                 "resume": "prompts" if stage == "keyframes" else "frames"})
+        _workers.submit(_run_stage, wd, stage, plan, "prompts" if stage == "keyframes" else "frames",
+                        {"shot": shot_id, "kind": body.kind, "seed": body.seed})
+    return {"status": "running"}
