@@ -54,8 +54,13 @@ class LLMError(RuntimeError):
 
 
 def _chat(messages: list[dict], *, model: str, base_url: str, api_key: str,
-          json_mode: bool = True, temperature: float = 0.3) -> str:
-    """OpenAI 兼容 /chat/completions 最小客户端（无第三方依赖）。"""
+          json_mode: bool = True, temperature: float = 0.3,
+          usage_out: dict | None = None) -> str:
+    """OpenAI 兼容 /chat/completions 最小客户端（无第三方依赖）。
+
+    `usage_out` 非空时回填真实 token 用量，供成本核算使用
+    （不猜、不估算：以服务端返回的 usage 为准）。
+    """
     url = base_url.rstrip("/") + "/chat/completions"
     body: dict[str, Any] = {
         "model": model,
@@ -74,6 +79,14 @@ def _chat(messages: list[dict], *, model: str, base_url: str, api_key: str,
     )
     with urllib.request.urlopen(req, timeout=120) as resp:
         data = json.loads(resp.read().decode())
+    if usage_out is not None:
+        u = data.get("usage") or {}
+        usage_out.update({
+            "prompt_tokens": int(u.get("prompt_tokens") or 0),
+            "completion_tokens": int(u.get("completion_tokens") or 0),
+            "total_tokens": int(u.get("total_tokens") or 0),
+            "model": data.get("model") or model,
+        })
     return data["choices"][0]["message"]["content"]
 
 

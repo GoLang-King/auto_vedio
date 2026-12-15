@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>StoryVision · 本地 AI 短片生产台</title>
+<style>
+  :root{
+    --slate:#475569; --slate-2:#64748B; --ink:#0F172A; --line:#E2E8F0;
+    --blue:#2563EB; --bg:#F8FAFC; --white:#fff;
+    --ok:#15803D; --warn:#B45309; --fail:#B91C1C;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);
+    font-family:"Noto Sans SC","Source Han Sans SC","PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;
+    font-size:14px;line-height:1.65;-webkit-font-smoothing:antialiased}
+  a{color:var(--blue);text-decoration:none}
+  a:hover{text-decoration:underline}
+  header.top{border-bottom:1px solid var(--line);background:var(--white);position:sticky;top:0;z-index:20}
+  .wrap{max-width:1200px;margin:0 auto;padding:0 24px}
+  .top .wrap{display:flex;align-items:center;gap:24px;height:60px}
+  .brand{font-weight:700;letter-spacing:-.01em;font-size:16px}
+  .brand span{color:var(--slate-2);font-weight:400;margin-left:8px;font-size:13px}
+  .spacer{flex:1}
+  .pill{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);
+    border-radius:999px;padding:3px 10px;font-size:12px;color:var(--slate);background:var(--white)}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--ok)}
+  .dot.warn{background:var(--warn)} .dot.fail{background:var(--fail)}
+  main{padding:32px 0 96px}
+  h1{font-size:28px;letter-spacing:-.02em;margin:0 0 6px}
+  h2{font-size:16px;letter-spacing:.01em;margin:0 0 12px;color:var(--ink)}
+  h3{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--slate-2);margin:0 0 10px}
+  .lede{color:var(--slate);margin:0 0 28px;max-width:70ch}
+  .grid{display:grid;grid-template-columns:380px 1fr;gap:32px;align-items:start}
+  @media (max-width:980px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--white);border:1px solid var(--line);border-radius:6px;padding:20px}
+  .card + .card{margin-top:20px}
+  label{display:block;font-size:12px;color:var(--slate);margin:12px 0 4px}
+  input,textarea,select{width:100%;border:1px solid var(--line);border-radius:4px;
+    padding:8px 10px;font:inherit;color:var(--ink);background:var(--white)}
+  input:focus,textarea:focus,select:focus{outline:2px solid rgba(37,99,235,.25);border-color:var(--blue)}
+  textarea{min-height:160px;resize:vertical;font-family:inherit}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  button{border:1px solid var(--blue);background:var(--blue);color:#fff;border-radius:4px;
+    padding:9px 16px;font:inherit;cursor:pointer}
+  button:hover{filter:brightness(1.06)}
+  button.ghost{background:var(--white);color:var(--blue)}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  .btn-row{display:flex;gap:10px;margin-top:18px;flex-wrap:wrap}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-weight:600;color:var(--slate);font-size:12px}
+  td.num{font-variant-numeric:tabular-nums;text-align:right}
+  .mono{font-family:var(--mono);font-size:12px}
+  .tag{display:inline-block;padding:1px 7px;border-radius:3px;font-size:11px;letter-spacing:.02em}
+  .tag.ok{background:#ECFDF5;color:var(--ok)} .tag.warn{background:#FFFBEB;color:var(--warn)}
+  .tag.fail{background:#FEF2F2;color:var(--fail)} .tag.idle{background:#F1F5F9;color:var(--slate)}
+  .gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
+  .gallery figure{margin:0}
+  .gallery img{width:100%;border-radius:3px;border:1px solid var(--line);display:block;background:#fff}
+  .gallery figcaption{font-size:11px;color:var(--slate-2);margin-top:4px}
+  .tasks{list-style:none;margin:0;padding:0}
+  .tasks li{border-bottom:1px solid var(--line);padding:10px 0;cursor:pointer}
+  .tasks li:hover{background:#FBFDFF}
+  .tasks li.active{border-left:3px solid var(--blue);padding-left:9px;margin-left:-12px}
+  .meta{color:var(--slate-2);font-size:12px}
+  .bar{height:6px;background:#EEF2F7;border-radius:3px;overflow:hidden;margin:8px 0 2px}
+  .bar > i{display:block;height:100%;background:var(--blue);width:0}
+  .kv{display:grid;grid-template-columns:120px 1fr;gap:4px 16px;font-size:13px}
+  .kv dt{color:var(--slate-2)} .kv dd{margin:0}
+  video{width:100%;max-height:520px;background:#000;border-radius:4px}
+  .empty{color:var(--slate-2);font-size:13px;padding:12px 0}
+  .cols2{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+  @media (max-width:760px){.cols2{grid-template-columns:1fr}}
+  footer{border-top:1px solid var(--line);color:var(--slate-2);font-size:12px;padding:20px 0}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <div class="brand">StoryVision<span>本地 AI 短片生产台</span></div>
+  <div class="spacer"></div>
+  <span class="pill" id="h-tela">tela</span>
+  <span class="pill" id="h-llm">LLM</span>
+  <span class="pill" id="h-tts">TTS</span>
+  <span class="pill" id="h-budget">预算</span>
+</div></header>
+
+<main class="wrap">
+  <h1>从故事到成片</h1>
+  <p class="lede">导演分析 → 角色定妆 → 关键帧 → 图生视频 → 配音 → 配乐拟音 → 混音 → 字幕 → 分辨率后处理 → QC。
+    所有进度来自真实的 <span class="mono">tasks.db</span>，所有画面与音频都是磁盘上的真实产物。</p>
+
+  <div class="grid">
+    <aside>
+      <div class="card">
+        <h2>新建任务</h2>
+        <label for="t">片名</label>
+        <input id="t" placeholder="例如：老宅的灯" />
+        <label for="s">故事文本</label>
+        <textarea id="s" placeholder="粘贴一篇短篇故事或小说章节（>= 20 字）"></textarea>
+        <div class="row">
+          <div><label for="p">输出档位</label>
+            <select id="p"><option>1080p</option><option>720p</option><option>480p</option></select></div>
+          <div><label for="a">画幅</label>
+            <select id="a"><option value="9:16">9:16 竖屏</option><option value="16:9">16:9 横屏</option></select></div>
+        </div>
+        <div class="row">
+          <div><label for="r">角色参考</label>
+            <select id="r"><option value="refmod">refmod（推荐）</option><option value="prompt">prompt</option><option value="latent">latent</option></select></div>
+          <div><label for="m">配乐目录（可选）</label><input id="m" placeholder="/path/to/music" /></div>
+        </div>
+        <div class="row">
+          <div><label for="st">采样步数</label><input id="st" type="number" value="6" min="1" max="20" /></div>
+          <div><label for="b">预算上限（元）</label><input id="b" type="number" step="0.1" placeholder="留空用配置" /></div>
+        </div>
+        <div class="btn-row">
+          <button id="create">开始生产</button>
+          <button class="ghost" id="refresh">刷新列表</button>
+        </div>
+        <div class="empty" id="create-msg"></div>
+      </div>
+
+      <div class="card">
+        <h2>任务历史</h2>
+        <ul class="tasks" id="task-list"><li class="empty">暂无任务</li></ul>
+      </div>
+    </aside>
+
+    <section id="detail">
+      <div class="card"><h2>选择或新建一个任务</h2>
+        <p class="empty">左侧列表里点一个任务，这里会显示分镜、关键帧、成片、QC、混音与成本。</p>
+      </div>
+    </section>
+  </div>
+</main>
+<footer><div class="wrap">StoryVision · 本地优先 · 所有生成在 RTX 4060 Laptop 8GB 上实测</div></footer>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let current = null, timer = null;
+
+function esc(s){return String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]));}
+function tag(status){
+  const m = {PASS:"ok",WARN:"warn",FAIL:"fail",done:"ok",running:"idle",
+             failed:"fail",qc_failed:"warn",queued:"idle",unknown:"idle"};
+  const c = m[status] || "idle";
+  return `<span class="tag ${c}">${esc(status || "-")}</span>`;
+}
+async function api(path, opt){
+  const r = await fetch(path, opt);
+  if(!r.ok) throw new Error((await r.text()).slice(0,300));
+  return r.json();
+}
+
+async function health(){
+  try{
+    const h = await api("/api/health");
+    const tela = h.tela?.health;
+    $("h-tela").innerHTML = `<span class="dot ${tela?"":"fail"}"></span>tela ${tela?"就绪":"异常"}`;
+    const llm = h.llm?.model || "-";
+    $("h-llm").innerHTML = `<span class="dot ${llm!=="-"? "":"warn"}"></span>LLM ${esc(llm)}`;
+    $("h-tts").innerHTML = `<span class="dot ${h.tts?.health?"":"warn"}"></span>TTS ${h.tts?.health?"就绪":"未就绪"}`;
+    $("h-budget").textContent = `预算 ${h.budget_cny ?? "未设"} 元`;
+  }catch(e){ $("h-tela").innerHTML = `<span class="dot fail"></span>后端不可用`; }
+}
+
+async function loadTasks(){
+  const rows = await api("/api/tasks");
+  const ul = $("task-list");
+  if(!rows.length){ ul.innerHTML = `<li class="empty">暂无任务</li>`; return; }
+  ul.innerHTML = rows.map(r => `
+    <li data-id="${esc(r.task_id)}" class="${current===r.task_id?"active":""}">
+      <div><strong>${esc(r.title||r.task_id)}</strong> ${tag(r.qc || r.status)}</div>
+      <div class="meta">${esc(r.task_id)} · ${r.shots ?? "-"} 镜 · ${r.status}</div>
+    </li>`).join("");
+  ul.querySelectorAll("li[data-id]").forEach(li => li.onclick = () => openTask(li.dataset.id));
+}
+
+function stageSummary(stages){
+  const groups = {};
+  stages.forEach(s => {
+    const g = groups[s.stage] || (groups[s.stage] = {done:0,total:0,failed:0});
+    g.total++; if(s.status==="done") g.done++; if(s.status==="failed") g.failed++;
+  });
+  return Object.entries(groups).map(([k,v]) => {
+    const pct = Math.round(v.done/Math.max(1,v.total)*100);
+    return `<div style="margin-bottom:10px">
+      <div style="display:flex;justify-content:space-between"><span class="mono">${esc(k)}</span>
+      <span class="meta">${v.done}/${v.total}${v.failed?` · ${v.failed} 失败`:""}</span></div>
+      <div class="bar"><i style="width:${pct}%"></i></div></div>`;
+  }).join("");
+}
+
+function renderDetail(d){
+  const r = d.report || {}, qc = d.qc || {}, mix = d.mix || {}, cost = d.cost || {};
+  const finals = d.assets.final || [];
+  const main = finals.find(f => f.includes("1080")) || finals[0];
+  const shots = d.bible.shots || [];
+  const chars = d.bible.characters || [];
+  const qcRows = (qc.checks || []).map(c => `
+    <tr><td>${esc(c.name)}</td><td>${tag(c.status)}</td><td>${esc(c.detail)}</td></tr>`).join("");
+  const shotRows = shots.map(s => `
+    <tr><td class="mono">${esc(s.shot_id)}</td><td>${esc(s.shot_size||"")}</td>
+      <td>${esc((s.characters||[]).join("/"))}</td><td>${esc(s.emotion||"")}</td>
+      <td class="num">${s.duration ?? ""}</td>
+      <td class="mono">${esc(s.audio||"")}</td></tr>`).join("");
+  const charCards = chars.map(c => `
+    <tr><td class="mono">${esc(c.id)}</td><td>${esc(c.name)}</td>
+      <td>${esc(c.costume||"")}</td><td>${esc(c.voice||"")}</td></tr>`).join("");
+  const ident = (d.identity?.characters || []).map(c => `
+    <tr><td class="mono">${esc(c.id)}</td><td>${esc(c.refmod||"-")}</td>
+      <td>${c.refmod_status==="ready"?tag("PASS"):tag("WARN")}</td>
+      <td class="num">${c.build_ms||0}</td><td class="mono">${esc(c.shots.join(","))}</td></tr>`).join("");
+  const costRows = Object.entries(cost.by_service || {}).map(([k,v]) => `
+    <tr><td>${esc(k)}</td><td>${esc(v.bucket)}</td>
+      <td class="mono">${Object.entries(v.units).map(([u,n])=>`${u}=${n}`).join(" / ")}</td>
+      <td class="num">${v.cost}</td><td class="num">${v.unknown}</td></tr>`).join("");
+  const stageBars = stageSummary(d.stages || []);
+
+  const kf = (d.assets.keyframes || []).map(f => `
+    <figure><a href="/api/tasks/${d.task_id}/file/${f}" target="_blank">
+      <img src="/api/tasks/${d.task_id}/file/${f}" loading="lazy" /></a>
+      <figcaption>${esc(f.split("/").pop())}</figcaption></figure>`).join("");
+  const cast = (d.assets.characters || []).filter(f => f.endsWith(".png")).map(f => `
+    <figure><a href="/api/tasks/${d.task_id}/file/${f}" target="_blank">
+      <img src="/api/tasks/${d.task_id}/file/${f}" loading="lazy" /></a>
+      <figcaption>${esc(f.split("/").pop())}</figcaption></figure>`).join("");
+  const audioFiles = (d.assets.audio || []).map(f => `
+    <div style="margin-bottom:8px">
+      <div class="meta mono">${esc(f)}</div>
+      <audio controls preload="none" style="width:100%" src="/api/tasks/${d.task_id}/file/${f}"></audio>
+    </div>`).join("");
+
+  $("detail").innerHTML = `
+    <div class="card">
+      <div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap">
+        <h2 style="margin:0">${esc(r.title || d.task_id)}</h2>
+        ${tag(r.qc || d.job?.status || "unknown")}
+        <span class="meta mono">${esc(d.task_id)}</span>
+        <span class="spacer"></span>
+        <button class="ghost" id="retry">断点续跑</button>
+      </div>
+      ${r.errors && r.errors.length ? `<ul class="meta" style="margin:10px 0 0">${
+        r.errors.slice(0,8).map(e=>`<li>${esc(e)}</li>`).join("")}</ul>` : ""}
+    </div>
+
+    <div class="card">
+      <h3>生产进度</h3>
+      ${stageBars || '<div class="empty">尚无阶段记录</div>'}
+      <div class="kv" style="margin-top:12px">
+        <dt>总耗时</dt><dd>${r.timings?.total ?? "-"} s</dd>
+        <dt>GPU 时间</dt><dd>${r.gpu_seconds ?? "-"} s</dd>
+        <dt>镜头 / 关键帧 / 片段</dt><dd>${r.shots ?? "-"} / ${r.keyframes ?? "-"} / ${r.clips ?? "-"}</dd>
+        <dt>分辨率</dt><dd>${d.resolution?.plan ? `${d.resolution.plan.out_width}×${d.resolution.plan.out_height} · ${d.resolution.plan.method}` : (r.resolution ? `${r.resolution.out} · ${r.resolution.method}` : "-")}</dd>
+      </div>
+    </div>
+
+    ${main ? `<div class="card"><h3>成片</h3>
+      <video controls preload="metadata" src="/api/tasks/${d.task_id}/file/${main}"></video>
+      <p class="meta">${esc(main)} ·
+        <a href="/api/tasks/${d.task_id}/file/${main}" download>下载</a></p></div>` : ""}
+
+    <div class="card"><h3>角色定妆</h3>
+      ${cast ? `<div class="gallery">${cast}</div>` : '<div class="empty">暂无定妆图</div>'}
+      ${chars.length ? `<table style="margin-top:14px"><thead><tr><th>ID</th><th>姓名</th><th>服装</th><th>声音</th></tr></thead><tbody>${charCards}</tbody></table>`:""}
+      ${ident ? `<table style="margin-top:14px"><thead><tr><th>ID</th><th>refmod</th><th>状态</th><th>构建 ms</th><th>出场镜头</th></tr></thead><tbody>${ident}</tbody></table>`:""}
+    </div>
+
+    <div class="card"><h3>关键帧</h3>
+      ${kf ? `<div class="gallery">${kf}</div>` : '<div class="empty">暂无关键帧</div>'}</div>
+
+    <div class="card"><h3>分镜</h3>
+      ${shotRows ? `<table><thead><tr><th>镜头</th><th>景别</th><th>角色</th><th>情绪</th><th>时长</th><th>音效</th></tr></thead><tbody>${shotRows}</tbody></table>` : '<div class="empty">暂无分镜</div>'}
+    </div>
+
+    <div class="cols2">
+      <div class="card"><h3>混音</h3>
+        ${mix.stems ? `<div class="kv">
+          <dt>人声/伴奏</dt><dd>${mix.voice_to_bed_active_db} dB（活跃段）</dd>
+          <dt>配乐段</dt><dd>${(mix.music||[]).length}（合成 ${mix.synth_music_segments} / 用户 ${mix.user_music_segments}）</dd>
+          <dt>拟音</dt><dd>${(mix.sfx||[]).length} 条</dd>
+          <dt>环境音</dt><dd>${(mix.ambience||[]).length} 条</dd>
+          <dt>削波点</dt><dd>${mix.clipping_samples}</dd>
+        </div>` : '<div class="empty">暂无混音报告</div>'}
+        ${audioFiles}
+      </div>
+      <div class="card"><h3>QC</h3>
+        ${qcRows ? `<table><thead><tr><th>检查</th><th>结果</th><th>说明</th></tr></thead><tbody>${qcRows}</tbody></table>`
+                 : '<div class="empty">暂无 QC 报告</div>'}
+      </div>
+    </div>
+
+    <div class="card"><h3>成本</h3>
+      ${cost.remote_api_cost !== undefined ? `
+        <div class="kv">
+          <dt>远程 API</dt><dd>${cost.remote_api_cost} ${cost.currency}</dd>
+          <dt>本地名义</dt><dd>${cost.local_notional_cost} ${cost.currency}</dd>
+          <dt>GPU 秒</dt><dd>${cost.local_gpu_seconds}</dd>
+          <dt>价格未知</dt><dd>${cost.unknown_entries} 项</dd>
+          <dt>预算上限</dt><dd>${cost.budget_cny ?? "未设"}</dd>
+        </div>
+        <table style="margin-top:12px"><thead><tr><th>服务</th><th>归属</th><th>计量</th><th>金额</th><th>未知</th></tr></thead>
+        <tbody>${costRows}</tbody></table>` : '<div class="empty">暂无成本记录</div>'}
+    </div>
+  `;
+  const rb = $("retry");
+  if(rb) rb.onclick = async () => {
+    rb.disabled = true; rb.textContent = "已提交…";
+    await api(`/api/tasks/${d.task_id}/retry`, {method:"POST"});
+    setTimeout(() => openTask(d.task_id), 1500);
+  };
+}
+
+async function openTask(id){
+  current = id;
+  const d = await api(`/api/tasks/${id}`);
+  renderDetail(d);
+  loadTasks();
+  if(timer) clearInterval(timer);
+  timer = setInterval(async () => {
+    if(!current) return;
+    try{
+      const st = await api(`/api/tasks/${current}`);
+      const running = ["running","queued"].includes(st.job?.status) ||
+        (st.stages||[]).some(s => s.status === "running");
+      renderDetail(st);
+      if(!running){ clearInterval(timer); timer = null; loadTasks(); }
+    }catch(e){ clearInterval(timer); timer = null; }
+  }, 4000);
+}
+
+$("create").onclick = async () => {
+  const body = {
+    title: $("t").value.trim(),
+    story: $("s").value,
+    profile: $("p").value, aspect: $("a").value, ref_mode: $("r").value,
+    image_steps: parseInt($("st").value||"6",10),
+    budget_cny: $("b").value ? parseFloat($("b").value) : null,
+    music_dir: $("m").value.trim(),
+  };
+  if(body.story.trim().length < 20){ $("create-msg").textContent = "故事至少 20 字"; return; }
+  $("create").disabled = true; $("create-msg").textContent = "提交中…";
+  try{
+    const r = await api("/api/tasks", {method:"POST",
+      headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)});
+    $("create-msg").textContent = `已创建 ${r.task_id}`;
+    await loadTasks(); openTask(r.task_id);
+  }catch(e){ $("create-msg").textContent = "失败：" + e.message; }
+  finally{ $("create").disabled = false; }
+};
+$("refresh").onclick = loadTasks;
+
+health(); loadTasks();
+</script>
+</body>
+</html>

@@ -47,8 +47,9 @@ def analyze_chapter(
     base_url: str | None = None,
     api_key: str | None = None,
     max_retries: int = 2,
+    usage_out: dict | None = None,
 ) -> StoryBible:
-    """章节文本 → StoryBible。"""
+    """章节文本 → StoryBible。`usage_out` 回填真实 token 用量（成本核算用）。"""
     from storyvision.core.config import load_config
     from storyvision.core.models.llm import _chat, _extract_json
 
@@ -76,7 +77,8 @@ def analyze_chapter(
     raw = ""
     for _ in range(max_retries + 1):
         try:
-            raw = _chat(messages, model=model, base_url=base_url, api_key=api_key, temperature=0.4)
+            raw = _chat(messages, model=model, base_url=base_url, api_key=api_key,
+                        temperature=0.4, usage_out=usage_out)
             data = _extract_json(raw)
             bible = StoryBible.model_validate(data)
             _enforce_director_rules(bible)

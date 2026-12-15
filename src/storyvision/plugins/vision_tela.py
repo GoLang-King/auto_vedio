@@ -84,10 +84,21 @@ class TelaImageBackend(ImageBackend):
         ]
         if req.negative:
             cmd += ["--prompt-neg", req.negative]
+        # 角色身份锚点：refmod 优先级最高（脸部一致性主力）
+        refmods = req.extra.get("refmods") or []
+        strength = req.extra.get("refmod_strength")
+        for name in refmods:
+            spec = f"{name}:{strength}" if strength is not None else str(name)
+            cmd += ["--refmod", spec]
         for ref in req.refs:
             if Path(ref).exists():
-                # :prompt 让参考图只参与提示词编码，不占 VAE 潜空间，省显存
-                cmd += ["--ref", f"{ref}:prompt"] if req.ref_mode == "prompt" else ["--ref", str(ref)]
+                # :prompt 只入提示词编码器（省显存）；latent 模式让参考图进 VAE 潜空间
+                if req.ref_mode == "prompt":
+                    cmd += ["--ref", f"{ref}:prompt"]
+                elif req.ref_mode == "latent":
+                    cmd += ["--ref", str(ref)]
+                else:
+                    cmd += ["--ref", str(ref)]
         if self.models_dir:
             cmd += ["--models", self.models_dir]
         return cmd

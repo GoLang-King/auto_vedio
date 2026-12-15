@@ -25,6 +25,14 @@ _DEFAULTS: dict[str, Any] = {
     },
     "storage": {"db": "storyvision.db", "artifacts": "./out"},
     "budget": {"max_retries_per_shot": 3, "max_cost_per_chapter": 1.0},
+    # 价格表默认全部未知：不配置就标 UNKNOWN，绝不默认 0
+    "pricing": {
+        "currency": "CNY",
+        "budget_cny": None,
+        "local": {"gpu_second": 0.0, "cpu_second": 0.0, "storage_gb_hour": None},
+        "services": {},
+    },
+    "audio": {"music_dir": "", "allow_synth_music": True, "duck_db": -9.0},
 }
 
 

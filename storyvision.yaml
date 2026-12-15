@@ -13,6 +13,8 @@ video:
   fallback_backend: wan
   size: 480p
   aspect: 9:16
+  # 输出档位：480p 原生 / 720p 超分 / 1080p 超分（本机无超分模型，走 ffmpeg）
+  output_profile: 480p
 
 tela:
   bin: tela
@@ -31,3 +33,32 @@ storage:
 budget:
   max_retries_per_shot: 3
   max_cost_per_chapter: 1.0
+
+# 成本价格表：本地 GPU 与远程 API 分账。
+# 价格未知一律标 UNKNOWN，绝不当成 0；yaml 里不写 services 项即视为未知。
+pricing:
+  currency: CNY
+  # 预算上限（元）。只拦远程 API 费用，本地渲染不受影响。null = 不限
+  budget_cny: 20.0
+  local:
+    # 本地电费可自填：约 0.00002 元/GPU 秒（115W × 0.6 元/度）
+    gpu_second: 0.00002
+    cpu_second: 0.0
+    storage_gb_hour: null
+  services:
+    # 本地 relay 跑 qwen4-35b-a3b，不产生 token 费用；改成云 API 时填真实单价
+    llm:
+      token_in_per_1k: 0.0
+      token_out_per_1k: 0.0
+    # edge-tts 为公开免费接口
+    edge_tts:
+      tts_char: 0.0
+    # 若接入付费图像/视频 API，在此填真实单价；留空即 UNKNOWN
+    # image_api: {image: 0.35}
+    # video_api: {video_second: 1.2}
+
+audio:
+  # 配乐素材目录：按情绪名放 tense.mp3 / warm.mp3 ...，找不到则程序合成
+  music_dir: ""
+  allow_synth_music: true
+  duck_db: -9.0

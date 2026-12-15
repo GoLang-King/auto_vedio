@@ -13,12 +13,17 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from storyvision.core.acceptance.quality import run_full_qc
+from storyvision.core.audio import AudioDirector, ShotTiming, write_report as write_mix_report
 from storyvision.core.backends.image_base import ImageRequest
+from storyvision.core.config import load_config
+from storyvision.core.cost import CostManager, UNIT_IMAGE, UNIT_TTS_CHAR
 from storyvision.core.director.analyze import analyze_chapter
 from storyvision.core.director.bible import Character, Shot, StoryBible
+from storyvision.core.director.identity import IdentityRegistry
 from storyvision.core.editors import assemble as ed
 from storyvision.core.editors.subtitle import Cue, add_title_card, write_ass, write_srt
 from storyvision.core.events import bus
+from storyvision.core.postprocess import upscale as up
 from storyvision.core.taskstore import TaskStore
 from storyvision.plugins import autoload_plugins, registry
 
@@ -29,8 +34,11 @@ class ProductionOptions:
 
     workdir: Path = Path("./artifacts/demo")
     task_id: str = "demo"
+    # 生成尺寸（模型侧，32 的倍数；8GB 显存实测稳定值）
     width: int = 480
     height: int = 864
+    # 输出档位：480p / 720p / 1080p（720p/1080p 由后处理重采样，非原生）
+    profile: str = "480p"
     fps: int = 24
     aspect: str = "9:16"
     image_backend: str = "tela"
@@ -43,10 +51,18 @@ class ProductionOptions:
     allow_placeholder: bool = False
     # 是否启用图生视频（关闭则用关键帧 + 运动镜头，须在报告中标注）
     enable_i2v: bool = True
-    # 背景音乐：给路径则混入；留空则合成环境底噪，避免成片死寂
+    # 角色身份：prompt（只进编码器）/ latent（进潜空间）/ refmod（角色修饰器）
+    ref_mode: str = "refmod"
+    refmod_strength: float = 0.8
+    use_identity: bool = True
+    # 音频导演：BGM / SFX / Ambience 分轨
+    enable_audio_director: bool = True
     bgm_path: str = ""
-    bgm_db: float = -18.0
-    ambient_db: float = -31.0
+    music_dir: str = ""
+    allow_synth_music: bool = True
+    duck_db: float = -9.0
+    # 预算（元）；None 用 storyvision.yaml 的 pricing.budget_cny
+    budget_cny: float | None = None
     style_suffix: str = (
         "cinematic film still, 35mm lens, shallow depth of field, "
         "natural film grain, muted teal and amber color grade, high detail"
@@ -73,6 +89,13 @@ class ProductionReport:
     timings: dict[str, float] = field(default_factory=dict)
     cost: float = 0.0
     gpu_seconds: float = 0.0
+    # 新增：音频 / 身份 / 分辨率 / 成本明细
+    mix_path: Path | None = None
+    mix_report: dict | None = None
+    identity: dict | None = None
+    resolution: dict | None = None
+    cost_totals: dict | None = None
+    vram_peak_gib: float = 0.0
 
     def summary(self) -> dict:
         return {
@@ -88,6 +111,10 @@ class ProductionReport:
             "timings": {k: round(v, 1) for k, v in self.timings.items()},
             "cost": round(self.cost, 4),
             "gpu_seconds": round(self.gpu_seconds, 1),
+            "mix": str(self.mix_path) if self.mix_path else None,
+            "resolution": self.resolution,
+            "identity": self.identity,
+            "cost_totals": self.cost_totals,
         }
 
 
@@ -103,12 +130,16 @@ def _ensure_dirs(wd: Path) -> dict[str, Path]:
         "keyframes": wd / "keyframes",
         "clips": wd / "generated_clips",
         "audio": wd / "audio",
+        "music": wd / "audio" / "music",
+        "sfx": wd / "audio" / "sfx",
+        "ambience": wd / "audio" / "ambience",
         "subs": wd / "subtitles",
         "cover": wd / "cover",
         "final": wd / "final",
         "qc": wd / "qc",
         "tmp": wd / "tmp",
         "logs": wd / "logs",
+        "cost": wd / "cost",
     }
     for d in dirs.values():
         d.mkdir(parents=True, exist_ok=True)
@@ -191,8 +222,15 @@ def produce(
     autoload_plugins()
     tasks = TaskStore(wd / "tasks.db")
 
+    cfg = load_config()
+    prices = dict(cfg.get("pricing") or {})
+    if opts.budget_cny is not None:
+        prices["budget_cny"] = opts.budget_cny
+    cm = CostManager(prices, ledger=dirs["cost"] / "cost_ledger.json",
+                     project_id=opts.task_id)
+
     try:
-        _run_stages(story_text, title, opts, dirs, rep, tasks)
+        _run_stages(story_text, title, opts, dirs, rep, tasks, cm)
     finally:
         tasks.close()
     return rep
@@ -205,15 +243,16 @@ def _run_stages(
     dirs: dict[str, Path],
     rep: ProductionReport,
     tasks: TaskStore,
+    cm: CostManager,
 ) -> None:
     t_all = time.monotonic()
 
     # ---------- 1. 导演分析 ----------
     t0 = time.monotonic()
     bible_path = dirs["input"] / "bible.json"
-    tasks.start(opts.task_id, "analyze")
     try:
-        # 断点续跑：已有 bible.json 且校验通过则直接复用，避免镜头 ID 与旧素材错位
+        # 断点续跑：先判 done，再 start。顺序反了会把 done 覆盖成 running，
+        # 导致每次重跑都重新调 LLM、镜头数还会漂移。
         bible: StoryBible | None = None
         if tasks.is_done(opts.task_id, "analyze") and bible_path.exists():
             try:
@@ -223,7 +262,14 @@ def _run_stages(
             except Exception:
                 bible = None
         if bible is None:
-            bible = analyze_chapter(story_text)
+            tasks.start(opts.task_id, "analyze")
+            usage: dict = {}
+            bible = analyze_chapter(story_text, usage_out=usage)
+            if usage:
+                cm.tokens("analyze", "llm", model=usage.get("model", ""),
+                          prompt_tokens=usage["prompt_tokens"],
+                          completion_tokens=usage["completion_tokens"],
+                          elapsed_s=time.monotonic() - t0)
         if title:
             bible.title = title
         if len(bible.shots) > opts.max_shots:
@@ -273,8 +319,30 @@ def _run_stages(
         else:
             ch.ref_image = str(r.path)
             rep.gpu_seconds += r.elapsed_s
+            rep.vram_peak_gib = max(rep.vram_peak_gib, (r.peak_vram_mb or 0) / 1024)
+            cm.local_gpu("character", "tela", seconds=r.elapsed_s, model="h3_int8",
+                         note=f"定妆图 {ch.id}")
             tasks.done(opts.task_id, stage, sid, output=str(r.path), elapsed=r.elapsed_s)
     rep.timings["characters"] = time.monotonic() - t0
+
+    # ---------- 2b. 角色视觉档案 + refmod ----------
+    t0 = time.monotonic()
+    if opts.use_identity:
+        ident = IdentityRegistry(dirs["characters"].parent).load()
+        ident.sync(rep.bible.characters, rep.bible.shots)
+        ident.ensure_refmods(tela_bin=getattr(img, "tela_bin", ""))
+        ident.save()
+        rep.identity = ident.summary()
+        ready = sum(1 for s in ident.sheets.values() if s.refmod_status == "ready")
+        if ready == 0 and opts.ref_mode == "refmod":
+            rep.errors.append(
+                "refmod 全部构建失败，关键帧回退到 --ref:prompt 模式（脸部一致性会下降）"
+            )
+        for note in ident.notes:
+            rep.errors.append(note)
+    else:
+        ident = None
+    rep.timings["identity"] = time.monotonic() - t0
 
     # ---------- 3. 场景概念图 ----------
     t0 = time.monotonic()
@@ -302,6 +370,9 @@ def _run_stages(
         else:
             sc.ref_image = str(r.path)
             rep.gpu_seconds += r.elapsed_s
+            rep.vram_peak_gib = max(rep.vram_peak_gib, (r.peak_vram_mb or 0) / 1024)
+            cm.local_gpu("scene", "tela", seconds=r.elapsed_s, model="h3_int8",
+                         note=f"场景概念图 {sc.id}")
             tasks.done(opts.task_id, stage, sid, output=str(r.path), elapsed=r.elapsed_s)
     rep.timings["scenes"] = time.monotonic() - t0
 
@@ -324,14 +395,24 @@ def _run_stages(
         if sc and sc.ref_image and Path(sc.ref_image).exists():
             refs.append(Path(sc.ref_image))
 
+        # 角色身份锚点：refmod 走 tela 原生角色修饰器，其余走参考图
+        refmods: list[str] = []
+        if ident is not None and opts.ref_mode == "refmod":
+            for cid in shot.characters:
+                name = ident.refmod_for(cid)
+                if name:
+                    refmods.append(name)
+
         req = ImageRequest(
             prompt=_build_keyframe_prompt(shot, rep.bible, opts),
             negative=_negative_for(shot, rep.bible),
             kind="keyframe", label=shot.shot_id,
-            refs=refs, ref_mode="prompt",
+            refs=refs,
+            ref_mode="latent" if opts.ref_mode == "latent" else "prompt",
             width=opts.width, height=opts.height,
             seed=_seed_of(f"{opts.task_id}:kf:{shot.shot_id}"),
             steps=opts.image_steps,
+            extra={"refmods": refmods, "refmod_strength": opts.refmod_strength},
         )
         r = img.generate(req, dirs["keyframes"])
         if r.error or not r.path:
@@ -341,6 +422,9 @@ def _run_stages(
         else:
             rep.keyframes[shot.shot_id] = r.path
             rep.gpu_seconds += r.elapsed_s
+            rep.vram_peak_gib = max(rep.vram_peak_gib, (r.peak_vram_mb or 0) / 1024)
+            cm.local_gpu("keyframe", "tela", seconds=r.elapsed_s, model="h3_int8",
+                         note=f"关键帧 {shot.shot_id} refmod={len(refmods)}")
             tasks.done(opts.task_id, stage, sid, output=str(r.path), elapsed=r.elapsed_s)
             bus.emit("stage.keyframe", {"shot_id": shot.shot_id, "path": str(r.path)})
     rep.timings["keyframes"] = time.monotonic() - t0
@@ -355,22 +439,37 @@ def _run_stages(
         sa = ed.ShotAudio()
         meta: dict = {"narration": None, "dialogue": []}
 
-        # 旁白
+        # 旁白（已生成且产物在则直接复用，避免每次重跑都走网络 TTS）
         if shot.narration.strip():
             stage, sid = "tts_narration", shot.shot_id
             out = dirs["audio"] / f"{shot.shot_id}_narration.mp3"
-            tasks.start(opts.task_id, stage, sid)
-            res = tts.synthesize(shot.narration, out, voice_hint="旁白")
-            if res.get("path"):
-                dur = res.get("duration_s") or ed.probe_duration(out)
-                sa.items.append(ed.AudioItem(Path(res["path"]), start=0.15, gain_db=0.0,
+            cached = tasks.is_done(opts.task_id, stage, sid) and out.exists()
+            if cached:
+                dur = ed.probe_duration(out)
+                sa.items.append(ed.AudioItem(out, start=0.15, gain_db=0.0,
                                              label="narration"))
                 meta["narration"] = {"text": shot.narration, "dur": dur,
-                                     "voice": res.get("voice")}
-                tasks.done(opts.task_id, stage, sid, output=str(out), elapsed=res.get("elapsed_s", 0))
+                                     "voice": "cached"}
             else:
-                tasks.fail(opts.task_id, stage, sid, res.get("error", ""))
-                rep.errors.append(f"{shot.shot_id} 旁白失败：{res.get('error')}")
+                tasks.start(opts.task_id, stage, sid)
+                res = tts.synthesize(shot.narration, out, voice_hint="旁白")
+                if res.get("path"):
+                    dur = res.get("duration_s") or ed.probe_duration(out)
+                    sa.items.append(ed.AudioItem(Path(res["path"]), start=0.15,
+                                                 gain_db=0.0, label="narration"))
+                    meta["narration"] = {"text": shot.narration, "dur": dur,
+                                         "voice": res.get("voice")}
+                    cm.record(stage="tts", service="edge_tts",
+                              model=str(res.get("voice") or "edge"),
+                              bucket="remote", units=len(shot.narration),
+                              unit=UNIT_TTS_CHAR, price=0.0,
+                              note="edge-tts 公开免费接口，无计费",
+                              elapsed_s=res.get("elapsed_s", 0))
+                    tasks.done(opts.task_id, stage, sid, output=str(out),
+                               elapsed=res.get("elapsed_s", 0))
+                else:
+                    tasks.fail(opts.task_id, stage, sid, res.get("error", ""))
+                    rep.errors.append(f"{shot.shot_id} 旁白失败：{res.get('error')}")
 
         # 对白：按角色固定音色
         cursor = 0.0
@@ -380,6 +479,16 @@ def _run_stages(
             stage, sid = "tts_dialogue", f"{shot.shot_id}_d{di}"
             ch = rep.bible.char(dl.speaker) or rep.bible.char_by_name(dl.speaker)
             out = dirs["audio"] / f"{shot.shot_id}_d{di}.mp3"
+            if tasks.is_done(opts.task_id, stage, sid) and out.exists():
+                dur = ed.probe_duration(out)
+                sa.items.append(ed.AudioItem(out, start=cursor, gain_db=1.0,
+                                             label=f"dlg{di}"))
+                meta["dialogue"].append({
+                    "speaker": dl.speaker, "line": dl.line, "dur": dur,
+                    "voice": "cached", "start": cursor,
+                })
+                cursor += dur + 0.2
+                continue
             tasks.start(opts.task_id, stage, sid)
             res = tts.synthesize(
                 dl.line, out,
@@ -395,6 +504,10 @@ def _run_stages(
                     "voice": res.get("voice"), "start": cursor,
                 })
                 cursor += dur + 0.2
+                cm.record(stage="tts", service="edge_tts", model=str(res.get("voice") or "edge"),
+                          bucket="remote", units=len(dl.line), unit=UNIT_TTS_CHAR,
+                          price=0.0, note="edge-tts 公开免费接口，无计费",
+                          elapsed_s=res.get("elapsed_s", 0))
                 tasks.done(opts.task_id, stage, sid, output=str(out),
                            elapsed=res.get("elapsed_s", 0))
             else:
@@ -467,6 +580,10 @@ def _run_stages(
                 Path(res.output).replace(out)
                 ok = True
                 rep.gpu_seconds += res.elapsed_s
+                rep.vram_peak_gib = max(rep.vram_peak_gib, (res.peak_vram_mb or 0) / 1024)
+                cm.local_gpu("clip", "tela", seconds=res.elapsed_s,
+                             model="minimax_h3_fl2va_int8+pi_h3_1.5_dwd",
+                             note=f"图生视频 {shot.shot_id}")
                 tasks.done(opts.task_id, stage, sid, output=str(out), elapsed=res.elapsed_s)
             else:
                 rep.errors.append(
@@ -505,6 +622,7 @@ def _run_stages(
 
     # 音频：每镜混成单轨，再按全局起点铺开
     global_tracks: list[tuple[Path, float]] = []
+    shot_starts: dict[str, float] = {}
     start = 0.0
     for i, shot in enumerate(ordered):
         td = ed.XFADE_DUR.get(ordered[i].transition, 0.45) if i < len(ordered) - 1 else 0.0
@@ -514,34 +632,60 @@ def _run_stages(
             tempo=shot_tempo.get(shot.shot_id, 1.0),
         )
         global_tracks.append((shot_wav, start))
+        shot_starts[shot.shot_id] = round(start, 3)
         start += shot_durs[shot.shot_id] - td
 
-    total_dur = max(0.1, start + shot_durs[ordered[-1].shot_id])
-    audio_path = ed.place_audio_tracks(
-        global_tracks, dirs["audio"] / "full_mix.wav", total_dur=total_dur
+    # 循环结束时 start 已包含最后一镜（其 td 为 0），不能再加一次末镜时长
+    total_dur = max(0.1, start)
+    voice_path = ed.place_audio_tracks(
+        global_tracks, dirs["audio"] / "voice_only.wav", total_dur=total_dur
     )
 
-    # 音乐层：有 BGM 用 BGM，否则合成环境底噪（真实噪声信号，非伪造音乐）
-    if opts.bgm_path and Path(opts.bgm_path).exists():
-        audio_path = ed.mix_bgm(
-            audio_path, Path(opts.bgm_path),
-            dirs["audio"] / "full_with_bgm.wav",
-            duration=total_dur, bgm_db=opts.bgm_db,
+    # ---------- 7b. Audio Director：BGM / SFX / Ambience / 人声 分轨 ----------
+    t_audio = time.monotonic()
+    audio_path = voice_path
+    if opts.enable_audio_director:
+        director = AudioDirector(
+            dirs["audio"].parent,
+            bgm_path=opts.bgm_path,
+            music_dir=opts.music_dir,
+            duck_db=opts.duck_db,
+            allow_synth_music=opts.allow_synth_music,
         )
-    else:
-        bed = ed.ambient_bed(
-            dirs["audio"] / "ambient.wav", duration=total_dur, level_db=opts.ambient_db
-        )
-        audio_path = ed.mix_bgm(
-            audio_path, bed, dirs["audio"] / "full_with_bed.wav",
-            duration=total_dur, bgm_db=0.0,
-        )
+        timings = [
+            ShotTiming(
+                shot_id=sh.shot_id, start=shot_starts[sh.shot_id],
+                dur=shot_durs[sh.shot_id], emotion=sh.emotion,
+                audio_text=sh.audio, transition_in=sh.transition,
+                clip=rep.clips.get(sh.shot_id),
+            )
+            for sh in ordered
+        ]
+        director.prepare_ambience(timings)
+        aplan = director.plan(timings)
+        aplan.clamp(total_dur)
+        mixed = director.render(aplan, voice_path, dirs["audio"] / "final_mix.wav")
+        write_mix_report(mixed, dirs["logs"] / "mix_report.json",
+                         dirs["logs"] / "mix_report.md")
+        audio_path = dirs["audio"] / "final_mix.wav"
+        rep.mix_path = audio_path
+        rep.mix_report = mixed
+        cm.local_cpu("audio_director", "synth", seconds=time.monotonic() - t_audio,
+                     note="配乐/拟音/环境音合成与混音")
+        if mixed["voice_to_bed_active_db"] < 6.0:
+            rep.errors.append(
+                f"人声与伴奏比 {mixed['voice_to_bed_active_db']}dB 低于 6dB 阈值，人声可能被压"
+            )
+        if mixed["synth_music_segments"] and not mixed["user_music_segments"]:
+            rep.errors.append(
+                "配乐全部为程序合成，非授权音乐素材（混音报告已标注）"
+            )
+    rep.timings["audio_director"] = time.monotonic() - t_audio
 
     # 字幕：按全局时间轴
     cues: list[Cue] = []
-    start = 0.0
     for i, shot in enumerate(ordered):
-        td = ed.XFADE_DUR.get(shot.transition, 0.45) if i < len(ordered) - 1 else 0.0
+        start = shot_starts[shot.shot_id]
         meta = audio_meta.get(shot.shot_id, {})
         tp = shot_tempo.get(shot.shot_id, 1.0)
         if meta.get("narration"):
@@ -555,18 +699,26 @@ def _run_stages(
                 start=start + d["start"] / tp, end=start + (d["start"] + d["dur"]) / tp,
                 text=d["line"], speaker=d["speaker"],
             ))
-        start += shot_durs[shot.shot_id] - td
 
+    # 字幕按**交付分辨率**写 PlayRes：先烧后超分会把字糊掉
+    rplan = up.plan(opts.profile, opts.aspect)
     ass_path = write_ass(cues, dirs["subs"] / "subtitle.ass",
-                         width=opts.width, height=opts.height)
+                         width=rplan.out_width, height=rplan.out_height)
     srt_path = write_srt(cues, dirs["subs"] / "subtitle.srt")
     if rep.bible.title:
-        add_title_card(ass_path, rep.bible.title, width=opts.width,
-                       height=opts.height, dur=3.0)
+        add_title_card(ass_path, rep.bible.title, width=rplan.out_width,
+                       height=rplan.out_height, dur=3.0)
 
-    final = ed.mux_final(
-        video_path, audio_path, ass_path, dirs["final"] / "final.mp4", crf=18
-    )
+    if rplan.method == "native":
+        # 原生档：字幕直接烧进成片
+        final = ed.mux_final(
+            video_path, audio_path, ass_path, dirs["final"] / "final.mp4", crf=18
+        )
+    else:
+        # 超分档：先出无字幕母版 → 超分 → 在目标分辨率上烧字幕
+        final = ed.mux_final(
+            video_path, audio_path, None, dirs["final"] / "final_master.mp4", crf=17
+        )
     rep.final = final
     rep.ass = ass_path
     rep.srt = srt_path
@@ -585,9 +737,44 @@ def _run_stages(
         rep.cover = cover
     rep.timings["cover"] = time.monotonic() - t0
 
-    # ---------- 9. QC ----------
+    # ---------- 8b. 分辨率：480p / 720p / 1080p ----------
     t0 = time.monotonic()
-    qc = run_full_qc(final, ass=ass_path, keyframes=list(rep.keyframes.values())[:4])
+    deliverable = final
+    if rplan.method == "upscale":
+        big = dirs["tmp"] / f"upscaled_{rplan.profile}.mp4"
+        up.upscale_video(final, big, out_width=rplan.out_width,
+                         out_height=rplan.out_height, crf=17, fps=opts.fps)
+        hd = dirs["final"] / f"final_{rplan.profile}.mp4"
+        ed.burn_subtitles(big, ass_path, hd, crf=17)
+        metrics = up.visual_metrics(final, hd, tmp=dirs["tmp"] / "metrics")
+        up.write_resolution_report(
+            rplan, final, hd, metrics,
+            dirs["qc"] / "resolution_report.json",
+            dirs["qc"] / "resolution_report.md",
+        )
+        deliverable = hd
+        rep.resolution = {
+            "profile": rplan.profile,
+            "method": rplan.method,
+            "gen": f"{rplan.gen_width}x{rplan.gen_height}",
+            "out": f"{rplan.out_width}x{rplan.out_height}",
+            "scale": rplan.scale,
+            "sharpness_ratio": metrics.get("sharpness_ratio_mean"),
+            "verdict": metrics.get("verdict"),
+            "is_native": False,
+        }
+    else:
+        rep.resolution = {
+            "profile": rplan.profile, "method": "native",
+            "gen": f"{rplan.gen_width}x{rplan.gen_height}",
+            "out": f"{rplan.out_width}x{rplan.out_height}",
+            "scale": 1.0, "is_native": True,
+        }
+    rep.timings["resolution"] = time.monotonic() - t0
+
+    # ---------- 9. QC（对交付版本做检查，不是对中间版本）----------
+    t0 = time.monotonic()
+    qc = run_full_qc(deliverable, ass=ass_path, keyframes=list(rep.keyframes.values())[:4])
     qc_json = dirs["qc"] / "qc_report.json"
     qc.write(qc_json, dirs["qc"] / "qc_report.md")
     rep.qc_ok = qc.ok
@@ -596,8 +783,43 @@ def _run_stages(
         rep.errors.extend(f"QC失败 {c.name}: {c.detail}" for c in qc.failed)
     rep.timings["qc"] = time.monotonic() - t0
 
-    rep.timings["total"] = time.monotonic() - t_all
+    # ---------- 10. 成本与性能报告 ----------
+    try:
+        wd = dirs["input"].parent
+        nbytes = sum(f.stat().st_size for f in wd.rglob("*") if f.is_file())
+        cm.storage("output", nbytes=nbytes, note=f"{bible.title or 'task'} 产物")
+    except OSError:
+        pass
+    totals = cm.totals()
+    cm.write(dirs["cost"] / "cost_ledger.json", dirs["cost"] / "COST_REPORT.md")
+    rep.cost = float(totals["total_known_cost"])
+    rep.cost_totals = totals
+    if totals["unknown_entries"]:
+        rep.errors.append(
+            f"{totals['unknown_entries']} 项服务价格未知（UNKNOWN），未计入金额"
+        )
+    if totals["budget_exceeded"]:
+        rep.errors.append(f"远程 API 成本已超预算 {totals['budget_cny']} 元")
 
+    rep.timings["total"] = time.monotonic() - t_all
+    perf = {
+        "task_id": opts.task_id,
+        "stages_s": {k: round(v, 2) for k, v in rep.timings.items()},
+        "gpu_seconds": round(rep.gpu_seconds, 1),
+        "peak_vram_gib": round(rep.vram_peak_gib, 2),
+        "shots": len(rep.bible.shots),
+        "keyframes": len(rep.keyframes),
+        "clips": len(rep.clips),
+        "shot_durations": shot_durs,
+        "timeline_total_s": round(total_dur, 3),
+        "delivered_duration_s": round(up.probe(deliverable).get("duration") or 0.0, 3),
+        "resolution": rep.resolution,
+        "cost": totals,
+    }
+    (dirs["logs"] / "performance.json").write_text(
+        json.dumps(perf, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    rep.final = deliverable
     (dirs["logs"] / "production_report.json").write_text(
         json.dumps(rep.summary(), ensure_ascii=False, indent=2), encoding="utf-8"
     )

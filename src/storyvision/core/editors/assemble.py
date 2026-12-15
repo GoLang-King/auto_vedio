@@ -97,7 +97,7 @@ def normalize_clip(
             "-pix_fmt", "yuv420p", "-an", str(dst),
         ]
     else:
-        vf = f"{vf_base},fps={fps},format=yuv420p"
+        vf = f"{vf_base},fps={fps},tpad=stop_mode=clone:stop=-1,format=yuv420p"
         # 视频短于目标时长则定格补足，长则裁切
         cmd = [
             "ffmpeg", "-y", "-i", str(src),
@@ -278,6 +278,20 @@ def mux_final(
         "-shortest", "-movflags", "+faststart", str(out),
     ]
     run(cmd)
+    return out
+
+
+def burn_subtitles(video: Path, ass: Path, out: Path, *, crf: int = 17) -> Path:
+    """在已定分辨率的视频上烧录字幕（用于超分后再上字幕，避免字被放大糊掉）。"""
+    out.parent.mkdir(parents=True, exist_ok=True)
+    esc = str(ass).replace("\\", "/").replace(":", r"\:")
+    run([
+        "ffmpeg", "-y", "-i", str(video),
+        "-vf", f"ass='{esc}'",
+        "-c:v", "libx264", "-preset", "slow", "-crf", str(crf),
+        "-pix_fmt", "yuv420p", "-c:a", "copy",
+        "-movflags", "+faststart", str(out),
+    ])
     return out
 
 
