@@ -74,6 +74,24 @@ class TimelineEvent(BaseModel):
     scene_id: str = ""
 
 
+class StyleBible(BaseModel):
+    palette: str = Field(default="", max_length=200)
+    lighting: str = Field(default="", max_length=250)
+    optics: str = Field(default="", max_length=200)
+    texture: str = Field(default="", max_length=200)
+
+    def prompt(self) -> str:
+        return "; ".join(x for x in (self.palette, self.lighting, self.optics, self.texture) if x)
+
+
+class MotionSpec(BaseModel):
+    initial: str = Field(default="", max_length=420)
+    event: str = Field(default="", max_length=520)
+    result: str = Field(default="", max_length=420)
+    camera: str = Field(default="", max_length=300)
+    atmosphere: str = Field(default="", max_length=300)
+
+
 class Shot(BaseModel):
     """分镜镜头。字段覆盖视觉、镜头语言、音频、连续性。"""
 
@@ -91,6 +109,7 @@ class Shot(BaseModel):
     duration: float = 3.0
     transition: str = Field(default="cut", description="cut/fade/dissolve")
     image_prompt: str = Field(default="", description="英文文生图提示词")
+    motion: MotionSpec | None = None
     video_prompt: str = Field(default="", description="英文图生视频提示词")
     narration: str = ""
     dialogue: list[Dialogue] = Field(default_factory=list)
@@ -119,6 +138,7 @@ class StoryBible(BaseModel):
     scenes: list[Scene] = Field(default_factory=list)
     timeline: list[TimelineEvent] = Field(default_factory=list)
     shots: list[Shot] = Field(default_factory=list)
+    look: StyleBible | None = None
     style: str = Field(default="", description="全片视觉风格")
     aspect: str = "9:16"
 

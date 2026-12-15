@@ -11,15 +11,37 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
-# 转场映射：镜头卡的 transition → xfade transition 名
-XFADE_MAP = {
-    "cut": "fade",
-    "fade": "fadeblack",
-    "dissolve": "dissolve",
-    "wipe": "wipeleft",
-    "slide": "slideleft",
-}
-XFADE_DUR = {"cut": 0.06, "fade": 0.45, "dissolve": 0.55, "wipe": 0.4, "slide": 0.4}
+# Legacy "dissolve" is editorial crossfade, not FFmpeg's stochastic pixel dissolve.
+XFADE_MAP = {"fade": "fadeblack", "dissolve": "fade", "crossfade": "fade"}
+XFADE_DUR = {"cut": 0., "fade": .4, "dissolve": .4, "crossfade": .4}
+
+
+def picture_timeline(durations: list[float], transitions: list[str], fps: int) -> tuple[list[float], list[float], float]:
+    """Shared frame-accurate transition boundaries for video, audio and captions."""
+    if not durations or len(transitions) != len(durations) - 1 or fps < 1:
+        raise ValueError("无效时间线")
+    sizes = [max(2, round(d * fps)) for d in durations]
+    overlaps = [min(round(XFADE_DUR.get(t, 0.) * fps), sizes[i] // 3, sizes[i+1] // 3)
+                for i, t in enumerate(transitions)]
+    starts = [0]
+    for count, overlap in zip(sizes, overlaps):
+        starts.append(starts[-1] + count - overlap)
+    return [x/fps for x in starts], [x/fps for x in overlaps], (starts[-1] + sizes[-1])/fps
+
+
+def speech_origins(starts: list[float], regions: list[tuple[float, float] | None],
+                   eligible: list[bool]) -> list[float]:
+    """Pull off-screen narration slightly ahead of a cut only into available silence."""
+    result = starts.copy()
+    last_end = 0.
+    for i, region in enumerate(regions):
+        if region is None:
+            continue
+        first, last = region
+        if i and eligible[i]:
+            result[i] = min(starts[i], max(0., starts[i] - .42, last_end + .14 - first))
+        last_end = result[i] + last
+    return result
 
 
 def run(cmd: list[str], *, timeout: int = 1800) -> subprocess.CompletedProcess:
@@ -64,6 +86,7 @@ def normalize_clip(
     is_image: bool = False,
     motion: str = "zoom_in",
     start: float = 0.,
+    grade: str = "",
 ) -> Path:
     """把任意素材归一成统一分辨率/帧率/时长的片段。
 
@@ -75,6 +98,10 @@ def normalize_clip(
         f"scale={width}:{height}:force_original_aspect_ratio=increase,"
         f"crop={width}:{height},setsar=1"
     )
+    if grade not in {"", "subtle", "documentary"}:
+        raise ValueError("未知调色预设")
+    finish = {"": "", "subtle": ",eq=saturation=0.94:contrast=1.025",
+              "documentary": ",eq=saturation=0.88:contrast=1.015"}[grade]
     if is_image:
         # zoompan 需要在放大后的画布上工作，否则会抖
         big_w, big_h = width * 2, height * 2
@@ -93,7 +120,7 @@ def normalize_clip(
         )
         cmd = [
             "ffmpeg", "-y", "-loop", "1", "-i", str(src),
-            "-vf", vf, "-t", f"{duration:.3f}", "-r", str(fps),
+            "-vf", vf + finish, "-t", f"{duration:.3f}", "-r", str(fps),
             "-c:v", "libx264", "-preset", "medium", "-crf", "18",
             "-pix_fmt", "yuv420p", "-an", str(dst),
         ]
@@ -102,7 +129,7 @@ def normalize_clip(
         # 视频短于目标时长则定格补足，长则裁切
         cmd = [
             "ffmpeg", "-y", "-ss", f"{start:.3f}", "-i", str(src),
-            "-vf", vf, "-t", f"{duration:.3f}", "-r", str(fps),
+            "-vf", vf + finish, "-t", f"{duration:.3f}", "-r", str(fps),
             "-c:v", "libx264", "-preset", "medium", "-crf", "18",
             "-pix_fmt", "yuv420p", "-an", str(dst),
         ]
@@ -118,41 +145,28 @@ def concat_with_transitions(
     fps: int,
     crf: int = 18,
 ) -> Path:
-    """xfade 串联。transitions[i] 是 clips[i] → clips[i+1] 的转场类型。"""
-    if len(clips) == 1:
-        run(["ffmpeg", "-y", "-i", str(clips[0]), "-c", "copy", str(out)])
-        return out
-
-    durs = [probe_duration(c) for c in clips]
-    parts: list[str] = []
-    for i, c in enumerate(clips):
-        parts.append(f"[{i}:v]settb=AVTB,setpts=PTS-STARTPTS[v{i}]")
-
-    td_list = [XFADE_DUR.get(t if t in XFADE_DUR else "dissolve", 0.45) for t in transitions]
-    cur = "v0"
-    offset = 0.0
-    for k in range(len(clips) - 1):
-        td = td_list[k]
-        offset += durs[k] - td
-        name = f"x{k}"
-        parts.append(
-            f"[{cur}][v{k + 1}]xfade=transition={XFADE_MAP.get(transitions[k], 'fade')}"
-            f":duration={td:.3f}:offset={offset:.3f}[{name}]"
-        )
-        cur = name
-
-    inputs: list[str] = []
-    for c in clips:
-        inputs += ["-i", str(c)]
+    """Join normalized picture-only clips with genuine cuts or crossfades."""
     out.parent.mkdir(parents=True, exist_ok=True)
-    cmd = [
-        "ffmpeg", "-y", *inputs,
-        "-filter_complex", ";".join(parts),
-        "-map", f"[{cur}]",
-        "-c:v", "libx264", "-preset", "medium", "-crf", str(crf),
-        "-pix_fmt", "yuv420p", "-r", str(fps), "-an", str(out),
-    ]
-    run(cmd)
+    if len(clips) == 1 and not transitions:
+        run(["ffmpeg", "-y", "-i", str(clips[0]), "-map", "0:v:0", "-c:v", "copy", "-an", str(out)])
+        return out
+    starts, overlaps, total = picture_timeline([probe_duration(c) for c in clips], transitions, fps)
+    parts = [f"[{i}:v]fps={fps},format=yuv444p,settb=1/{fps},setpts=N[v{i}]" for i in range(len(clips))]
+    cur = "v0"
+    for k, td in enumerate(overlaps):
+        name = f"x{k}"
+        edge = f"[{cur}][v{k+1}]"
+        if td:
+            filt = f"xfade=transition={XFADE_MAP[transitions[k]]}:duration={td:.6f}:offset={starts[k+1]:.6f}"
+        else:
+            filt = "concat=n=2:v=1:a=0"
+        parts.append(f"{edge}{filt},settb=1/{fps},setpts=N[{name}]")
+        cur = name
+    inputs = [arg for c in clips for arg in ("-i", str(c))]
+    run(["ffmpeg", "-y", "-filter_complex_threads", "2", *inputs,
+         "-filter_complex", ";".join(parts), "-map", f"[{cur}]",
+         "-frames:v", str(round(total*fps)), "-pix_fmt", "yuv420p", "-c:v", "libx264",
+         "-preset", "medium", "-crf", str(crf), "-an", str(out)])
     return out
 
 
@@ -171,7 +185,7 @@ class ShotAudio:
     items: list[AudioItem] = field(default_factory=list)
 
     def total(self) -> float:
-        return sum(probe_duration(i.path) for i in self.items)
+        return max((i.start + probe_duration(i.path) for i in self.items), default=0.)
 
 
 def mix_shot_audio(shot: ShotAudio, out: Path, *, total_dur: float,

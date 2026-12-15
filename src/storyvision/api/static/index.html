@@ -239,6 +239,7 @@ function renderDetail(d){
       <div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap">
         <h2 style="margin:0">${esc(r.title || d.task_id)}</h2>
         ${tag(r.qc || d.job?.status || "unknown")}
+        ${r.content_review === "needs_review" ? '<span class="tag warn">技术质检 · 内容待审</span>' : ''}
         <span class="meta mono">${esc(d.task_id)}</span>
         <span class="spacer"></span>
         ${d.request?.story ? '<button class="ghost" id="retry">断点续跑</button>' : ''}

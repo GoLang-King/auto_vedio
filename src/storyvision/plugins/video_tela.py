@@ -193,7 +193,7 @@ class TelaBackend(VideoBackend):
             "--frames", str(frames_for_duration(req.duration_s)),
             "--cfg", "1.0",
             # H3 原生音频：DWD 路线直接出 32kHz 立体声，无需 Video VAE
-            "--audio", "generate",
+            "--audio", req.extra.get("audio_mode", "none"),
             "--seed", str(req.extra.get("seed", -1)),
             "-o", str(out),
         ]

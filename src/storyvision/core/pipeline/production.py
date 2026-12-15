@@ -51,6 +51,7 @@ class ProductionOptions:
     video_steps: int | None = None
     config_path: str | None = None
     rework_shot: str = ""
+    reuse_only: bool = False
     force_seed: int | None = None
     toonflow_json: str = ""
     max_shots: int = 8
@@ -115,6 +116,7 @@ class ProductionReport:
             "final": str(self.final) if self.final else None,
             "cover": str(self.cover) if self.cover else None,
             "qc": "PASS" if self.qc_ok else "FAIL",
+            "content_review": "needs_review" if self.final else "not_available",
             "errors": self.errors,
             "timings": {k: round(v, 1) for k, v in self.timings.items()},
             "cost": round(self.cost, 4),
@@ -197,6 +199,8 @@ def _build_keyframe_prompt(
     # 5. 全片风格放最后
     if bible.style:
         parts.append(bible.style)
+    if bible.look and bible.look.prompt():
+        parts.append(bible.look.prompt())
     parts.append(opts.style_suffix)
     return ", ".join(p for p in parts if p)
 
@@ -249,7 +253,7 @@ def _produce(
         raise ValueError("该制作目录已有别的原文，使用新目录制作新故事")
     source.write_text(story_text, encoding="utf-8")
     options_path = dirs["input"] / "production_options.json"
-    parameters = {k: v for k, v in asdict(opts).items() if k not in ("workdir", "rework_shot", "force_seed")}
+    parameters = {k: v for k, v in asdict(opts).items() if k not in ("workdir", "rework_shot", "force_seed", "reuse_only")}
     if options_path.exists():
         old = json.loads(options_path.read_text("utf-8"))
         for key in ("task_id", "width", "height", "aspect", "ref_mode", "image_backend", "video_backend",
@@ -303,6 +307,8 @@ def _run_stages(
             except Exception:
                 bible = None
         if bible is None:
+            if opts.reuse_only:
+                raise RuntimeError("缺少原有分镜，停止无推理重剪")
             tasks.start(opts.task_id, "analyze")
             def loopback(settings):
                 return urlsplit(settings["base_url"]).hostname in {"127.0.0.1", "localhost", "::1"}
@@ -369,6 +375,8 @@ def _run_stages(
         if tasks.is_done(opts.task_id, stage, sid):
             ch.ref_image = str(dirs["characters"] / f"{ch.id}.png")
             continue
+        if opts.reuse_only:
+            raise RuntimeError(f"缺少既有character {sid}，停止无推理重剪")
         tasks.start(opts.task_id, stage, sid)
         prompt = (
             f"character reference sheet, full body portrait, "
@@ -404,7 +412,7 @@ def _run_stages(
         ident.save()
         rep.identity = ident.summary()
         ready = sum(1 for s in ident.sheets.values() if s.refmod_status == "ready")
-        if ready == 0 and opts.ref_mode == "refmod":
+        if ready == 0 and rep.bible.characters and opts.ref_mode == "refmod":
             rep.errors.append(
                 "refmod 全部构建失败，关键帧回退到 --ref:prompt 模式（脸部一致性会下降）"
             )
@@ -421,6 +429,8 @@ def _run_stages(
         if tasks.is_done(opts.task_id, stage, sid):
             sc.ref_image = str(dirs["scenes"] / f"{sc.id}.png")
             continue
+        if opts.reuse_only:
+            raise RuntimeError(f"缺少既有scene {sid}，停止无推理重剪")
         tasks.start(opts.task_id, stage, sid)
         prompt = (
             f"establishing shot, empty scene, no people, {sc.prompt_block()}, "
@@ -454,6 +464,8 @@ def _run_stages(
         if tasks.is_done(opts.task_id, stage, sid) and kf_path.exists():
             rep.keyframes[shot.shot_id] = kf_path
             continue
+        if opts.reuse_only:
+            raise RuntimeError(f"缺少既有keyframe {sid}，停止无推理重剪")
         tasks.start(opts.task_id, stage, sid)
         # 参考图：本镜出场角色 + 所属场景，保证外观不随机漂移
         refs: list[Path] = []
@@ -521,6 +533,8 @@ def _run_stages(
                 meta["narration"] = {"text": shot.narration, "dur": dur,
                                      "voice": "cached"}
             else:
+                if opts.reuse_only:
+                    raise RuntimeError(f"缺少既有旁白 {sid}，停止无推理重剪")
                 tasks.start(opts.task_id, stage, sid)
                 res = tts.synthesize(shot.narration, out, voice_hint="旁白")
                 if res.get("path"):
@@ -559,6 +573,8 @@ def _run_stages(
                 })
                 cursor += dur + 0.2
                 continue
+            if opts.reuse_only:
+                raise RuntimeError(f"缺少既有对白 {sid}，停止无推理重剪")
             tasks.start(opts.task_id, stage, sid)
             res = tts.synthesize(
                 dl.line, out,
@@ -633,6 +649,8 @@ def _run_stages(
             rep.clips[shot.shot_id] = out
             clip_sources.setdefault(sid, {"mode": "cached_unverified"})
             continue
+        if opts.reuse_only:
+            raise RuntimeError(f"缺少既有视频 {sid}，停止无推理重剪")
         tasks.start(opts.task_id, stage, sid)
 
         ok = False
@@ -646,15 +664,20 @@ def _run_stages(
                 duration_s=dur, narration=shot.narration, is_key_shot=True,
             )
             req = RenderRequest(
-                shot=card, first_frame=kf, size="custom", aspect=opts.aspect,
+                shot=card, first_frame=kf,
+                last_frame=tail if (tail := dirs["keyframes"] / f"{sid}_end.png").is_file() else None,
+                size="custom", aspect=opts.aspect,
                 duration_s=dur,
                 extra={"out_dir": str(dirs["clips"]), "custom_wh": (opts.width, opts.height),
                        "seed": opts.force_seed if opts.rework_shot == sid and opts.force_seed is not None else
                        _seed_of(f"{opts.task_id}:clip:{sid}"),
-                       "require_dwd": opts.video_backend == "tela"},
+                       "require_dwd": opts.video_backend == "tela", "audio_mode": "none"},
             )
-            # tela 后端读 video_prompt 作为运动描述
-            card.action = shot.video_prompt or shot.action
+            from storyvision.core.director.motion import compile_motion
+            card.action = compile_motion(shot, rep.bible, seconds=dur, tail=bool(req.last_frame),
+                                         override=opts.rework_shot == sid)
+            prompt_path = dirs["logs"] / f"{sid}_motion.txt"
+            prompt_path.write_text(card.action, "utf-8")
             res = vid.render(req)
             if res.output and Path(res.output).exists():
                 Path(res.output).replace(out)
@@ -682,7 +705,7 @@ def _run_stages(
                 raise RuntimeError(f"{sid} 返工失败：视频后端未就绪")
             clip_sources[sid] = {"mode": "ken_burns", "reason": "disabled_or_failed"}
             # 降级：关键帧 + 运动镜头。报告中必须标注
-            motion = "zoom_in" if shot.camera_movement in ("推", "固定") else "zoom_out"
+            motion = {"推": "zoom_in", "拉": "zoom_out"}.get(shot.camera_movement, "hold")
             ed.normalize_clip(kf, out, width=opts.width, height=opts.height,
                               fps=opts.fps, duration=dur, is_image=True, motion=motion)
             tasks.done(opts.task_id, stage, sid, output=str(out),
@@ -701,37 +724,54 @@ def _run_stages(
     norm_dir = dirs["tmp"] / "norm"
     norm_clips: list[Path] = []
     for shot in ordered:
+        source = rep.clips[shot.shot_id]
+        slack = ed.probe_duration(source) - shot_durs[shot.shot_id]
+        lead = min(.20, max(0., slack / 2))
         n = ed.normalize_clip(
             rep.clips[shot.shot_id], norm_dir / f"{shot.shot_id}.mp4",
             width=opts.width, height=opts.height, fps=opts.fps,
-            duration=shot_durs[shot.shot_id],
+            duration=shot_durs[shot.shot_id], start=lead, grade="subtle",
             is_image=False,
         )
         norm_clips.append(n)
 
-    transitions = [s.transition for s in ordered[:-1]] if len(ordered) > 1 else []
+    transitions = [s.transition for s in ordered[:-1]]
+    starts, overlaps, total_dur = ed.picture_timeline([ed.probe_duration(n) for n in norm_clips],
+                                                       transitions, opts.fps)
     video_path = ed.concat_with_transitions(
         norm_clips, transitions, dirs["tmp"] / "video_noaudio.mp4",
         fps=opts.fps, crf=18,
     )
 
-    # 音频：每镜混成单轨，再按全局起点铺开
+    # 只挪离屏旁白；可见对白保持画面内。字幕跟音频起点，不跟视觉切点。
     global_tracks: list[tuple[Path, float]] = []
-    shot_starts: dict[str, float] = {}
-    start = 0.0
-    for i, shot in enumerate(ordered):
-        td = ed.XFADE_DUR.get(ordered[i].transition, 0.45) if i < len(ordered) - 1 else 0.0
-        shot_wav = ed.mix_shot_audio(
-            shot_audio[shot.shot_id], dirs["audio"] / f"{shot.shot_id}_mix.wav",
-            total_dur=shot_durs[shot.shot_id],
-            tempo=shot_tempo.get(shot.shot_id, 1.0),
+    regions = []
+    for sh in ordered:
+        items = shot_audio[sh.shot_id].items
+        tp = shot_tempo[sh.shot_id]
+        regions.append((min((p.start for p in items), default=0.) / tp,
+                        shot_audio[sh.shot_id].total() / tp) if items else None)
+    origins = ed.speech_origins(starts, regions, [bool(sh.narration and not sh.dialogue) for sh in ordered])
+    shot_starts = {sh.shot_id: t for sh, t in zip(ordered, starts)}
+    speech_starts = {sh.shot_id: t for sh, t in zip(ordered, origins)}
+    timeline_data = []
+    for i, sh in enumerate(ordered):
+        sid = sh.shot_id
+        wa = ed.mix_shot_audio(
+            shot_audio[sid], dirs["audio"] / f"{sid}_mix.wav",
+            total_dur=max(shot_durs[sid], (regions[i] or (0., 0.))[1]+.04),
+            tempo=shot_tempo[sid],
         )
-        global_tracks.append((shot_wav, start))
-        shot_starts[shot.shot_id] = round(start, 3)
-        start += shot_durs[shot.shot_id] - td
-
-    # 循环结束时 start 已包含最后一镜（其 td 为 0），不能再加一次末镜时长
-    total_dur = max(0.1, start)
+        global_tracks.append((wa, origins[i]))
+        timeline_data.append({"shot": sid, "picture_start": round(starts[i], 3),
+                              "speech_start": round(origins[i] + regions[i][0], 3) if regions[i] else None,
+                              "speech_offset_from_picture": round(origins[i] + regions[i][0] - starts[i], 3)
+                              if regions[i] else None, "transition_out": transitions[i] if i < len(transitions) else None,
+                              "overlap_s": round(overlaps[i], 3) if i < len(overlaps) else 0})
+    (dirs["logs"] / "editorial_timeline.json").write_text(json.dumps(timeline_data, indent=2), "utf-8")
+    final_voice_end = max((o+r[1] for o,r in zip(origins, regions) if r), default=0.)
+    if final_voice_end > total_dur + .10:
+        raise RuntimeError("对白/旁白超出画面时间线，请缩短文案或延长对应镜头")
     voice_path = ed.place_audio_tracks(
         global_tracks, dirs["audio"] / "voice_only.wav", total_dur=total_dur
     )
@@ -752,11 +792,10 @@ def _run_stages(
                 shot_id=sh.shot_id, start=shot_starts[sh.shot_id],
                 dur=shot_durs[sh.shot_id], emotion=sh.emotion,
                 audio_text=sh.audio, transition_in=sh.transition,
-                clip=rep.clips.get(sh.shot_id),
+                ambience_group=sh.scene_id,
             )
             for sh in ordered
         ]
-        director.prepare_ambience(timings)
         aplan = director.plan(timings)
         aplan.clamp(total_dur)
         mixed = director.render(aplan, voice_path, dirs["audio"] / "final_mix.wav")
@@ -780,7 +819,7 @@ def _run_stages(
     # 字幕：按全局时间轴
     cues: list[Cue] = []
     for i, shot in enumerate(ordered):
-        start = shot_starts[shot.shot_id]
+        start = speech_starts[shot.shot_id]
         meta = audio_meta.get(shot.shot_id, {})
         tp = shot_tempo.get(shot.shot_id, 1.0)
         if meta.get("narration"):
@@ -797,6 +836,12 @@ def _run_stages(
 
     # 字幕按**交付分辨率**写 PlayRes：先烧后超分会把字糊掉
     rplan = up.plan(opts.profile, opts.aspect)
+    from dataclasses import replace
+    rplan = replace(rplan, gen_width=opts.width, gen_height=opts.height,
+                    scale=max(rplan.out_width / opts.width, rplan.out_height / opts.height)
+                    if rplan.method != "native" else 1.0,
+                    out_width=opts.width if rplan.method == "native" else rplan.out_width,
+                    out_height=opts.height if rplan.method == "native" else rplan.out_height)
     ass_path = write_ass(cues, dirs["subs"] / "subtitle.ass",
                          width=rplan.out_width, height=rplan.out_height)
     srt_path = write_srt(cues, dirs["subs"] / "subtitle.srt")
@@ -872,6 +917,7 @@ def _run_stages(
     qc = run_full_qc(deliverable, ass=ass_path, keyframes=list(rep.keyframes.values())[:4])
     qc_json = dirs["qc"] / "qc_report.json"
     grounded = sum(bool(shot.source_text and shot.source_text in story_text) for shot in ordered)
+    qc.add("内容审片", "WARN", "技术检查不覆盖动作完成、道具连续、表演或叙事，输出仍待内容审片")
     qc.add("原文引用", "PASS" if grounded == len(ordered) else "WARN",
            f"{grounded}/{len(ordered)} 镜有可精确定位的原文摘录")
     qc.write(qc_json, dirs["qc"] / "qc_report.md")

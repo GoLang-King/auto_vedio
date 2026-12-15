@@ -298,11 +298,12 @@ SFX_KEYWORDS: list[tuple[tuple[str, ...], str]] = [
     (("心跳", "heartbeat"), "heartbeat"),
     (("钟", "bell", "铃", "敲钟"), "bell"),
     (("火", "柴", "candle", "烛", "燃烧"), "crackle"),
-    (("水", "河", "溪", "滴水", "水声", "water"), "water"),
+    (("水", "河", "溪", "滴水", "海浪", "瀑布", "water", "surf"), "water"),
     (("车", "引擎", "engine", "汽车", "摩托车"), "engine"),
     (("玻璃", "碎", "glass", "break"), "glass"),
     (("喘", "呼吸", "breath"), "breath"),
-    (("翻书", "书页", "paper"), "paper"),
+    (("翻书", "书页", "纸张", "纸船", "paper"), "paper"),
+    (("齿轮", "机械", "motor", "gear"), "gear"),
     (("远", "空", "ambience", "环境"), "room"),
     (("静", "silence"), "room"),
 ]
@@ -449,6 +450,13 @@ def sfx(recipe: str, duration: float, *, seed: int = 0) -> np.ndarray:
                 env[s0:s0 + ln] = np.sin(np.linspace(0, np.pi, ln)) ** 2
             p += per
         out = base * env
+
+    elif recipe == "gear":
+        buzz = .58 * np.sin(2*np.pi*83*t) + .24 * np.sin(2*np.pi*166*t)
+        flutter = .6 + .4 * np.sin(2*np.pi*4.4*t)**2
+        grit = _smooth_noise(n, cutoff_hz=1100., seed=seed+9)
+        grit /= max(1e-9, np.max(np.abs(grit)))
+        out = (.68*buzz*flutter + .20*grit) * np.sin(np.linspace(0, np.pi, n))**.6
 
     elif recipe == "paper":
         base = _smooth_noise(n, cutoff_hz=6500.0, seed=seed)

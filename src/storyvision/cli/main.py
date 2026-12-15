@@ -256,6 +256,20 @@ def tasks_cmd(
         ts.close()
 
 
+@app.command("remaster")
+def remaster_cmd(
+    source: str = typer.Argument(..., help="已有制作目录"),
+    out: str = typer.Option(..., help="全新重剪目录"),
+    profile: str = typer.Option("", help="交付档；留空继承"),
+    no_music: bool = typer.Option(False, help="保留说话、环境与拟音，不使用配乐"),
+):
+    """复用逐镜视频和配音，按新时间线重剪，不重跑模型。"""
+    from storyvision.core.pipeline.rework import remaster
+    report = remaster(Path(source), Path(out), profile=profile or None, no_music=no_music)
+    console.print_json(data=report)
+    raise typer.Exit(0 if report["qc"] == "PASS" else 1)
+
+
 @app.command("rework")
 def rework_cmd(
     source: str = typer.Argument(..., help="已有制作工作目录"),
