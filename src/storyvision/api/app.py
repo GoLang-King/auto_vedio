@@ -186,11 +186,18 @@ def task_detail(task_id: str) -> dict:
     stages: list[dict] = []
     try:
         ts = TaskStore(wd / "tasks.db")
+        rows = ts.rows(task_id)
+        if not rows:
+            # 目录被改名/导入的场景：库里只有一个 task_id 时按它读，避免空白进度
+            cur = ts.conn.execute("SELECT DISTINCT task_id FROM tasks LIMIT 2")
+            ids = [r["task_id"] for r in cur.fetchall()]
+            if len(ids) == 1:
+                rows = ts.rows(ids[0])
         stages = [
             {"stage": r.stage, "shot": r.shot_id, "status": r.status,
              "elapsed": round(r.elapsed_s, 1), "output": r.output_path,
              "error": r.error[:200]}
-            for r in ts.rows(task_id)
+            for r in rows
         ]
         ts.close()
     except Exception:
@@ -231,7 +238,8 @@ def task_detail(task_id: str) -> dict:
         "qc": qc,
         "mix": mix,
         "cost": cost.get("totals") if cost else None,
-        "identity": ident,
+        # 磁盘上的档案存的是 sheets；兼容两种键名，前端不必感知历史格式
+        "identity": {"characters": ident.get("characters") or ident.get("sheets") or []},
         "resolution": res,
         "performance": perf,
     }
