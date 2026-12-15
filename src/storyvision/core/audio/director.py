@@ -252,6 +252,12 @@ class AudioDirector:
 
     # -------- 计划 --------
 
+    @staticmethod
+    def _dump(path: Path, arr: np.ndarray) -> None:
+        """把分轨素材落盘，供交付包单独试听。"""
+        path.parent.mkdir(parents=True, exist_ok=True)
+        synth.write_wav(path, arr)
+
     def prepare_ambience(self, timings: list[ShotTiming]) -> dict[str, str]:
         """抽取 H3 原生音轨作为环境音；静音轨直接丢弃，交给程序合成兜底。"""
         out_dir = self.workdir / "audio" / "ambience"
@@ -404,6 +410,9 @@ class AudioDirector:
                     seg = np.tile(a, (reps, 1))[:need]
             seg = _to_stereo(seg, int(round(length * SR)))
             seg = synth.fade_edge(seg, fade_in=1.2, fade_out=1.4)
+            if s.synth:
+                # 落盘留证：交付包里要能单独听到每一段配乐
+                self._dump(self.workdir / "audio" / "music" / f"seg{s.index:02d}_{s.mood}.wav", seg)
             s0 = int(round(s.start * SR))
             s1 = min(n, s0 + len(seg))
             if s1 > s0:
@@ -446,6 +455,7 @@ class AudioDirector:
             sig = synth.sfx(c.recipe, c.dur,
                             seed=zlib.crc32(f"{c.shot_id}{c.recipe}".encode()) % 9999)
             sig = _to_stereo(sig, int(round(c.dur * SR)))
+            self._dump(self.workdir / "audio" / "sfx" / f"{c.shot_id}_{c.recipe}.wav", sig)
             s0 = int(round(c.start * SR))
             s1 = min(n, s0 + len(sig))
             if s1 > s0:
