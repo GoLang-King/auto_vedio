@@ -2,7 +2,7 @@
 const $ = id => document.getElementById(id);
 const el = (tag, str) => Object.assign(document.createElement(tag), str === undefined ? {} : {textContent:str});
 const delay = ms => new Promise(r => setTimeout(r,ms));
-let task, reference, refBusy = false, editBusy = false, current;
+let task, reference, refBusy = false, editBusy = false;
 const editMode = location.pathname === "/materials";
 const q = new URLSearchParams(location.search);
 $("edit").hidden = !editMode;
@@ -83,7 +83,6 @@ const ZH={planning:"生成分镜与提示词",prompts:"等待确认提示词",ru
   keyframes:"定妆、场景与关键帧",export:"剪辑、字幕、混音与质检"};
 const LABELS={subject:"人物／主体",performance:"神态表演",set_design:"场景",light:"光影",optics:"镜头构图",render:"渲染质感",grade:"调色滤镜",continuity:"连续性",review:"复核意见"};
 function paint(r){
-  current=r;
   const phase=r.phase && (ZH[r.phase] || r.phase);
   status("novel-status",(ZH[r.status] || r.status)+(phase?" · "+phase:"")+(r.error?" · "+r.error:""),!!r.error);
   const progress={planning:1,prompts:1,frames:2,clips:3,done:4,qc_failed:4,running:{keyframes:2,clips:3,export:4}[r.phase]}[r.status] || 0;
@@ -140,10 +139,15 @@ function paint(r){
 }
 async function watch(tid){
   task=tid;
+  let lastPhase;
   while(task===tid){
     const r=await api("/api/studio/"+tid);
     if(task!==tid)return;
     paint(r);
+    if(r.plan && r.status!==lastPhase && ["prompts","frames","clips","done","qc_failed"].includes(r.status)) {
+      $(["done","qc_failed"].includes(r.status) ? "delivery" : "novel-status").scrollIntoView({block:"start"});
+    }
+    lastPhase=r.status;
     if(!["planning","running"].includes(r.status)){refreshHistory();return;}
     await delay(1500);
   }
@@ -178,7 +182,8 @@ $("plan").onclick=async()=>{
 };
 if(!editMode && q.get("task")){
   (async()=>{
-    const r=await api("/api/studio/"+q.get("task")); $("story").value=r.story;$("title").value=r.title || "";
+    const r=await api("/api/studio/"+q.get("task"));
+    for (const k of ["story","title","brief","notes","quality","profile"]) if (r[k]) $(k).value=r[k];
     if(r.reference_id) loadRef(r.reference_id).catch(e=>status("ref-status",e.message,true));
     await watch(q.get("task"));
   })().catch(err=>status("novel-status",err.message,true));
