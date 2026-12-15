@@ -153,7 +153,7 @@ function paint(r){
     for(const [type,text] of [["image_prompt","图片提示词 · 首帧与美术"],["video_prompt","视频提示词 · 动作与运镜"]]){
       const label=el("label",text), field=el("textarea");field.rows=type==="image_prompt"?7:5;
       field.maxLength=18000;field.name=type; field.value=s[type]; field.dataset.original=s[type];
-      field.readOnly=!["prompts","frames","clips"].includes(r.status);
+      field.readOnly=!["prompts","frames","clips","done","qc_failed"].includes(r.status);
       label.append(field);card.append(label);
     }
     d.append(card);
@@ -162,11 +162,11 @@ function paint(r){
     if(r.assets.keyframes.includes(still))wrap.append(figure(taskFile(task,still,r.updated),"关键帧"));
     if(r.assets.clips.includes(clip))wrap.append(figure(taskFile(task,clip,r.updated),r.clips[s.shot_id]?.mode || "视频",true));
     d.append(wrap);
-    if(["frames","clips"].includes(r.status)){
+    if(["frames","clips","done","qc_failed"].includes(r.status)){
       const redo=kind=>async()=>runStage("/shots/"+s.shot_id+"/redo",
         {...getCard(card),kind,seed:crypto.getRandomValues(new Uint32Array(1))[0] & 2147483647},true);
       d.append(action("重做这张关键帧",redo("keyframe")));
-      if(r.status==="clips")d.append(" ",action("重做这段视频",redo("clip")));
+      if(["clips","done","qc_failed"].includes(r.status))d.append(" ",action("重做这段视频",redo("clip")));
     }
     children.push(d);
   }

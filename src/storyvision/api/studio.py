@@ -347,7 +347,7 @@ def redo(task_id: str, shot_id: str, body: TakeInput):
     from storyvision.api.app import _lock, _read_json, _workers
     wd = _studio(task_id)
     with _lock:
-        if _state(wd)["status"] not in {"frames", "clips"}:
+        if _state(wd)["status"] not in {"frames", "clips", "done", "qc_failed"}:
             raise HTTPException(409, "先生成关键帧，或等待当前工序完成")
         plan = _read_json(wd / "input/plan.json")
         plan["bible"] = _read_json(wd / "input/approved.json")
@@ -360,7 +360,7 @@ def redo(task_id: str, shot_id: str, body: TakeInput):
             raise HTTPException(409, "图片提示词有改动，请先重做关键帧")
         shot.update(image_prompt=body.image_prompt, video_prompt=body.video_prompt)
         # A single-clip redraw before the whole clipping phase is intentionally disabled.
-        if body.kind == "clip" and _state(wd)["status"] != "clips":
+        if body.kind == "clip" and _state(wd)["status"] not in {"clips", "done", "qc_failed"}:
             raise HTTPException(409, "先生成整组片段，再单独重做视频")
         stage = "keyframes" if body.kind == "keyframe" else "clips"
         _save(wd / "studio_state.json", {"status": "running", "phase": stage, "owner": os.getpid(),

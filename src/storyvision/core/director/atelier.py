@@ -137,6 +137,11 @@ def make_plan(story: str, *, workdir: Path, title: str, brief: str,
                     "Preserve character identity, costume and physical prop geometry across shots; "
                     "track a prop's position and state when a story beat changes it. "
                     "For on-screen writing, reserve clean area and use the post-production subtitle layer. "
+                    "A single named character must appear only once in the first frame. Never depict the same "
+                    "character both as a foreground shoulder or reflection and as a second full body in depth. "
+                    "If using an over-the-shoulder view of a lone character, show only that one continuous body "
+                    "from behind; otherwise choose a single-position medium shot. Do not request pseudo-writing "
+                    "on letters, screens or signs in generated pixels: use an unmarked surface for post text. "
                     "In a reference, honor the declared role of that clip rather than blending all roles. "
                     "Review must explain what was improved. Adjacent shots are context only."
                 )},
@@ -177,7 +182,7 @@ def make_plan(story: str, *, workdir: Path, title: str, brief: str,
         progress(f"第三轮 · 连续性复核 {names}")
         try:
             reviewed = generate("continuity editor", {"draft": {k: v.model_dump() for k, v in draft.items()},
-                                                       "review_notes": "Check reference, grounding, continuity, cause and effect; fix vague details."})
+                                                       "review_notes": "Check reference, grounding, continuity, cause and effect; fix vague details. For each shot count visible people in the first frame: one named character cannot occupy both foreground and background. Remove impossible over-the-shoulder geometry and keep letters/screens blank for exact text added in post."})
         except (ValueError, RuntimeError, OSError) as exc:
             if isinstance(exc, BudgetExceeded):
                 raise

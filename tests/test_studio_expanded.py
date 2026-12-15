@@ -72,3 +72,32 @@ def test_reference_required_to_have_visual_evidence(monkeypatch,tmp_path):
         "mode":"prompt","prompt":"One continuous shot of a blue paper boat moving across a rain puddle.",
         "references":[{"id":rid,"role":"character"}]})
     assert response.status_code==409
+
+
+def test_exported_shot_can_be_retaken_from_web(monkeypatch, tmp_path):
+    pytest.importorskip("fastapi")
+    pytest.importorskip("httpx")
+    from fastapi.testclient import TestClient
+    api = importlib.import_module("storyvision.api.app")
+    studio = importlib.import_module("storyvision.api.studio")
+    from storyvision.core.director.bible import Shot
+    monkeypatch.setattr(api, "ARTIFACTS", tmp_path)
+    calls = []
+    monkeypatch.setattr(api._workers, "submit", lambda *args: calls.append(args))
+    wd = tmp_path / "sretake"
+    (wd / "input").mkdir(parents=True)
+    bible = StoryBible(title="返工试拍", shots=[Shot(
+        shot_id="S01", source_text="镜头", image_prompt="original image", video_prompt="original motion")])
+    studio._save(wd / "input/studio.json", {"title": "返工试拍"})
+    (wd / "input/story.txt").write_text("镜头", "utf-8")
+    studio._save(wd / "input/plan.json", {"bible": bible.model_dump(), "reference": None})
+    studio._save(wd / "input/approved.json", bible.model_dump())
+    studio._save(wd / "studio_state.json", {"status": "done"})
+    client = TestClient(api.app)
+    response = client.post("/api/studio/sretake/shots/S01/redo", json={
+        "kind": "clip", "image_prompt": "original image",
+        "video_prompt": "revised motion", "seed": 345})
+    assert response.status_code == 202, response.text
+    assert calls[0][2] == "clips"
+    assert calls[0][-1]["shot"] == "S01"
+    assert client.get("/api/studio/sretake").json()["status"] == "running"
