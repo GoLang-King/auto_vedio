@@ -61,8 +61,11 @@ class Store:
         return int(cur.lastrowid)
 
     # ---- shot ----
-    def upsert_shot(self, chapter_id: int, card: ShotCard, record: ShotRecord | None = None) -> None:
+    def upsert_shot(self, chapter_id: int, card: ShotCard, record: ShotRecord | None = None) -> str:
         record = record or ShotRecord(shot_id=card.shot_id)
+        self.conn.execute("BEGIN IMMEDIATE")
+        existing = self.conn.execute("SELECT chapter_id FROM shots WHERE shot_id=?", (card.shot_id,)).fetchone()
+        key = card.shot_id if not existing or existing["chapter_id"] == chapter_id else f"{chapter_id}/{card.shot_id}"
         self.conn.execute(
             """INSERT INTO shots(shot_id, chapter_id, card_json, record_json,
                                  input_asset_version, model_version, workflow_version, updated_at)
@@ -74,11 +77,12 @@ class Store:
                  workflow_version=excluded.workflow_version,
                  updated_at=datetime('now')""",
             (
-                card.shot_id, chapter_id, card.model_dump_json(), record.model_dump_json(),
+                key, chapter_id, card.model_dump_json(), record.model_dump_json(),
                 record.input_asset_version, record.model_version, record.workflow_version,
             ),
         )
         self.conn.commit()
+        return key
 
     def get_shot(self, shot_id: str) -> tuple[ShotCard, ShotRecord] | None:
         row = self.conn.execute(
@@ -120,8 +124,12 @@ class Store:
 
     def accept_candidate(self, shot_id: str, candidate_id: int) -> None:
         """选定候选：同一镜头其余候选归零，其余镜头不受影响（镜头级返工核心）。"""
+        row = self.conn.execute("SELECT path FROM candidates WHERE id=? AND shot_id=?",
+                                (candidate_id, shot_id)).fetchone()
+        if not row:
+            raise ValueError("候选不属于该镜头或已不存在")
         self.conn.execute("UPDATE candidates SET accepted=0 WHERE shot_id=?", (shot_id,))
-        self.conn.execute("UPDATE candidates SET accepted=1 WHERE id=?", (candidate_id,))
+        self.conn.execute("UPDATE candidates SET accepted=1 WHERE id=? AND shot_id=?", (candidate_id, shot_id))
         pair = self.get_shot(shot_id)
         if pair:
             _, record = pair

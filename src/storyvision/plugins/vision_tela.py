@@ -56,8 +56,7 @@ class TelaImageBackend(ImageBackend):
         return "tela"
 
     def health(self) -> bool:
-        p = Path(self.tela_bin)
-        return p.exists() and os.access(p, os.X_OK)
+        return shutil.which(self.tela_bin) is not None
 
     def _env(self) -> dict[str, str]:
         env = os.environ.copy()

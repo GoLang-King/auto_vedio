@@ -14,3 +14,13 @@ out/
 artifacts/
 *.wav
 *.mp3
+
+# Local credentials, work databases and builds
+.env
+.env.*
+!.env.example
+storyvision.local.yaml
+*.db
+*.db-wal
+*.db-shm
+*.part

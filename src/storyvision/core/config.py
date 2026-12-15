@@ -13,9 +13,9 @@ import yaml
 
 _DEFAULTS: dict[str, Any] = {
     "llm": {"provider": "openai_compat", "model": "", "base_url": "", "api_key": ""},
-    "image": {"backend": "qwen_image", "comfyui_url": "http://127.0.0.1:8188"},
-    "video": {"default_backend": "tela", "fallback_backend": "wan", "size": "480p", "aspect": "9:16"},
-    "tts": {"backend": "cosyvoice"},
+    "image": {"backend": "tela", "comfyui_url": "http://127.0.0.1:8188"},
+    "video": {"default_backend": "tela", "fallback_backend": "", "size": "480p", "aspect": "9:16"},
+    "tts": {"backend": "edge"},
     "tela": {
         "bin": "tela",
         "models_dir": None,

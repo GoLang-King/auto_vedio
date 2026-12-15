@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>StoryVision · 素材剪辑</title>
+<style>
+  body{max-width:840px;margin:2rem auto;padding:0 1rem;background:#f4f7fa;color:#162233;font:16px/1.6 system-ui}
+  main,section{background:#fff;padding:1.5rem;border:1px solid #dce4ec;border-radius:12px;margin:1rem 0}
+  input:not([type="checkbox"]),select{display:block;width:min(100%,36rem);padding:.5rem;box-sizing:border-box}
+  label{display:block;margin:.75rem 0}button{background:#194cc5;color:white;border:0;border-radius:8px;padding:.7rem 1.2rem;cursor:pointer}video{max-height:580px;max-width:100%;background:#111}
+  a{color:#194cc5}#downloads a{display:inline-block;margin-right:.8rem}
+</style>
+<a href="/">← 小说短片</a>
+<main>
+<h1>素材剪辑</h1>
+<p>输入主题，自动检索、挑选不同镜头、配乐并导出。素材出处、署名和选镜记录随成片保留。</p>
+<form id="form">
+<label>主题<input id="topic" required maxlength="100" value="瀑布"></label>
+<label>本地素材目录（可选）<input id="library" placeholder="填本机目录路径"></label>
+<label><input id="own" type="checkbox"> 无独立授权记录的素材是我自有的</label>
+<label><input id="commons" type="checkbox" checked> 检索 Wikimedia Commons（主题关键词会发往该服务）</label>
+<label>分镜方案<select id="planner"><option value="template">开场、细节、收束</option><option value="llm">LLM 按主题规划不同镜头</option></select></label>
+<button id="submit">开始剪辑</button>
+</form>
+<p id="status" role="status"></p>
+</main>
+<section id="result" hidden><h2>剪辑结果</h2><video controls playsinline></video><div id="downloads"></div><ol id="shots"></ol></section>
+<script>
+const el = id => document.getElementById(id);
+let timer;
+async function watch(id){
+  try {
+    const r = await fetch('/api/materials/'+encodeURIComponent(id));
+    if(!r.ok) throw Error('无法读取剪辑任务');
+    const d = await r.json();
+    el('status').textContent = ({queued:'正在排队',running:'正在检索、选镜和合成',done:'已完成',qc_failed:'已生成，存在质检问题',failed:'任务失败',interrupted:'任务已中断'}[d.status] || d.status)+(d.error?'：'+d.error:'');
+    if (['queued','running'].includes(d.status)){timer=setTimeout(()=>watch(id),1800);return;}
+    el('submit').disabled=false;
+    if(!d.report)return;
+    const base='/api/tasks/'+encodeURIComponent(id)+'/file/';
+    const res=el('result');res.hidden=false;res.querySelector('video').src=base+'material-edit.mp4';
+    el('downloads').replaceChildren();
+    for(const [file,label] of Object.entries({'material-edit.mp4':'下载视频','subtitle.srt':'字幕','credits.txt':'署名','edl.json':'时间线','qc.json':'质检'})){
+      const a=document.createElement('a'); a.href=base+file;a.textContent=label;a.download=file;el('downloads').appendChild(a);
+    }
+    el('shots').replaceChildren();
+    for(const shot of (d.edl?.timeline||[])){
+      const li=document.createElement('li');li.textContent=shot.title+' · '+shot.license+' · '+(shot.author||'');el('shots').appendChild(li);
+    }
+  }catch(e){el('status').textContent=e.message;el('submit').disabled=false;}
+}
+el('form').onsubmit=async function(e){
+  e.preventDefault();clearTimeout(timer);el('result').hidden=true;el('submit').disabled=true;
+  try{
+    const payload={topic:el('topic').value,library:el('library').value,own:el('own').checked,commons:el('commons').checked,planner:el('planner').value};
+    const r=await fetch('/api/materials',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    if(!r.ok)throw Error('任务未建立（HTTP '+r.status+'）');
+    const d=await r.json(); history.replaceState(null,'','?task='+d.task_id);watch(d.task_id);
+  }catch(e){el('status').textContent=e.message;el('submit').disabled=false;}
+};
+const saved=new URLSearchParams(location.search).get('task');if(saved)watch(saved);
+</script>
+</html>

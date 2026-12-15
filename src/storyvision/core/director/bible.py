@@ -6,7 +6,10 @@
 
 from __future__ import annotations
 
+from typing import Annotated
 from pydantic import BaseModel, Field
+
+SafeId = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")]
 
 
 class Relation(BaseModel):
@@ -17,7 +20,7 @@ class Relation(BaseModel):
 class Character(BaseModel):
     """角色档案。character_id 是跨镜头复用的锚点。"""
 
-    id: str
+    id: SafeId
     name: str
     age: str = ""
     gender: str = Field(default="", description="性别：男/女，用于 TTS 选音")
@@ -43,7 +46,7 @@ class Character(BaseModel):
 
 
 class Scene(BaseModel):
-    id: str
+    id: SafeId
     name: str
     time: str = ""
     lighting: str = ""
@@ -74,12 +77,13 @@ class TimelineEvent(BaseModel):
 class Shot(BaseModel):
     """分镜镜头。字段覆盖视觉、镜头语言、音频、连续性。"""
 
-    shot_id: str
+    shot_id: SafeId
     scene_id: str = ""
     characters: list[str] = Field(default_factory=list)
     shot_size: str = Field(default="中景", description="远/全/中/近/特写")
     camera_angle: str = Field(default="平视")
     camera_movement: str = Field(default="固定")
+    source_text: str = Field(default="", description="可在原文精确定位的片段")
     visual: str = Field(default="", description="画面内容描述（中文）")
     action: str = Field(default="", description="首帧→动作→尾帧")
     emotion: str = ""

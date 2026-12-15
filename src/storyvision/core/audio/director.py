@@ -474,6 +474,15 @@ class AudioDirector:
         duck_gain = self._duck_envelope(voice_a)
 
         bed = (music + sfx_bus + amb_bus) * duck_gain[:, None]
+        # Add a measured, constant trim only when the sidechain alone is insufficient.
+        # A constant gain avoids another time-varying envelope pumping against speech.
+        active = np.mean(np.abs(voice_a), axis=1) > 10 ** (-40 / 20.0)
+        v_act = _rms(voice_a[active]) if active.any() else 0.0
+        b_act = _rms(bed[active]) if active.any() else 0.0
+        correction = 1.0
+        if v_act > 0 and b_act > 0:
+            correction = min(1.0, v_act / (b_act * 10 ** (8.0 / 20.0)))
+            bed *= correction
         mix = voice_a + bed
 
         # ---- 电平：人声为锚，峰值不超 -1.5dBFS
@@ -489,10 +498,7 @@ class AudioDirector:
         synth.write_wav(out, mix)
 
         # 人声清晰度的真实指标：只在人声活跃区间比较，静音段会把总体比值稀释
-        mono = np.mean(np.abs(voice_a), axis=1)
-        active = mono > 10 ** (-40 / 20.0)
-        v_act = _rms(voice_a[active]) if active.any() else 0.0
-        b_act = _rms(bed[active]) if active.any() else 0.0
+        b_act = b_act * correction
         ratio_active = _db(v_act / b_act) if b_act > 0 else 99.0
 
         over = int(np.sum(np.abs(mix) >= 0.999))
@@ -510,11 +516,13 @@ class AudioDirector:
             },
             "ducking": {
                 "depth_db": self.duck_db,
+                "bed_trim_db": round(_db(correction), 2),
                 "min_gain_db": round(_db(float(np.min(duck_gain))), 2),
                 "mean_gain_db": round(_db(float(np.mean(duck_gain))), 2),
             },
             "voice_to_bed_db": round(_db(v_rms / m_rms) if m_rms > 0 else 99.0, 2),
             "voice_to_bed_active_db": round(ratio_active, 2),
+            "speech_detected": bool(active.any()),
             "clipping_samples": over,
             "music": seg_rows,
             "sfx": sfx_rows,

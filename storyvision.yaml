@@ -6,11 +6,11 @@ llm:
   # 本机 relay：把任意模型名改写到上游唯一可用的 qwen4-35b-a3b，并关闭思考链
   base_url: http://127.0.0.1:8899/v1
   model: qwen4-35b-a3b
-  api_key: ideal@2026
+  api_key: ""  # set STORYVISION_LLM_API_KEY outside Git if needed
 
 video:
   default_backend: tela
-  fallback_backend: wan
+  fallback_backend: ""  # opt in only when Wan workflow is configured
   size: 480p
   aspect: 9:16
   # 输出档位：480p 原生 / 720p 超分 / 1080p 超分（本机无超分模型，走 ffmpeg）

@@ -12,7 +12,7 @@ from pathlib import Path
 
 from storyvision.core.events import bus
 from storyvision.core.models.llm import chapter_to_shot_cards
-from storyvision.core.shot_manager.budget import BudgetGuard
+from storyvision.core.shot_manager.budget import BudgetGuard, BudgetPolicy
 from storyvision.core.shot_manager.shot import ShotCard, ShotRecord, ShotStatus
 from storyvision.core.shot_manager.store import Store
 from storyvision.plugins import autoload_plugins, registry
@@ -36,8 +36,10 @@ class PipelineOptions:
         """从 storyvision.yaml + 环境变量构造；显式 overrides 优先级最高。"""
         from storyvision.core.config import load_config
 
-        cfg = load_config(overrides.pop("config_path", None))
+        config_path = overrides.pop("config_path", None)
+        cfg = load_config(config_path)
         defaults = dict(
+            config_path=config_path,
             db=cfg["storage"]["db"],
             out_dir=Path(cfg["storage"]["artifacts"]),
             video_backend=cfg["video"]["default_backend"],
@@ -84,13 +86,16 @@ def run(chapter_text: str, title: str = "未命名", opts: PipelineOptions | Non
     report = PipelineReport(chapter_id=chapter_id, shots=0, key_shots=0)
 
     # 1. 章节 → 镜头单（廉价 LLM，Instructor 风格 JSON + 修复重试）
-    cards = chapter_to_shot_cards(chapter_text)
+    cards = chapter_to_shot_cards(chapter_text, config_path=opts.config_path)
     report.shots = len(cards)
     report.key_shots = sum(1 for c in cards if c.is_key_shot)
 
-    # 2. 镜头单落盘
+    # 2. 按章节隔离同名镜头
+    if len({c.shot_id for c in cards}) != len(cards):
+        raise ValueError("单章内出现重复镜头编号")
+    keys = {}
     for card in cards:
-        store.upsert_shot(chapter_id, card, ShotRecord(shot_id=card.shot_id))
+        keys[card.shot_id] = store.upsert_shot(chapter_id, card, ShotRecord(shot_id=card.shot_id))
         bus.emit("shot.keyframe_ready", {"shot_id": card.shot_id})
 
     # 3. 预览片段（首版：每镜 3s 静帧占位 → Ken Burns；关键帧图就绪后替换）
@@ -102,7 +107,8 @@ def run(chapter_text: str, title: str = "未命名", opts: PipelineOptions | Non
     frame_paths: dict[str, Path] = {}
     order: dict[str, int] = {}   # shot_id → 在 clips 中的下标，渲染成功后就地替换
     for card in cards:
-        store.set_status(card.shot_id, ShotStatus.PENDING)
+        key = keys[card.shot_id]
+        store.set_status(key, ShotStatus.PENDING)
         # 占位静帧：真实流程中此处是 Qwen-Image-2.1 定妆/关键帧产物
         placeholder = seg_dir / f"{card.shot_id}_frame.png"
         if not placeholder.exists():
@@ -112,39 +118,58 @@ def run(chapter_text: str, title: str = "未命名", opts: PipelineOptions | Non
         ken_burns_still(placeholder, card.duration_s, clip)
         order[card.shot_id] = len(clips)
         clips.append(clip)
-        cand_id = store.add_candidate(card.shot_id, str(clip), "preview", accepted=True)
-        store.accept_candidate(card.shot_id, cand_id)  # 同步 record.selected
-        store.set_status(card.shot_id, ShotStatus.ACCEPTED)
+        cand_id = store.add_candidate(key, str(clip), "preview", accepted=True)
+        store.accept_candidate(key, cand_id)  # 同步 record.selected
+        store.set_status(key, ShotStatus.ACCEPTED)
         bus.emit("shot.accepted", {"shot_id": card.shot_id, "path": str(clip)})
 
     # 4. 关键镜头视频生成（可选；默认关，Sprint 2 打开）
     rendered: dict[str, Path] = {}
     if opts.render_key_shots:
         backend = _make_backend(opts)
-        guard = BudgetGuard(store)
+        from storyvision.core.config import load_config
+        config = load_config(opts.config_path)
+        budget = config["budget"]
+        fallback_name = config["video"].get("fallback_backend")
+        fallback = None
+        if fallback_name and fallback_name != backend.name:
+            from dataclasses import replace
+            candidate = _make_backend(replace(opts, video_backend=fallback_name))
+            if candidate.health():
+                fallback = candidate
+        guard = BudgetGuard(store, BudgetPolicy(int(budget["max_retries_per_shot"]),
+                                                float(budget["max_cost_per_chapter"])))
         for card in cards:
+            key = keys[card.shot_id]
             if not card.is_key_shot:
                 continue
-            if not guard.can_retry(card.shot_id):
+            if not guard.can_retry(key):
                 report.errors.append(f"{card.shot_id}: 预算超限，跳过")
                 continue
-            store.set_status(card.shot_id, ShotStatus.RENDERING, backend.name)
+            store.set_status(key, ShotStatus.RENDERING, backend.name)
             req = _render_request(card, opts, {
                 "out_dir": str(opts.out_dir / "tela"),
                 "placeholder_frame": str(frame_paths.get(card.shot_id, "")),
             })
             result = backend.render(req)
-            guard.record(card.shot_id)
+            guard.record(key)
+            if result.error and fallback and guard.can_retry(key):
+                result = fallback.render(req)
+                guard.record(key)
             if result.error:
-                store.set_status(card.shot_id, ShotStatus.FAILED, backend.name)
+                store.set_status(key, ShotStatus.FAILED, backend.name)
                 report.errors.append(f"{card.shot_id}: {result.error}")
                 bus.emit("shot.failed", {"shot_id": card.shot_id, "error": result.error})
             else:
-                cand_id = store.add_candidate(card.shot_id, str(result.output), backend.name)
-                store.set_status(card.shot_id, ShotStatus.CANDIDATES, backend.name)
+                cand_id = store.add_candidate(key, str(result.output), result.backend)
+                store.set_status(key, ShotStatus.CANDIDATES, result.backend)
                 # 已渲染的关键镜头替换掉占位预览片段，成片里就是真视频
                 rendered[card.shot_id] = result.output
-                clips[order[card.shot_id]] = result.output
+                from storyvision.core.editors.assemble import normalize_clip
+                normalized = seg_dir / f"{card.shot_id}-staged.mp4"
+                normalize_clip(result.output, normalized, width=1080, height=1920, fps=25,
+                               duration=card.duration_s)
+                clips[order[card.shot_id]] = normalized
                 bus.emit("shot.candidates", {"shot_id": card.shot_id, "candidate_id": cand_id})
 
     # 5. 拼接预览

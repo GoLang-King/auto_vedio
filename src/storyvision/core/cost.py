@@ -114,6 +114,19 @@ class CostManager:
         self.storage_bytes = 0
         self.t0 = time.monotonic()
 
+    def restore(self) -> None:
+        """Resume costs rather than resetting the remote budget after a restart."""
+        if not self.ledger or not self.ledger.is_file():
+            return
+        payload = json.loads(self.ledger.read_text("utf-8"))
+        for data in payload.get("entries", []):
+            entry = CostEntry(**data)
+            self.entries.append(entry)
+            if entry.unit == UNIT_GPU_SECOND and entry.bucket == "local":
+                self.local_gpu_seconds += entry.units
+            if entry.unit == UNIT_CPU_SECOND and entry.bucket == "local":
+                self.local_cpu_seconds += entry.units
+
     # ---------- 构造 ----------
 
     @staticmethod

@@ -27,11 +27,22 @@ class BudgetGuard:
         if current >= self.policy.max_retries_per_shot:
             bus.emit("budget.over", {"shot_id": shot_id, "kind": "retries", "value": current})
             return False
+        total = self._chapter_total(shot_id)
+        if total > 0 and total >= self.policy.max_cost_per_chapter:
+            bus.emit("budget.over", {"shot_id": shot_id, "kind": "cost", "value": total})
+            return False
         return True
+
+    def _chapter_total(self, shot_id: str) -> float:
+        return float(self.store.conn.execute(
+            """SELECT COALESCE(SUM(b.cost_estimate),0) FROM shots s
+               JOIN budget b USING(shot_id)
+               WHERE s.chapter_id=(SELECT chapter_id FROM shots WHERE shot_id=?)""", (shot_id,)
+        ).fetchone()[0])
 
     def record(self, shot_id: str, cost: float = 0.0) -> int:
         retries = self.store.bump_retry(shot_id, cost)
-        total = sum(item["cost"] for item in self.store.budget_report())
+        total = self._chapter_total(shot_id)
         if total > self.policy.max_cost_per_chapter:
             bus.emit("budget.over", {"shot_id": shot_id, "kind": "cost", "value": total})
         return retries

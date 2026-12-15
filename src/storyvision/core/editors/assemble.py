@@ -63,6 +63,7 @@ def normalize_clip(
     duration: float,
     is_image: bool = False,
     motion: str = "zoom_in",
+    start: float = 0.,
 ) -> Path:
     """把任意素材归一成统一分辨率/帧率/时长的片段。
 
@@ -100,7 +101,7 @@ def normalize_clip(
         vf = f"{vf_base},fps={fps},tpad=stop_mode=clone:stop=-1,format=yuv420p"
         # 视频短于目标时长则定格补足，长则裁切
         cmd = [
-            "ffmpeg", "-y", "-i", str(src),
+            "ffmpeg", "-y", "-ss", f"{start:.3f}", "-i", str(src),
             "-vf", vf, "-t", f"{duration:.3f}", "-r", str(fps),
             "-c:v", "libx264", "-preset", "medium", "-crf", "18",
             "-pix_fmt", "yuv420p", "-an", str(dst),

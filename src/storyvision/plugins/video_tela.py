@@ -17,6 +17,7 @@ import re
 import shutil
 import subprocess
 import time
+import uuid
 from pathlib import Path
 
 from storyvision.core.backends.base import RenderRequest, RenderResult, VideoBackend
@@ -224,16 +225,25 @@ class TelaBackend(VideoBackend):
 
         out_dir = Path(req.extra.get("out_dir", "./out/tela"))
         out_dir.mkdir(parents=True, exist_ok=True)
-        out = out_dir / f"{req.shot.shot_id}_{int(time.time())}.mp4"
+        out = out_dir / f"{req.shot.shot_id}_{uuid.uuid4().hex[:12]}.mp4"
         cmd = self._build_cmd(req, out)
 
+        if req.extra.get("require_dwd") and "--dwd-adapter" not in cmd:
+            return RenderResult(shot_id=req.shot.shot_id, backend=self.name,
+                                error="要求 pi-H3 DWD，但 adapter 未找到")
         t0 = time.monotonic()
-        proc = subprocess.run(
-            cmd, capture_output=True, text=True, env=self._env(),
-            timeout=req.extra.get("timeout_s", 3600),
-        )
+        try:
+            proc = subprocess.run(
+                cmd, capture_output=True, text=True, errors="replace", env=self._env(),
+                timeout=req.extra.get("timeout_s", 3600),
+            )
+        except (OSError, subprocess.TimeoutExpired) as e:
+            out.unlink(missing_ok=True)
+            return RenderResult(shot_id=req.shot.shot_id, backend=self.name, error=str(e),
+                                elapsed_s=time.monotonic() - t0)
         elapsed = time.monotonic() - t0
-        if proc.returncode != 0 or not out.exists():
+        if proc.returncode != 0 or not out.is_file() or out.stat().st_size == 0:
+            out.unlink(missing_ok=True)
             return RenderResult(
                 shot_id=req.shot.shot_id, backend=self.name, elapsed_s=elapsed,
                 error=(proc.stderr or proc.stdout or "unknown")[-2000:],

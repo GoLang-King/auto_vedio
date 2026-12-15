@@ -7,16 +7,19 @@
 from __future__ import annotations
 
 import json
+import fcntl
+from contextlib import contextmanager
+from urllib.parse import urlsplit
 import time
 import zlib
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from storyvision.core.acceptance.quality import run_full_qc
 from storyvision.core.audio import AudioDirector, ShotTiming, write_report as write_mix_report
 from storyvision.core.backends.image_base import ImageRequest
 from storyvision.core.config import load_config
-from storyvision.core.cost import CostManager, UNIT_IMAGE, UNIT_TTS_CHAR
+from storyvision.core.cost import BudgetExceeded, CostManager, UNIT_TOKEN_IN, UNIT_TOKEN_OUT, UNIT_TTS_CHAR
 from storyvision.core.director.analyze import analyze_chapter
 from storyvision.core.director.bible import Character, Shot, StoryBible
 from storyvision.core.director.identity import IdentityRegistry
@@ -45,7 +48,11 @@ class ProductionOptions:
     video_backend: str = "tela"
     tts_backend: str = "edge"
     image_steps: int = 6
-    video_steps: int = 2
+    video_steps: int | None = None
+    config_path: str | None = None
+    rework_shot: str = ""
+    force_seed: int | None = None
+    toonflow_json: str = ""
     max_shots: int = 8
     # 生产模式禁止占位图；调试时显式设 True
     allow_placeholder: bool = False
@@ -69,7 +76,7 @@ class ProductionOptions:
     )
 
     def __post_init__(self) -> None:
-        self.workdir = Path(self.workdir)
+        self.workdir = Path(self.workdir).resolve()
 
 
 @dataclass
@@ -96,6 +103,7 @@ class ProductionReport:
     resolution: dict | None = None
     cost_totals: dict | None = None
     vram_peak_gib: float = 0.0
+    clip_sources: dict = field(default_factory=dict)
 
     def summary(self) -> dict:
         return {
@@ -115,6 +123,7 @@ class ProductionReport:
             "resolution": self.resolution,
             "identity": self.identity,
             "cost_totals": self.cost_totals,
+            "clip_sources": self.clip_sources,
         }
 
 
@@ -206,7 +215,24 @@ def _negative_for(shot: Shot, bible: StoryBible) -> str:
     return ", ".join(base)
 
 
-def produce(
+@contextmanager
+def job_lock(workdir: Path):
+    workdir.mkdir(parents=True, exist_ok=True)
+    with (workdir / ".production.lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise RuntimeError("该制作目录已有任务运行，请等待完成。") from exc
+        yield
+
+
+def produce(story_text: str, opts: ProductionOptions | None = None, *, title: str = "") -> ProductionReport:
+    opts = opts or ProductionOptions()
+    with job_lock(opts.workdir):
+        return _produce(story_text, opts, title=title)
+
+
+def _produce(
     story_text: str,
     opts: ProductionOptions | None = None,
     *,
@@ -218,20 +244,34 @@ def produce(
     dirs = _ensure_dirs(wd)
     rep = ProductionReport(task_id=opts.task_id, workdir=wd)
 
-    (dirs["input"] / "story.txt").write_text(story_text, encoding="utf-8")
+    source = dirs["input"] / "story.txt"
+    if source.exists() and source.read_text("utf-8") != story_text and (wd / "tasks.db").exists():
+        raise ValueError("该制作目录已有别的原文，使用新目录制作新故事")
+    source.write_text(story_text, encoding="utf-8")
+    options_path = dirs["input"] / "production_options.json"
+    parameters = {k: v for k, v in asdict(opts).items() if k not in ("workdir", "rework_shot", "force_seed")}
+    if options_path.exists():
+        old = json.loads(options_path.read_text("utf-8"))
+        for key in ("task_id", "width", "height", "aspect", "ref_mode", "image_backend", "video_backend",
+                    "tts_backend", "image_steps", "video_steps", "profile", "enable_i2v", "style_suffix", "toonflow_json"):
+            if old.get(key) != parameters.get(key):
+                raise ValueError(f"制作配置 {key} 已改变，请使用新目录以免复用旧素材")
+    options_path.write_text(json.dumps(parameters, ensure_ascii=False, indent=2), "utf-8")
     autoload_plugins()
     tasks = TaskStore(wd / "tasks.db")
 
-    cfg = load_config()
+    cfg = load_config(opts.config_path)
     prices = dict(cfg.get("pricing") or {})
     if opts.budget_cny is not None:
         prices["budget_cny"] = opts.budget_cny
     cm = CostManager(prices, ledger=dirs["cost"] / "cost_ledger.json",
                      project_id=opts.task_id)
 
+    cm.restore()
     try:
-        _run_stages(story_text, title, opts, dirs, rep, tasks, cm)
+        _run_stages(story_text, title, opts, dirs, rep, tasks, cm, cfg)
     finally:
+        cm.write(dirs["cost"] / "cost_ledger.json", dirs["cost"] / "COST_REPORT.md")
         tasks.close()
     return rep
 
@@ -244,6 +284,7 @@ def _run_stages(
     rep: ProductionReport,
     tasks: TaskStore,
     cm: CostManager,
+    cfg: dict,
 ) -> None:
     t_all = time.monotonic()
 
@@ -263,13 +304,38 @@ def _run_stages(
                 bible = None
         if bible is None:
             tasks.start(opts.task_id, "analyze")
-            usage: dict = {}
-            bible = analyze_chapter(story_text, usage_out=usage)
-            if usage:
-                cm.tokens("analyze", "llm", model=usage.get("model", ""),
-                          prompt_tokens=usage["prompt_tokens"],
-                          completion_tokens=usage["completion_tokens"],
-                          elapsed_s=time.monotonic() - t0)
+            def loopback(settings):
+                return urlsplit(settings["base_url"]).hostname in {"127.0.0.1", "localhost", "::1"}
+
+            def before_call(messages, max_tokens, settings):
+                if loopback(settings) or cm.budget_cny is None:
+                    return
+                i = cm.unit_price("llm", UNIT_TOKEN_IN)
+                o = cm.unit_price("llm", UNIT_TOKEN_OUT)
+                if i is None or o is None or (cfg.get("pricing") or {}).get("llm_price_endpoint") != settings["base_url"]:
+                    raise BudgetExceeded("为当前 LLM 端点配置对应价格后再进行付费请求")
+                # UTF-8 字节数作为保守输入上界；输出由 max_tokens 限制。
+                cm.require_budget(len(json.dumps(messages, ensure_ascii=False).encode()) * i
+                                  + 128 * i + max_tokens * o, what="导演分析")
+
+            def after_call(usage, settings):
+                if loopback(settings):
+                    for key, unit in (("prompt_tokens", UNIT_TOKEN_IN), ("completion_tokens", UNIT_TOKEN_OUT)):
+                        cm.record(stage="analyze", service="llm_relay", model=usage["model"],
+                                  bucket="local", units=usage[key], unit=unit, price=0.,
+                                  note="回环接口；上游账单另计")
+                else:
+                    cm.tokens("analyze", "llm", model=usage.get("model", ""),
+                              prompt_tokens=usage["prompt_tokens"], completion_tokens=usage["completion_tokens"])
+                cm.write(dirs["cost"] / "cost_ledger.json", dirs["cost"] / "COST_REPORT.md")
+
+            if opts.toonflow_json:
+                from storyvision.adapters.toonflow import import_storyboard
+                bible = import_storyboard(json.loads(Path(opts.toonflow_json).read_text("utf-8")),
+                                          story_text, title=title)
+            else:
+                bible = analyze_chapter(story_text, config_path=opts.config_path,
+                                        before_call=before_call, after_call=after_call)
         if title:
             bible.title = title
         if len(bible.shots) > opts.max_shots:
@@ -290,7 +356,11 @@ def _run_stages(
         raise
     rep.timings["analyze"] = time.monotonic() - t0
 
-    img = registry.get("image_backend", opts.image_backend)()
+    tela_cfg = cfg.get("tela", {})
+    tela_common = dict(tela_bin=tela_cfg.get("bin"), models_dir=tela_cfg.get("models_dir"),
+                       checkpoint=tela_cfg.get("checkpoint"))
+    image_cls = registry.get("image_backend", opts.image_backend)
+    img = image_cls(**tela_common) if opts.image_backend == "tela" else image_cls()
 
     # ---------- 2. 角色定妆图 ----------
     t0 = time.monotonic()
@@ -527,7 +597,11 @@ def _run_stages(
     vid = None
     if opts.enable_i2v:
         try:
-            vid = registry.get("video_backend", opts.video_backend)()
+            video_cls = registry.get("video_backend", opts.video_backend)
+            vid = video_cls(**tela_common, dwd_adapter=tela_cfg.get("dwd_adapter"),
+                            steps=opts.video_steps or int(tela_cfg.get("steps", 2))) if opts.video_backend == "tela" else video_cls()
+            if not vid.health():
+                rep.errors.append(f"{opts.video_backend} 未就绪，视频将降级为图片运动")
         except KeyError:
             rep.errors.append(f"视频后端 {opts.video_backend} 未注册，回退关键帧动态化")
             vid = None
@@ -546,15 +620,18 @@ def _run_stages(
         else:
             shot_tempo[shot.shot_id] = 1.0
 
+    if len(rep.keyframes) != len(rep.bible.shots):
+        raise RuntimeError("关键帧不完整；已保留完成的镜头，可原地恢复，未导出缺镜成片")
+    clip_sources_path = dirs["logs"] / "clip_sources.json"
+    clip_sources = json.loads(clip_sources_path.read_text("utf-8")) if clip_sources_path.is_file() else {}
     for shot in rep.bible.shots:
-        kf = rep.keyframes.get(shot.shot_id)
-        if not kf:
-            continue
+        kf = rep.keyframes[shot.shot_id]
         dur = shot_durs[shot.shot_id]
         stage, sid = "clip", shot.shot_id
         out = dirs["clips"] / f"{shot.shot_id}.mp4"
         if tasks.is_done(opts.task_id, stage, sid) and out.exists():
             rep.clips[shot.shot_id] = out
+            clip_sources.setdefault(sid, {"mode": "cached_unverified"})
             continue
         tasks.start(opts.task_id, stage, sid)
 
@@ -571,7 +648,10 @@ def _run_stages(
             req = RenderRequest(
                 shot=card, first_frame=kf, size="custom", aspect=opts.aspect,
                 duration_s=dur,
-                extra={"out_dir": str(dirs["clips"]), "custom_wh": (opts.width, opts.height)},
+                extra={"out_dir": str(dirs["clips"]), "custom_wh": (opts.width, opts.height),
+                       "seed": opts.force_seed if opts.rework_shot == sid and opts.force_seed is not None else
+                       _seed_of(f"{opts.task_id}:clip:{sid}"),
+                       "require_dwd": opts.video_backend == "tela"},
             )
             # tela 后端读 video_prompt 作为运动描述
             card.action = shot.video_prompt or shot.action
@@ -579,26 +659,40 @@ def _run_stages(
             if res.output and Path(res.output).exists():
                 Path(res.output).replace(out)
                 ok = True
+                clip_sources[sid] = {"mode": vid.name, **res.meta}
                 rep.gpu_seconds += res.elapsed_s
                 rep.vram_peak_gib = max(rep.vram_peak_gib, (res.peak_vram_mb or 0) / 1024)
-                cm.local_gpu("clip", "tela", seconds=res.elapsed_s,
-                             model="minimax_h3_fl2va_int8+pi_h3_1.5_dwd",
-                             note=f"图生视频 {shot.shot_id}")
+                if vid.name == "tela":
+                    cm.local_gpu("clip", "tela", seconds=res.elapsed_s,
+                                 model="minimax_h3_fl2va_int8+pi_h3_1.5_dwd",
+                                 note=f"图生视频 {shot.shot_id}")
+                else:
+                    cm.record(stage="clip", service=vid.name, units=dur, unit="video_second",
+                              elapsed_s=res.elapsed_s, note=f"替代后端 {shot.shot_id}")
                 tasks.done(opts.task_id, stage, sid, output=str(out), elapsed=res.elapsed_s)
             else:
+                if opts.rework_shot == sid:
+                    tasks.fail(opts.task_id, stage, sid, res.error or "缺少可用视频")
+                    raise RuntimeError(f"{sid} 返工失败：{res.error or '缺少可用视频'}")
                 rep.errors.append(
                     f"{shot.shot_id} 图生视频失败，降级关键帧动态化：{(res.error or '')[:200]}"
                 )
         if not ok:
+            if opts.rework_shot == sid:
+                raise RuntimeError(f"{sid} 返工失败：视频后端未就绪")
+            clip_sources[sid] = {"mode": "ken_burns", "reason": "disabled_or_failed"}
             # 降级：关键帧 + 运动镜头。报告中必须标注
             motion = "zoom_in" if shot.camera_movement in ("推", "固定") else "zoom_out"
             ed.normalize_clip(kf, out, width=opts.width, height=opts.height,
                               fps=opts.fps, duration=dur, is_image=True, motion=motion)
             tasks.done(opts.task_id, stage, sid, output=str(out),
                        elapsed=0.0)
+        clip_sources_path.write_text(json.dumps(clip_sources, ensure_ascii=False, indent=2), "utf-8")
         rep.clips[shot.shot_id] = out
         bus.emit("stage.clip", {"shot_id": shot.shot_id, "path": str(out)})
     rep.timings["clips"] = time.monotonic() - t0
+
+    rep.clip_sources = clip_sources
 
     # ---------- 7. 剪辑 ----------
     t0 = time.monotonic()
@@ -678,7 +772,7 @@ def _run_stages(
             )
         if mixed["synth_music_segments"] and not mixed["user_music_segments"]:
             rep.errors.append(
-                "配乐全部为程序合成，非授权音乐素材（混音报告已标注）"
+                "配乐全部为程序合成（音轨来源见混音报告）"
             )
     rep.timings["audio_director"] = time.monotonic() - t_audio
 
@@ -776,6 +870,9 @@ def _run_stages(
     t0 = time.monotonic()
     qc = run_full_qc(deliverable, ass=ass_path, keyframes=list(rep.keyframes.values())[:4])
     qc_json = dirs["qc"] / "qc_report.json"
+    grounded = sum(bool(shot.source_text and shot.source_text in story_text) for shot in ordered)
+    qc.add("原文引用", "PASS" if grounded == len(ordered) else "WARN",
+           f"{grounded}/{len(ordered)} 镜有可精确定位的原文摘录")
     qc.write(qc_json, dirs["qc"] / "qc_report.md")
     rep.qc_ok = qc.ok
     rep.qc_json = qc_json

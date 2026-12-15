@@ -79,6 +79,7 @@
 <body>
 <header class="top"><div class="wrap">
   <div class="brand">StoryVision<span>本地 AI 短片生产台</span></div>
+  <a href="/materials">素材剪辑</a>
   <div class="spacer"></div>
   <span class="pill" id="h-tela">tela</span>
   <span class="pill" id="h-llm">LLM</span>
@@ -101,7 +102,7 @@
         <textarea id="s" placeholder="粘贴一篇短篇故事或小说章节（>= 20 字）"></textarea>
         <div class="row">
           <div><label for="p">输出档位</label>
-            <select id="p"><option>1080p</option><option>720p</option><option>480p</option></select></div>
+            <select id="p"><option value="480p">480p 原生</option><option value="720p">720p 放大</option><option value="1080p">1080p 放大</option></select></div>
           <div><label for="a">画幅</label>
             <select id="a"><option value="9:16">9:16 竖屏</option><option value="16:9">16:9 横屏</option></select></div>
         </div>
@@ -116,6 +117,7 @@
         </div>
         <div class="btn-row">
           <button id="create">开始生产</button>
+          <button class="ghost" id="sample">填入示例</button>
           <button class="ghost" id="refresh">刷新列表</button>
         </div>
         <div class="empty" id="create-msg"></div>
@@ -239,7 +241,8 @@ function renderDetail(d){
         ${tag(r.qc || d.job?.status || "unknown")}
         <span class="meta mono">${esc(d.task_id)}</span>
         <span class="spacer"></span>
-        <button class="ghost" id="retry">断点续跑</button>
+        ${d.request?.story ? '<button class="ghost" id="retry">断点续跑</button>' : ''}
+        ${r.final && shots.length ? '<button class="ghost" id="rework">单镜另存修订</button>' : ''}
       </div>
       ${r.errors && r.errors.length ? `<ul class="meta" style="margin:10px 0 0">${
         r.errors.slice(0,8).map(e=>`<li>${esc(e)}</li>`).join("")}</ul>` : ""}
@@ -310,6 +313,20 @@ function renderDetail(d){
     await api(`/api/tasks/${d.task_id}/retry`, {method:"POST"});
     setTimeout(() => openTask(d.task_id), 1500);
   };
+  if ($("rework")) $("rework").onclick = async () => {
+    const id = prompt("输入要重做的镜头编号", shots[0].shot_id);
+    if (!id) return;
+    const shot = shots.find(x => x.shot_id === id);
+    if (!shot) { alert("没有找到镜头 " + id); return; }
+    const motion = prompt("填写新的运动提示词", shot.video_prompt || shot.action || "");
+    if (!motion?.trim()) return;
+    try {
+      const next = await api('/api/tasks/'+d.task_id+'/rework', {method:'POST',
+        body:JSON.stringify({shot:id,motion,seed:Math.floor(Math.random()*2147483647)})});
+      await openTask(next.task_id);
+    } catch(e) { alert(e.message); }
+  };
+
 }
 
 async function openTask(id){
@@ -352,6 +369,10 @@ $("create").onclick = async () => {
 $("refresh").onclick = loadTasks;
 
 health(); loadTasks();
+$("sample").onclick = () => {
+  $("t").value = "灯塔的第一束光";
+  $("s").value = "雨刚停，旧灯塔外的海面泛着浅青。铜灯立在潮湿的窗台上，灯芯已经熄了。一阵风把旁边的纸船推到窗角，红线缠在它的船头。暮色降下，灯塔顶端缓缓转动，第一束暖黄的光越过纸船，照向海面。海上的雾散开一线，灯仍在转。";
+};
 </script>
 </body>
 </html>

@@ -6,8 +6,7 @@
 from __future__ import annotations
 
 import json
-import os
-from typing import Any
+from typing import Any, Callable
 
 from pydantic import ValidationError
 
@@ -21,7 +20,7 @@ DIRECTOR_SYSTEM = """你是资深影视导演兼分镜师。对给定小说片�
  "characters": [{"id":"C1","name":"姓名","age":"年龄","gender":"男/女","appearance":"外貌，写具体到能画出来","costume":"服装材质颜色款式","hair":"发型","personality":"性格","voice":"声音特质（低沉/清亮/沙哑）","forbidden":["禁止变化的视觉特征"],"relations":[{"to":"C2","type":"关系"}]}],
  "scenes": [{"id":"S1","name":"场景名","time":"时间","lighting":"光线","description":"空间细节：墙体/地板/家具/光源位置/色调","palette":"主色调"}],
  "timeline": [{"order":1,"event":"事件","emotion":"情绪","scene_id":"S1"}],
- "shots": [{"shot_id":"S01","scene_id":"S1","characters":["C1"],"shot_size":"远/全/中/近/特写","camera_angle":"平视/俯拍/仰拍/过肩","camera_movement":"固定/推/拉/摇/移/跟","visual":"画面内容中文描述","action":"首帧状态→动作→尾帧状态","emotion":"情绪基调","lighting":"本镜光线","duration":3.0,"transition":"cut/fade/dissolve","image_prompt":"英文文生图提示词","video_prompt":"英文图生视频提示词","narration":"旁白（无则空串）","dialogue":[{"speaker":"C1","line":"台词"}],"audio":"环境音描述","continuity":"与前后镜连续性约束"}]
+ "shots": [{"shot_id":"S01","scene_id":"S1","characters":["C1"],"shot_size":"远/全/中/近/特写","camera_angle":"平视/俯拍/仰拍/过肩","camera_movement":"固定/推/拉/摇/移/跟","source_text":"原文摘录，逐字复制","visual":"画面内容中文描述","action":"首帧状态→动作→尾帧状态","emotion":"情绪基调","lighting":"本镜光线","duration":3.0,"transition":"cut/fade/dissolve","image_prompt":"英文文生图提示词","video_prompt":"英文图生视频提示词","narration":"旁白（无则空串）","dialogue":[{"speaker":"C1","line":"台词"}],"audio":"环境音描述","continuity":"与前后镜连续性约束"}]
 }
 
 硬性要求：
@@ -33,7 +32,7 @@ DIRECTOR_SYSTEM = """你是资深影视导演兼分镜师。对给定小说片�
 6. transition 不要全用 cut，情绪转折处用 fade 或 dissolve
 7. narration 每镜不超过 25 个汉字（配音后约 4 秒），长段落拆到相邻镜头
 8. 每镜最多 1 句 dialogue，台词多于一句时拆成多个镜头
-9. 只输出 JSON，不要 markdown 围栏"""
+9. 每个镜头都从小说原文复制一段 source_text，不改标点；只输出 JSON，不要 markdown 围栏"""
 
 
 class DirectorError(RuntimeError):
@@ -48,26 +47,14 @@ def analyze_chapter(
     api_key: str | None = None,
     max_retries: int = 2,
     usage_out: dict | None = None,
+    config_path=None,
+    before_call: Callable | None = None,
+    after_call: Callable | None = None,
 ) -> StoryBible:
     """章节文本 → StoryBible。`usage_out` 回填真实 token 用量（成本核算用）。"""
-    from storyvision.core.config import load_config
-    from storyvision.core.models.llm import _chat, _extract_json
+    from storyvision.core.models.llm import _chat, _extract_json, llm_settings
 
-    cfg = load_config().get("llm", {})
-    model = model or os.environ.get("STORYVISION_LLM_MODEL") or cfg.get("model") or "deepseek-chat"
-    base_url = (
-        base_url
-        or os.environ.get("STORYVISION_LLM_BASE_URL")
-        or cfg.get("base_url")
-        or "https://api.deepseek.com/v1"
-    )
-    api_key = (
-        api_key
-        or os.environ.get("STORYVISION_LLM_API_KEY")
-        or os.environ.get("OPENAI_API_KEY")
-        or cfg.get("api_key")
-        or ""
-    )
+    settings = llm_settings(config_path, model=model, base_url=base_url, api_key=api_key)
 
     messages: list[dict[str, Any]] = [
         {"role": "system", "content": DIRECTOR_SYSTEM},
@@ -77,8 +64,16 @@ def analyze_chapter(
     raw = ""
     for _ in range(max_retries + 1):
         try:
-            raw = _chat(messages, model=model, base_url=base_url, api_key=api_key,
-                        temperature=0.4, usage_out=usage_out)
+            max_tokens = 8192
+            if before_call:
+                before_call(messages, max_tokens, settings)
+            usage: dict = {}
+            raw = _chat(messages, **settings, temperature=0.4, usage_out=usage,
+                        max_tokens=max_tokens)
+            if usage_out is not None:
+                usage_out.update(usage)
+            if after_call and usage:
+                after_call(usage, settings)
             data = _extract_json(raw)
             bible = StoryBible.model_validate(data)
             _enforce_director_rules(bible)
@@ -116,12 +111,16 @@ def _enforce_director_rules(bible: StoryBible) -> None:
 
     # 场景引用必须存在
     scene_ids = {s.id for s in bible.scenes}
+    if len(scene_ids) != len(bible.scenes):
+        raise ValueError("场景 ID 重复")
     for s in bible.shots:
         if s.scene_id and s.scene_id not in scene_ids:
             raise ValueError(f"{s.shot_id} 引用不存在的场景 {s.scene_id}")
 
     # 角色引用必须存在
     char_ids = {c.id for c in bible.characters}
+    if len(char_ids) != len(bible.characters):
+        raise ValueError("角色 ID 重复")
     for s in bible.shots:
         for cid in s.characters:
             if cid not in char_ids:

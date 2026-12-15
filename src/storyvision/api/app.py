@@ -12,6 +12,9 @@
 from __future__ import annotations
 
 import json
+import os
+from concurrent.futures import ThreadPoolExecutor
+from uuid import uuid4
 import re
 import shutil
 import threading
@@ -19,7 +22,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 
@@ -27,17 +30,18 @@ from storyvision.core.pipeline.production import ProductionOptions, produce
 from storyvision.core.taskstore import TaskStore
 
 STATIC = Path(__file__).parent / "static"
-ARTIFACTS = Path("./artifacts/web")
+ARTIFACTS = Path(os.environ.get("STORYVISION_WEB_DIR", "./artifacts/web"))
 
 app = FastAPI(title="StoryVision", version="1.0.0")
 
 _jobs: dict[str, dict[str, Any]] = {}
 _lock = threading.Lock()
+_workers = ThreadPoolExecutor(max_workers=1, thread_name_prefix="storyvision")
 
 
 class CreateTask(BaseModel):
     title: str = ""
-    story: str = Field(min_length=20)
+    story: str = Field(min_length=20, max_length=24000)
     profile: str = "1080p"
     aspect: str = "9:16"
     ref_mode: str = "refmod"
@@ -49,7 +53,9 @@ class CreateTask(BaseModel):
 
 
 def _safe_id(raw: str) -> str:
-    return re.sub(r"[^a-zA-Z0-9_-]", "", raw)[:48] or f"task{int(time.time())}"
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,48}", raw):
+        raise HTTPException(404, "任务 ID 无效")
+    return raw
 
 
 def _workdir(task_id: str) -> Path:
@@ -71,6 +77,8 @@ def _run_job(task_id: str, body: CreateTask) -> None:
                               "started": time.time(), "error": ""}
         opts = ProductionOptions(
             workdir=wd, task_id=task_id, profile=body.profile, aspect=body.aspect,
+            width=864 if body.aspect == "16:9" else 480,
+            height=480 if body.aspect == "16:9" else 864,
             ref_mode=body.ref_mode, image_steps=body.image_steps,
             max_shots=body.max_shots, budget_cny=body.budget_cny,
             enable_i2v=body.enable_i2v, music_dir=body.music_dir,
@@ -87,6 +95,69 @@ def _run_job(task_id: str, body: CreateTask) -> None:
         with _lock:
             _jobs[task_id].update({"status": "failed", "error": str(e)[:800],
                                    "finished": time.time()})
+
+
+@app.middleware("http")
+async def local_writes(request: Request, call_next):
+    if request.method == "POST":
+        origin = request.headers.get("origin")
+        if origin and origin != f"{request.url.scheme}://{request.url.netloc}":
+            return JSONResponse({"detail": "请求来源与工作台不一致"}, status_code=403)
+    return await call_next(request)
+
+
+class MaterialTask(BaseModel):
+    topic: str = Field(min_length=1, max_length=100)
+    library: str = Field(default="", max_length=2000)
+    own: bool = False
+    commons: bool = True
+    planner: str = "template"
+
+
+def _run_material(task_id: str, body: MaterialTask) -> None:
+    from storyvision.core.pipeline.material_edit import edit_material, plan_edit
+    wd = _workdir(task_id)
+    with _lock:
+        _jobs[task_id]["status"] = "running"
+    try:
+        plan = plan_edit(body.topic, planner=body.planner)
+        report = edit_material(plan, wd, local=Path(body.library) if body.library else None,
+                               own=body.own, commons=body.commons)
+    except Exception as e:
+        with _lock:
+            _jobs[task_id].update(status="failed", error=str(e)[:800])
+    else:
+        with _lock:
+            _jobs[task_id].update(status="done" if report["qc"] == "PASS" else "qc_failed")
+
+
+@app.get("/materials", response_class=HTMLResponse)
+def materials_page() -> HTMLResponse:
+    return HTMLResponse((STATIC / "materials.html").read_text("utf-8"))
+
+
+@app.post("/api/materials", status_code=202)
+def create_material(body: MaterialTask) -> dict:
+    task_id = "m" + uuid4().hex[:16]
+    wd = _workdir(task_id)
+    wd.mkdir(parents=True, exist_ok=False)
+    (wd / "material_request.json").write_text(body.model_dump_json(), "utf-8")
+    with _lock:
+        _jobs[task_id] = {"status": "queued", "title": body.topic}
+    _workers.submit(_run_material, task_id, body)
+    return {"task_id": task_id}
+
+
+@app.get("/api/materials/{task_id}")
+def material_detail(task_id: str) -> dict:
+    wd = _workdir(task_id)
+    if not (wd / "material_request.json").is_file():
+        raise HTTPException(404, "素材任务不存在")
+    report = _read_json(wd / "report.json")
+    with _lock:
+        info = dict(_jobs.get(task_id, {}))
+    info.setdefault("status", ("done" if report["qc"] == "PASS" else "qc_failed") if report else "interrupted")
+    return {**info, "report": report, "edl": _read_json(wd / "edl.json")}
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -131,7 +202,7 @@ def health() -> dict:
 
 @app.post("/api/tasks")
 def create_task(body: CreateTask) -> dict:
-    task_id = f"t{int(time.time())}"
+    task_id = "t" + uuid4().hex[:16]
     wd = _workdir(task_id)
     wd.mkdir(parents=True, exist_ok=True)
     (wd / "input").mkdir(exist_ok=True)
@@ -141,7 +212,7 @@ def create_task(body: CreateTask) -> dict:
     with _lock:
         _jobs[task_id] = {"status": "queued", "created": time.time(),
                           "title": body.title, "profile": body.profile}
-    threading.Thread(target=_run_job, args=(task_id, body), daemon=True).start()
+    _workers.submit(_run_job, task_id, body)
     return {"task_id": task_id, "workdir": str(wd)}
 
 
@@ -150,14 +221,14 @@ def list_tasks() -> list[dict]:
     rows: list[dict] = []
     if ARTIFACTS.exists():
         for d in sorted(ARTIFACTS.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True):
-            if not d.is_dir():
+            if not d.is_dir() or (d / "material_request.json").is_file():
                 continue
             rep = _read_json(d / "logs" / "production_report.json") or {}
             job = _jobs.get(d.name, {})
             rows.append({
                 "task_id": d.name,
                 "title": rep.get("title") or job.get("title") or d.name,
-                "status": job.get("status") or ("done" if rep else "unknown"),
+                "status": job.get("status") or (("done" if rep.get("qc") == "PASS" else "qc_failed") if rep else "interrupted"),
                 "qc": rep.get("qc"),
                 "shots": rep.get("shots"),
                 "final": rep.get("final"),
@@ -169,9 +240,9 @@ def list_tasks() -> list[dict]:
 @app.get("/api/tasks/{task_id}")
 def task_detail(task_id: str) -> dict:
     wd = _workdir(task_id)
-    if not wd.exists():
-        raise HTTPException(404, "任务不存在")
     job = _jobs.get(task_id, {})
+    if not wd.exists() and not job:
+        raise HTTPException(404, "任务不存在")
     tv = (wd / "input" / "request.json")
     req = _read_json(tv) or {}
     rep = _read_json(wd / "logs" / "production_report.json") or {}
@@ -185,6 +256,8 @@ def task_detail(task_id: str) -> dict:
 
     stages: list[dict] = []
     try:
+        if not (wd / "tasks.db").is_file():
+            raise FileNotFoundError("任务未启动")
         ts = TaskStore(wd / "tasks.db")
         rows = ts.rows(task_id)
         if not rows:
@@ -245,6 +318,43 @@ def task_detail(task_id: str) -> dict:
     }
 
 
+class ReworkBody(BaseModel):
+    shot: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+    motion: str = Field(min_length=1, max_length=3000)
+    seed: int = Field(default=1234, ge=0, le=2147483647)
+
+
+def _run_revision(source_id: str, revision: str, body: ReworkBody) -> None:
+    from storyvision.core.pipeline.rework import revise_shot
+    with _lock:
+        _jobs[revision]["status"] = "running"
+    try:
+        report = revise_shot(_workdir(source_id), _workdir(revision),
+                             body.shot, motion=body.motion, seed=body.seed)
+    except Exception as e:
+        with _lock:
+            _jobs[revision].update(status="failed", error=str(e)[:800])
+    else:
+        with _lock:
+            _jobs[revision].update(status="done" if report["qc"] == "PASS" else "qc_failed")
+
+
+@app.post("/api/tasks/{task_id}/rework", status_code=202)
+def create_revision(task_id: str, body: ReworkBody) -> dict:
+    wd = _workdir(task_id)
+    source = _read_json(wd / "logs/production_report.json")
+    if not source:
+        raise HTTPException(409, "请先完成原片")
+    bible = _read_json(wd / "input/bible.json") or {}
+    if body.shot not in {s.get("shot_id") for s in bible.get("shots", [])}:
+        raise HTTPException(404, "镜头不存在")
+    revision = "r" + uuid4().hex[:16]
+    with _lock:
+        _jobs[revision] = {"status": "queued", "title": f"{source.get('title', task_id)} · {body.shot} 修订"}
+    _workers.submit(_run_revision, task_id, revision, body)
+    return {"task_id": revision}
+
+
 @app.post("/api/tasks/{task_id}/retry")
 def retry(task_id: str) -> dict:
     """断点续跑：同一 task_id 再跑一次，已完成且产物存在的步骤自动跳过。"""
@@ -259,7 +369,7 @@ def retry(task_id: str) -> dict:
     with _lock:
         _jobs[task_id] = {**_jobs.get(task_id, {}), "status": "queued",
                           "started": time.time(), "error": ""}
-    threading.Thread(target=_run_job, args=(task_id, body), daemon=True).start()
+    _workers.submit(_run_job, task_id, body)
     return {"task_id": task_id, "status": "resumed"}
 
 
@@ -267,11 +377,20 @@ def retry(task_id: str) -> dict:
 def get_file(task_id: str, rel_path: str):
     wd = _workdir(task_id).resolve()
     target = (wd / rel_path).resolve()
-    if not str(target).startswith(str(wd)):
+    if not target.is_relative_to(wd):
         raise HTTPException(403, "越界访问")
-    if not target.exists() or not target.is_file():
+    # Do not expose input text, provider config, task databases, or raw logs.
+    relative = target.relative_to(wd)
+    material_files = {"material-edit.mp4", "credits.txt", "subtitle.srt", "edl.json",
+                      "manifest.json", "qc.json", "report.json"}
+    shown_dirs = {"characters", "scenes", "keyframes", "generated_clips", "final", "cover", "subtitles", "audio"}
+    shown_exts = {".mp4", ".png", ".jpg", ".webp", ".mp3", ".wav", ".srt", ".ass"}
+    if not (str(relative) in material_files or
+            (relative.parts and relative.parts[0] in shown_dirs and target.suffix.lower() in shown_exts)):
+        raise HTTPException(404, "产物不存在")
+    if not target.is_file():
         raise HTTPException(404, "文件不存在")
-    return FileResponse(target)
+    return FileResponse(target, headers={"X-Content-Type-Options": "nosniff"})
 
 
 @app.exception_handler(Exception)
@@ -282,4 +401,4 @@ def on_error(_req, exc):  # noqa: ANN001
 def main() -> None:  # pragma: no cover - 入口
     import uvicorn
 
-    uvicorn.run(app, host="127.0.0.1", port=8080)
+    uvicorn.run(app, host="127.0.0.1", port=int(os.getenv("STORYVISION_WEB_PORT", "8767")))

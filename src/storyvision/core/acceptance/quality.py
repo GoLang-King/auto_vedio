@@ -284,6 +284,10 @@ def run_full_qc(video: Path, *, ass: Path | None = None, keyframes: list[Path] |
     rep = QCReport(target=str(video))
     check_integrity(video, rep)
     check_placeholder(video, rep)
+    from storyvision.core.acceptance.technical import check_black_frames
+    black = check_black_frames(video, min_duration=.6)
+    rep.add("持续黑屏", FAIL if black else PASS,
+            "; ".join(issue.detail for issue in black) if black else "无 ≥0.6 秒的黑屏")
     check_freeze(video, rep)
     check_audio(video, rep)
     check_av_sync(video, rep)

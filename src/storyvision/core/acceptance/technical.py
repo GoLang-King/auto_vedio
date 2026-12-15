@@ -39,13 +39,15 @@ def probe(path: str | Path) -> dict:
     return json.loads(out)
 
 
-def check_black_frames(path: str | Path, threshold: float = -60.0) -> list[TechIssue]:
+def check_black_frames(path: str | Path, threshold: float = 0.10, min_duration: float = .1) -> list[TechIssue]:
     """黑帧检测：blackdetect 滤镜。"""
     proc = subprocess.run(
         ["ffmpeg", "-i", str(path), "-vf",
-         f"blackdetect=d=0.1:pix_th={abs(threshold)}", "-an", "-f", "null", "-"],
+         f"blackdetect=d={min_duration}:pix_th={threshold}", "-an", "-f", "null", "-"],
         capture_output=True, text=True, errors="replace",
     )
+    if proc.returncode:
+        return [TechIssue("decode_error", 0, proc.stderr[-500:])]
     issues = []
     for line in proc.stderr.splitlines():
         if "blackdetect" in line and "black_start" in line:
