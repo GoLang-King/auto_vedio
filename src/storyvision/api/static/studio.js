@@ -2,10 +2,11 @@
 const $ = id => document.getElementById(id);
 const el = (tag, str) => Object.assign(document.createElement(tag), str === undefined ? {} : {textContent:str});
 const delay = ms => new Promise(r => setTimeout(r,ms));
-let task, reference, refBusy = false, editBusy = false;
+let task, references = [], refBusy = false, editBusy = false, mode = "novel";
 const editMode = location.pathname === "/materials";
 const q = new URLSearchParams(location.search);
 $("edit").hidden = !editMode;
+$("sample").hidden = editMode;
 $("novel").hidden = editMode;
 $(editMode ? "edit-nav" : "novel-nav").setAttribute("aria-current","page");
 $("heading").textContent = editMode ? "把素材剪成故事" : "先看分镜，再拍短剧";
@@ -35,37 +36,68 @@ function details(title, rows) {
   return d;
 }
 function action(text,fn){const b=el("button",text); b.className="secondary"; b.addEventListener("click",fn);return b;}
-function readyReference() {if(refBusy) throw Error("请等参考片分析完成");return reference || "";}
-async function loadRef(rid) {
-  refBusy=true; $("ref-start").disabled=true;
+const ROUTES={auto:"由导演自由设计",drama:"写实短剧",noir:"悬疑电影",animation:"二维动画",stylized3d:"风格化三维",documentary:"自然纪实",collage:"拼贴片头"};
+for(const id of ["route","edit-route"]){for(const [key,name] of Object.entries(ROUTES)){const o=el("option",name);o.value=key;$(id).append(o);}}
+function setMode(next){
+  mode=next;
+  $("mode-novel").classList.toggle("active",next==="novel");
+  $("mode-prompt").classList.toggle("active",next==="prompt");
+  $("novel-fields").hidden=next!=="novel";
+  $("prompt-fields").hidden=next!=="prompt";
+  $("plan").firstChild.textContent=next==="novel"?"创建分镜与提示词 ":"直接进入镜头预览 ";
+}
+$("mode-novel").onclick=()=>setMode("novel");
+$("mode-prompt").onclick=()=>setMode("prompt");
+function selectedReferences(){
+  if(refBusy)throw Error("请等参考片分析完成");
+  return references.map(({id,role})=>({id,role}));
+}
+function saveRefs(){sessionStorage.setItem("storyvision-references",JSON.stringify(references));}
+async function loadRef(rid, role="overall"){
+  refBusy=true;$("ref-start").disabled=true;
   try {
-    while(true) {
+    while(true){
       const state=await api("/api/references/"+rid);
-      if(state.status==="failed") throw Error(state.error);
+      if(state.status==="failed")throw Error(state.error);
       if(state.status==="done"){
-        const a=state.analysis, group=el("div");group.className="grid";
-        for(const f of a.frames) group.append(figure(`/api/references/${rid}/frames/${f.file}`,f.seconds+"s"));
-        const extras = details("实测与画面分析",{"阴影／中间调／高光":Object.values(a.palette).join(" / "),
-          "估计切点":a.estimated_cuts+"（前 "+a.scan_seconds+" 秒）",
-          "典型镜长":a.median_shot_seconds ? a.median_shot_seconds+" 秒" : "切点不足",...a.visual});
-        $("ref-result").replaceChildren(group,extras);
-        status("ref-status",a.vision_warning || (a.visual ? "已分析画面、人物造型、色调和估计节奏" : "已提取色调和估计节奏；人物造型请在下方补充"),!!a.vision_warning);
-        reference=rid;sessionStorage.setItem("storyvision-reference",rid);
+        const a=state.analysis, box=el("div");box.className="ref-card";
+        const bar=el("header"), badge=el("b","参考 "+(references.length+1));
+        const remove=action("移除",()=>{references=references.filter(x=>x.id!==rid);saveRefs();box.remove();});
+        bar.append(badge,remove);
+        const clips=el("div");clips.className="thumbs";
+        for(const f of a.frames)clips.append(figure(`/api/references/${rid}/frames/${f.file}`,f.seconds+"s"));
+        const sel=el("select");
+        for(const [key,label] of Object.entries({overall:"整体画风",character:"人物造型",lighting:"光影",camera:"运镜节奏",grade:"调色质感"})){
+          const o=el("option",label);o.value=key;sel.append(o);
+        }
+        sel.value=role;sel.onchange=()=>{const row=references.find(x=>x.id===rid);if(row){row.role=sel.value;saveRefs();}};
+        const extras=details("查看提取的细节",{"色盘":Object.values(a.palette).join(" / "),
+          "估计切点":a.estimated_cuts, "典型镜长":a.median_shot_seconds||"—",...a.visual});
+        box.append(bar,clips,sel,extras);
+        $("ref-result").append(box);
+        if(!references.some(x=>x.id===rid))references.push({id:rid,role});
+        saveRefs();
+        status("ref-status",a.visual ? references.length+" 段参考已分析，可用于制作" :
+          a.vision_warning||"缺少视觉分析；此参考需重新上传并启用视觉模型",!a.visual);
         break;
       }
-      status("ref-status","等待抽帧和分析…");await delay(1000);
+      status("ref-status","正在分析参考片 "+rid+"…");await delay(1000);
     }
   } finally {refBusy=false;$("ref-start").disabled=false;}
 }
 $("ref-start").onclick=async()=>{
-  const file=$("ref-file").files[0];
-  if(!file) return status("ref-status","先选择一段参考视频",true);
-  refBusy=true;reference=null;sessionStorage.removeItem("storyvision-reference");$("ref-start").disabled=true;$("ref-result").replaceChildren();
-  status("ref-status","正在上传参考片…");
-  try {
-    const r=await api("/api/references?vision="+$("vision").checked,{method:"POST",blob:file});
-    await loadRef(r.reference_id);
-  } catch(err){status("ref-status",err.message,true);refBusy=false;$("ref-start").disabled=false;}
+  const files=[...$("ref-file").files];
+  if(!files.length)return status("ref-status","先选 1–4 段参考视频",true);
+  if(files.length+references.length>4)return status("ref-status","一次最多四段参考片",true);
+  refBusy=true;$("ref-start").disabled=true;
+  try{
+    for(const [i,file] of files.entries()){
+      status("ref-status",`正在上传参考 ${i+1}/${files.length}…`);
+      const r=await api("/api/references?vision="+$("vision").checked,{method:"POST",blob:file});
+      await loadRef(r.reference_id);
+    }
+  }catch(err){status("ref-status",err.message,true);}
+  finally{refBusy=false;$("ref-start").disabled=false;}
 };
 $("sample").onclick=()=>{
   $("title").value="灯塔来信";
@@ -97,6 +129,18 @@ function paint(r){
   const children=[el("h2",bible.title),el("p",bible.logline),
     el("p",`导演模型：${requested_model}${actual ? " · 接口实际返回："+actual:""} · 已回报 Token：${tokens}`)];
   for(const error of [...warnings,...(r.warnings || [])])children.push(el("p",error));
+  const board=el("div");board.className="storyboard";
+  for(const [index,shot] of bible.shots.entries()){
+    const card=el("button");card.type="button";card.className="board-card";
+    const still="keyframes/"+shot.shot_id+".png";
+    if(r.assets.keyframes.includes(still)){
+      const picture=el("img");picture.src=taskFile(task,still,r.updated);picture.alt=shot.visual;card.append(picture);
+    } else {card.append(el("div",String(index+1).padStart(2,"0")));}
+    card.append(el("b",shot.shot_id),el("span",shot.visual));
+    card.onclick=()=>{const target=[...$("director").querySelectorAll(".shot")][index]; if(target){target.open=true;target.scrollIntoView({block:"center"});}};
+    board.append(card);
+  }
+  children.push(el("h3","分镜画布"),board);
   children.push(details("全片风格",bible.look || {"美术":bible.style}));
   children.push(details("人物与场景档案",Object.fromEntries([...bible.characters,...bible.scenes].map(c=>[c.name,
     [c.appearance,c.hair,c.costume,c.description,c.lighting,c.palette].filter(Boolean).join("；")]))));
@@ -172,8 +216,8 @@ for(const [id,stage] of [["frames","keyframes"],["clips","clips"],["export","exp
 $("plan").onclick=async()=>{
   $("plan").disabled=true;
   try{
-    const data={...Object.fromEntries(["title","story","brief","quality","profile","notes"].map(k=>[k,$(k).value])),
-      reference_id:readyReference()};
+    const data={...Object.fromEntries(["title","story","brief","prompt","quality","profile","notes"].map(k=>[k,$(k).value])),
+      mode,style_route:$("route").value,references:selectedReferences()};
     status("novel-status","正在提交导演分析…");
     const out=await api("/api/studio",{method:"POST",data});history.replaceState(null,"","/?task="+out.task_id);
     await watch(out.task_id);
@@ -183,8 +227,11 @@ $("plan").onclick=async()=>{
 if(!editMode && q.get("task")){
   (async()=>{
     const r=await api("/api/studio/"+q.get("task"));
-    for (const k of ["story","title","brief","notes","quality","profile"]) if (r[k]) $(k).value=r[k];
-    if(r.reference_id) loadRef(r.reference_id).catch(e=>status("ref-status",e.message,true));
+    for (const k of ["story","prompt","title","brief","notes","quality","profile"]) if (r[k]) $(k).value=r[k];
+    if(r.style_route) $("route").value=r.style_route;
+    setMode(r.mode||"novel");
+    for(const ref of (r.references?.length?r.references:(r.reference_id?[{id:r.reference_id,role:"overall"}]:[])))
+      if(!references.some(x=>x.id===ref.id))await loadRef(ref.id,ref.role).catch(e=>status("ref-status",e.message,true));
     await watch(q.get("task"));
   })().catch(err=>status("novel-status",err.message,true));
 }
@@ -208,7 +255,7 @@ $("edit-start").onclick=async()=>{
   if(editBusy)return;
   editBusy=true;$("edit-start").disabled=true;$("edit-output").replaceChildren();
   try{
-    const ref=readyReference(), files=[...$("library").files], own=$("own").checked, commons=$("commons").checked, topic=$("topic").value.trim();
+    const refs=selectedReferences(), files=[...$("library").files], own=$("own").checked, commons=$("commons").checked, topic=$("topic").value.trim();
     if(!topic)throw Error("请输入剪辑主题");
     if(!files.length && !commons)throw Error("上传素材或启用 Wikimedia");
     if(files.length && !own)throw Error("请先确认有权使用上传素材");
@@ -222,7 +269,7 @@ $("edit-start").onclick=async()=>{
       }
     }
     const r=await api("/api/materials",{method:"POST",data:{topic,media_bin,own,commons,planner:$("planner").value,
-      reference_id:ref, style_notes:$("notes").value}});
+      references:refs, style_route:$("edit-route").value, style_notes:$("notes").value}});
     history.replaceState(null,"","/materials?task="+r.task_id);
     await watchEdit(r.task_id);
   }catch(err){status("edit-status",err.message,true);}
@@ -231,6 +278,8 @@ $("edit-start").onclick=async()=>{
 if(editMode && q.get("task"))watchEdit(q.get("task")).catch(err=>status("edit-status",err.message,true));
 refreshHistory();
 
-if (!(!editMode && q.get("task")) && sessionStorage.getItem("storyvision-reference")) {
-  loadRef(sessionStorage.getItem("storyvision-reference")).catch(e=>status("ref-status",e.message,true));
+if (!(!editMode && q.get("task"))) {
+  let old=[];
+  try {old=JSON.parse(sessionStorage.getItem("storyvision-references")||"[]");} catch(_){}
+  for(const ref of old.slice(0,4))loadRef(ref.id,ref.role).catch(e=>status("ref-status",e.message,true));
 }

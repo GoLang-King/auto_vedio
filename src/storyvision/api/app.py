@@ -113,6 +113,8 @@ class MaterialTask(BaseModel):
     commons: bool = True
     planner: str = "template"
     reference_id: str = ""
+    references: list[dict] = Field(default_factory=list, max_length=4)
+    style_route: str = "auto"
     style_notes: str = Field(default="", max_length=3500)
     media_bin: str = ""
 
@@ -123,8 +125,12 @@ def _run_material(task_id: str, body: MaterialTask) -> None:
     with _lock:
         _jobs[task_id]["status"] = "running"
     try:
-        from storyvision.api.studio import read_reference
-        style = read_reference(body.reference_id, body.style_notes)
+        from storyvision.api.studio import read_references
+        from storyvision.core.director.routes import route_context
+        refs = body.references or ([{"id": body.reference_id, "role": "overall"}] if body.reference_id else [])
+        style = read_references(refs, body.style_notes)
+        if not refs and body.style_route != "auto":
+            style = {**(style or {}), "style_route": route_context(body.style_route)}
         plan = plan_edit(body.topic, planner=body.planner, style=style)
         report = edit_material(plan, wd, local=Path(body.library) if body.library else None,
                                own=body.own, commons=body.commons, reference_style=style)
@@ -143,8 +149,12 @@ def materials_page() -> HTMLResponse:
 
 @app.post("/api/materials", status_code=202)
 def create_material(body: MaterialTask) -> dict:
-    from storyvision.api.studio import read_reference
-    read_reference(body.reference_id, body.style_notes)
+    from storyvision.api.studio import read_references
+    from storyvision.core.director.routes import ROUTES
+    if body.style_route != "auto" and body.style_route not in ROUTES:
+        raise HTTPException(422, "风格路线无效")
+    read_references(body.references or ([{"id": body.reference_id, "role": "overall"}] if body.reference_id else []),
+                    body.style_notes)
     if body.media_bin:
         from storyvision.api.material_bin import bin_path
         body.library = str(bin_path(body.media_bin).resolve())

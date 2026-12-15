@@ -1,32 +1,35 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>StoryVision 导演工作台</title><link rel="stylesheet" href="/studio.css"><script src="/studio.js" defer></script></head>
-<body><header><a class="wordmark" href="/">STORY<span>VISION</span></a><nav aria-label="工作区"><a id="novel-nav" href="/">小说生成 AI 视频</a><a id="edit-nav" href="/materials">AI 自动剪辑</a></nav></header>
-<main><section class="hero"><p class="eyebrow">STORYVISION / 导演工作台</p><h1 id="heading"></h1><p id="subhead"></p></section>
+<title>StoryVision · 创作工作台</title><link rel="stylesheet" href="/studio.css"><script src="/studio.js" defer></script></head>
+<body>
+<header class="topbar"><a class="wordmark" href="/">STORY<span>VISION</span><small>LOCAL STUDIO</small></a><nav aria-label="工作区"><a id="novel-nav" href="/">小说生视频</a><a id="edit-nav" href="/materials">AI 自动剪辑</a></nav><div class="top-right"><span class="live-dot"></span>本地工作台<a href="https://javaking84.github.io/00_skiill_ku/" target="_blank" rel="noreferrer">使用指南 ↗</a></div></header>
+<main class="shell"><aside class="side"><div class="side-title">创作空间</div><a class="side-link" href="/">◈ &nbsp; 小说生视频</a><a class="side-link" href="/materials">▤ &nbsp; AI 自动剪辑</a><div class="side-title">灵感与项目</div><button id="sample" class="side-action">＋ &nbsp;载入试拍小说</button><div id="history"></div><div class="side-bottom">所有生成保存在本机。<br><a href="/classic">查看旧版任务</a></div></aside>
+<div class="canvas"><div class="canvas-head"><p class="eyebrow">CREATE / STORYVISION</p><h1 id="heading"></h1><p id="subhead"></p></div>
 <div class="workspace">
-<aside class="pane refs"><h2>参考片</h2><p>上传一段参考短剧，借鉴色调、光影、人物造型语言和剪辑节奏。参考片不是成片素材。</p>
-<label>MP4 / MOV / WebM · 单文件最大 150 MiB<input id="ref-file" type="file" accept="video/*,.mkv"></label>
-<label class="check"><input id="vision" type="checkbox"> 用已配置的视觉模型读图（会向该模型发送抽样帧）</label>
-<button id="ref-start" class="secondary">分析参考片</button><p id="ref-status" role="status"></p><div id="ref-result"></div>
-<label>我希望参考的细节<textarea id="notes" rows="4" maxlength="3500" placeholder="例如：保留写实人物比例、冷窗光和暖室内光；不照搬人物长相。"></textarea></label>
-<hr><h2>制作记录</h2><div id="history"></div><a href="/classic">旧版任务列表</a></aside>
 <section class="pane main-pane">
-<div id="novel"><ol id="steps" class="steps"><li>输入小说</li><li>分镜与提示词</li><li>关键帧</li><li>逐镜视频</li><li>导出</li></ol>
-<label>片名<input id="title" maxlength="100" placeholder="我的短剧"></label>
-<label>小说内容<textarea id="story" rows="7" maxlength="24000" placeholder="贴入一个情节完整的场景。"></textarea></label>
-<label>导演要求<textarea id="brief" rows="3" maxlength="3500" placeholder="例如：戏剧冲突从第一镜开始；灯塔点亮再揭晓信件内容。"></textarea></label>
-<div class="row"><label>生成档<select id="quality"><option value="standard">标准 · 480×864</option><option value="detail">精细试验 · 544×960</option></select></label>
-<label>交付尺寸<select id="profile"><option value="480p">保持生成分辨率</option><option value="720p">720p 重采样</option><option value="1080p">1080p 重采样</option></select></label></div>
-<button id="sample" class="secondary">填入试拍小说</button> <button id="plan">生成分镜与提示词</button>
+<div id="novel">
+<div class="section-head"><span>01</span><div><h2>创作输入</h2><p>小说、完整分镜或现成提示词都可以开始。</p></div></div>
+<div class="mode-tabs"><button id="mode-novel" class="active" type="button">小说改编</button><button id="mode-prompt" type="button">直接粘贴提示词</button></div>
+<div class="form-grid"><label>片名<input id="title" maxlength="100" placeholder="给这段短片起个名字"></label><label>视觉路线<select id="route"></select></label></div>
+<div id="novel-fields"><label>小说正文<textarea id="story" rows="8" maxlength="24000" placeholder="粘贴一段有开端、变化和结果的故事。不要担心提示词怎么写。"></textarea></label><label>导演要求 <small>可选</small><textarea id="brief" rows="3" maxlength="3500" placeholder="例如：让选择与后果可见；用人物神态而非旁白解释。"></textarea></label></div>
+<div id="prompt-fields" hidden><label>直接输入提示词<textarea id="prompt" rows="8" maxlength="12000" placeholder="描述画面主体、场景、动作、机位、光影和最终状态。系统会以此生成一镜视频，不强制经过小说改编模型。"></textarea></label></div>
+<div class="form-grid"><label>生成画幅<select id="quality"><option value="standard">标准 · 480×864</option><option value="detail">精细试验 · 544×960</option></select></label><label>交付分辨率<select id="profile"><option value="480p">原生生成尺寸</option><option value="720p">720p 放大</option><option value="1080p">1080p 放大</option></select></label></div>
+<div class="inline-action"><button id="plan" class="primary">创建分镜与提示词 <b>↗</b></button><span>先审镜头，再占用 GPU</span></div>
 <p id="novel-status" role="status"></p>
-<div class="row actions"><button id="frames" hidden>确认提示词 · 生成关键帧</button><button id="clips" hidden>确认关键帧 · 生成逐镜视频</button><button id="export" hidden>确认镜头 · 剪辑并导出</button></div>
+<div class="workflow"><ol id="steps" class="steps"><li>输入</li><li>分镜与提示词</li><li>关键帧</li><li>逐镜视频</li><li>成片</li></ol><div class="row actions"><button id="frames" hidden>确认提示词 · 生成关键帧</button><button id="clips" hidden>确认关键帧 · 生成逐镜视频</button><button id="export" hidden>确认镜头 · 剪辑导出</button></div></div>
 <div id="director"></div><div id="delivery"></div></div>
-<div id="edit" hidden><h2>从素材生成成片</h2><p>按主题规划、筛素材、自动裁切、混音并给出片段来源。上传素材和参考片是两个独立入口。</p>
-<label>剪辑主题<input id="topic" maxlength="100" placeholder="例如：暴雨之后的山间瀑布"></label>
-<label>我的素材（图 / 视频）<input id="library" type="file" accept="video/*,image/*" multiple></label>
-<label class="check"><input id="own" type="checkbox"> 我有权使用这些上传素材</label>
-<label class="check"><input id="commons" type="checkbox" checked> 补充 Wikimedia 可用素材</label>
-<label>剪辑策划<select id="planner"><option value="llm">AI 规划（结合参考片）</option><option value="template">固定分段（可用参考调色）</option></select></label>
-<button id="edit-start">自动剪辑</button><p id="edit-status" role="status"></p><div id="edit-output"></div></div>
-</section></div></main>
-</body></html>
+<div id="edit" hidden><div class="section-head"><span>01</span><div><h2>策划与素材</h2><p>按主题组装片段；参考片和真正参与剪辑的素材分开。</p></div></div>
+<label>视频主题<input id="topic" maxlength="100" placeholder="例如：雨后的山间瀑布"></label><label>上传可剪素材<input id="library" type="file" accept="video/*,image/*" multiple></label>
+<div class="form-grid"><label>视觉路线<select id="edit-route"></select></label><label>规划方式<select id="planner"><option value="llm">AI 规划</option><option value="template">固定分段</option></select></label></div>
+<label class="check"><input id="own" type="checkbox"> 我有权使用这些上传素材</label><label class="check"><input id="commons" type="checkbox" checked> 补充 Wikimedia 素材</label>
+<button id="edit-start" class="primary">生成剪辑方案并导出 ↗</button><p id="edit-status" role="status"></p><div id="edit-output"></div></div>
+</section>
+<aside class="pane inspector"><div class="section-head"><span>02</span><div><h2>视觉参考</h2><p>可空白创作，也可同时分析 1–4 段。</p></div></div>
+<p class="hint">参考片会先抽帧、测色，再分析角色、光影、取景与剪辑。每段设置主要用途，生成时逐段写入导演上下文。</p>
+<label>视频参考（最多 4 段）<input id="ref-file" type="file" accept="video/*,.mkv" multiple></label>
+<label class="check"><input id="vision" type="checkbox" checked> 使用已配置的视觉模型读取细节</label>
+<button id="ref-start" class="secondary">分析参考片</button><p id="ref-status" role="status"></p><div id="ref-result"></div>
+<label>要借鉴或排除的细节<textarea id="notes" rows="4" maxlength="3500" placeholder="例如：借鉴冷窗光、景别节奏；人物身份由小说重新设计。"></textarea></label>
+<div class="inspector-note"><b>参考片 ≠ 成片素材</b><br>它只指导创作与色调；不会自动复刻原演员的脸，也不会将参照片段剪进成片。</div>
+</aside>
+</div></div></main></body></html>

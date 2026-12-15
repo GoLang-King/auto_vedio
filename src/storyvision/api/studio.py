@@ -36,15 +36,30 @@ def _ref(ref_id: str) -> Path:
     return path
 
 
+def read_references(refs: list[dict] | None = None, notes: str = "") -> dict | None:
+    from storyvision.core.director.reference import merge_references
+    refs = refs or []
+    if len(refs) > 4:
+        raise HTTPException(422, "一次最多四段参考片")
+    gathered = []
+    for ref in refs:
+        rid = ref.get("id", "")
+        role = ref.get("role", "overall")
+        if role not in {"overall", "character", "lighting", "camera", "grade"}:
+            raise HTTPException(422, "参考片职责无效")
+        wd = _ref(rid)
+        path = wd / "analysis.json"
+        if not path.is_file():
+            raise HTTPException(409, f"{rid} 尚未分析完成")
+        analysis = json.loads(path.read_text("utf-8"))
+        if not analysis.get("visual"):
+            raise HTTPException(409, f"{rid} 缺少视觉细节分析；需配置视觉模型并重新分析")
+        gathered.append((rid, analysis, role))
+    return merge_references(gathered, notes)
+
+
 def read_reference(ref_id: str, notes: str = "") -> dict | None:
-    from storyvision.core.director.reference import style_context
-    if not ref_id:
-        return style_context(None, notes)
-    wd = _ref(ref_id)
-    path = wd / "analysis.json"
-    if not path.is_file():
-        raise HTTPException(409, "参考片尚未分析完成")
-    return style_context(json.loads(path.read_text("utf-8")), notes)
+    return read_references([{"id": ref_id, "role": "overall"}] if ref_id else [], notes)
 
 
 def _analyze_ref(path: Path, vision: bool):
@@ -98,7 +113,7 @@ def reference_detail(ref_id: str):
 
 @router.get("/api/references/{ref_id}/frames/{name}")
 def reference_frame(ref_id: str, name: str):
-    if not re.fullmatch(r"0[1-6]\.jpg", name):
+    if not re.fullmatch(r"(0[1-9]|1[0-2])\.jpg", name):
         raise HTTPException(404, "画面不存在")
     path = _ref(ref_id) / "frames" / name
     if not path.is_file():
@@ -107,8 +122,12 @@ def reference_frame(ref_id: str, name: str):
 
 
 class PlanInput(BaseModel):
+    mode: Literal["novel", "prompt"] = "novel"
+    prompt: str = Field(default="", max_length=12000)
+    style_route: str = "auto"
+    references: list[dict] = Field(default_factory=list, max_length=4)
     title: str = Field(default="", max_length=100)
-    story: str = Field(min_length=20, max_length=24000)
+    story: str = Field(default="", max_length=24000)
     brief: str = Field(default="", max_length=3500)
     notes: str = Field(default="", max_length=3500)
     reference_id: str = ""
@@ -147,10 +166,30 @@ def _state(path: Path) -> dict:
 
 def _run_plan(wd: Path, body: PlanInput, ref: dict | None):
     from storyvision.core.director.atelier import make_plan
+    from storyvision.core.director.routes import route_context
     try:
-        plan = make_plan(body.story, workdir=wd, title=body.title, brief=body.brief,
-                         reference=ref, budget=body.budget_cny,
-                         progress=lambda phase: _save(wd / "studio_state.json", {"status": "planning", "phase": phase, "owner": os.getpid()}))
+        if body.mode == "prompt":
+            from storyvision.core.director.bible import Shot, StoryBible
+            image = body.prompt.strip()
+            route = route_context(body.style_route)
+            from storyvision.core.director.reference import prompt_reference_block
+            suffix = "; ".join(str(route[k]) for k in ("medium", "palette", "lighting", "texture")) if route else ""
+            ref_block = prompt_reference_block(ref)
+            guidance = "\n".join(part for part in (("Visual route: " + suffix) if suffix else "",
+                                                     ref_block) if part)
+            bible = StoryBible(title=body.title or "提示词试拍", style=suffix,
+                               shots=[Shot(shot_id="S01", shot_size="中景", source_text=body.prompt[:120],
+                                           visual="直接提示词试拍",
+                                           image_prompt=image + ("\n" + guidance if guidance else ""),
+                                           video_prompt=image + ("\n" + guidance if guidance else "") +
+                                           "\nOne continuous motion, preserve subject and prop geometry.",
+                                           duration=3.0)])
+            plan = {"bible": bible.model_dump(), "design": {}, "usage": [], "warnings": [],
+                    "requested_model": "直达提示词（无导演 LLM）", "reference": ref}
+        else:
+            plan = make_plan(body.story, workdir=wd, title=body.title, brief=body.brief,
+                             reference=ref, budget=body.budget_cny, route=route_context(body.style_route),
+                             progress=lambda phase: _save(wd / "studio_state.json", {"status": "planning", "phase": phase, "owner": os.getpid()}))
         _save(wd / "input" / "plan.json", plan)
         _save(wd / "studio_state.json", {"status": "prompts"})
     except Exception as exc:
@@ -160,13 +199,19 @@ def _run_plan(wd: Path, body: PlanInput, ref: dict | None):
 @router.post("/api/studio", status_code=202)
 def create_plan(body: PlanInput):
     from storyvision.api.app import _workdir, _workers
-    if len(body.story.strip()) < 20:
-        raise HTTPException(422, "至少输入 20 个有效字符")
-    ref = read_reference(body.reference_id, body.notes)
+    if body.mode == "novel" and len(body.story.strip()) < 20:
+        raise HTTPException(422, "小说至少输入 20 个有效字符")
+    if body.mode == "prompt" and len(body.prompt.strip()) < 20:
+        raise HTTPException(422, "提示词至少输入 20 个有效字符")
+    from storyvision.core.director.routes import ROUTES
+    if body.style_route != "auto" and body.style_route not in ROUTES:
+        raise HTTPException(422, "风格路线无效")
+    refs = body.references or ([{"id": body.reference_id, "role": "overall"}] if body.reference_id else [])
+    ref = read_references(refs, body.notes)
     tid = "s" + uuid4().hex[:16]
     wd = _workdir(tid)
-    _save(wd / "input" / "studio.json", body.model_dump(exclude={"story"}))
-    (wd / "input" / "story.txt").write_text(body.story, "utf-8")
+    _save(wd / "input" / "studio.json", body.model_dump(exclude={"story", "prompt"}))
+    (wd / "input" / "story.txt").write_text(body.story if body.mode == "novel" else body.prompt, "utf-8")
     _save(wd / "studio_state.json", {"status": "planning", "phase": "排队", "owner": os.getpid()})
     _workers.submit(_run_plan, wd, body, ref)
     return {"task_id": tid}
@@ -194,10 +239,13 @@ def studio_detail(task_id: str):
     detail = task_detail(task_id)
     cfg = _read_json(wd / "input/studio.json") or {}
     return {**_state(wd), "plan": plan, "assets": detail["assets"], "stages": detail["stages"],
-            "report": detail["report"], "reference_id": cfg.get("reference_id"), "title": cfg.get("title"),
+            "report": detail["report"], "reference_id": cfg.get("reference_id"), "references": cfg.get("references", []),
+            "mode": cfg.get("mode", "novel"), "style_route": cfg.get("style_route", "auto"),
+            "title": cfg.get("title"),
             "brief": cfg.get("brief"), "notes": cfg.get("notes"),
             "quality": cfg.get("quality"), "profile": cfg.get("profile"),
-            "story": (wd / "input/story.txt").read_text("utf-8"),
+            "story": (wd / "input/story.txt").read_text("utf-8") if cfg.get("mode") != "prompt" else "",
+            "prompt": (wd / "input/story.txt").read_text("utf-8") if cfg.get("mode") == "prompt" else "",
             "clips": _read_json(wd / "logs/clip_sources.json") or {}}
 
 
@@ -234,7 +282,8 @@ def _run_stage(wd: Path, stage: str, plan: dict, resume_state: str, take: dict |
                                  profile=cfg["profile"], budget_cny=cfg["budget_cny"],
                                  width=544 if detail else 480, height=960 if detail else 864,
                                  image_steps=9 if detail else 6, video_steps=8 if detail else None,
-                                 stop_after=stage if stage != "export" else "", reference_style=plan["reference"])
+                                 stop_after=stage if stage != "export" else "", reference_style=plan["reference"],
+                                 prompt_only=cfg.get("mode") == "prompt")
         if take:
             sid = take["shot"]
             # Save the previous logical state and invalidate dependencies only for this shot.
@@ -279,7 +328,9 @@ def advance(task_id: str, body: StageInput):
                 if not change.image_prompt.strip() or not change.video_prompt.strip():
                     raise HTTPException(422, "提示词不可为空")
                 s.image_prompt, s.video_prompt = change.image_prompt, change.video_prompt
-        validate_plan(bible, (wd / "input/story.txt").read_text("utf-8"))
+        cfg = _read_json(wd / "input/studio.json") or {}
+        validate_plan(bible, (wd / "input/story.txt").read_text("utf-8"),
+                      prompt_only=cfg.get("mode") == "prompt")
         plan["bible"] = bible.model_dump()
         _save(wd / "studio_state.json", {"status": "running", "phase": body.stage, "owner": os.getpid(), "resume": state})
         _workers.submit(_run_stage, wd, body.stage, plan, state)

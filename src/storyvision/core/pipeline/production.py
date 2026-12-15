@@ -54,6 +54,7 @@ class ProductionOptions:
     reuse_only: bool = False
     stop_after: str = ""  # keyframes or clips, otherwise full production
     reviewed_plan: bool = False
+    prompt_only: bool = False
     reference_style: dict | None = None
     force_seed: int | None = None
     preview_seed_shot: str = ""
@@ -261,7 +262,7 @@ def _produce(
     if options_path.exists():
         old = json.loads(options_path.read_text("utf-8"))
         for key in ("task_id", "width", "height", "aspect", "ref_mode", "image_backend", "video_backend",
-                    "tts_backend", "image_steps", "video_steps", "profile", "enable_i2v", "style_suffix", "toonflow_json", "reviewed_plan", "reference_style"):
+                    "tts_backend", "image_steps", "video_steps", "profile", "enable_i2v", "style_suffix", "toonflow_json", "reviewed_plan", "reference_style", "prompt_only"):
             if old.get(key, False if key == "reviewed_plan" else None) != parameters.get(key):
                 raise ValueError(f"制作配置 {key} 已改变，请使用新目录以免复用旧素材")
     options_path.write_text(json.dumps(parameters, ensure_ascii=False, indent=2), "utf-8")
@@ -342,7 +343,7 @@ def _run_stages(
             if opts.reviewed_plan:
                 from storyvision.core.director.atelier import validate_plan
                 bible = StoryBible.model_validate_json((dirs["input"] / "approved.json").read_text("utf-8"))
-                validate_plan(bible, story_text)
+                validate_plan(bible, story_text, prompt_only=opts.prompt_only)
             elif opts.toonflow_json:
                 from storyvision.adapters.toonflow import import_storyboard
                 bible = import_storyboard(json.loads(Path(opts.toonflow_json).read_text("utf-8")),

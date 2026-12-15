@@ -78,7 +78,7 @@ def test_reference_reads_local_color_and_keeps_visual_separate(tmp_path):
     subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=red:s=192x256:d=2",
                     "-c:v", "libx264", str(src)], check=True)
     result = reference.analyze_reference(src, tmp_path / "frames")
-    assert len(result["frames"]) == 6 and result["visual"] is None
+    assert len(result["frames"]) == 12 and result["visual"] is None
     assert int(result["palette"]["midtones"][1:3], 16) > 180
     style = reference.style_context(result, "No faces")
     assert "colorbalance" in reference.finish_filter(style)

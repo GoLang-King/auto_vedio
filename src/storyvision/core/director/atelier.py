@@ -41,19 +41,23 @@ FIELDS = (
 )
 
 
-def validate_plan(bible: StoryBible, story: str) -> None:
-    _enforce_director_rules(bible)
+def validate_plan(bible: StoryBible, story: str, *, prompt_only: bool = False) -> None:
+    if not prompt_only:
+        _enforce_director_rules(bible)
+    elif len(bible.shots) != 1:
+        raise ValueError("直接提示词制作应是一镜")
     if len(bible.shots) > 12:
         raise ValueError("单次制作最多 12 镜；请按场景拆为多个片段")
     for shot in bible.shots:
-        if not shot.source_text.strip() or shot.source_text not in story:
+        if not prompt_only and (not shot.source_text.strip() or shot.source_text not in story):
             raise ValueError(f"{shot.shot_id} 的原文摘录必须是逐字引用")
         if not shot.video_prompt.strip():
             raise ValueError(f"{shot.shot_id} 缺少视频提示词")
 
 
 def make_plan(story: str, *, workdir: Path, title: str, brief: str,
-              reference: dict | None, budget: float | None = None, progress=lambda _: None) -> dict:
+              reference: dict | None, budget: float | None = None, progress=lambda _: None,
+              route: dict | None = None) -> dict:
     wd = workdir
     settings = llm.llm_settings()
     cfg = load_config()
@@ -89,12 +93,16 @@ def make_plan(story: str, *, workdir: Path, title: str, brief: str,
                       completion_tokens=usage["completion_tokens"])
         cm.write(ledger, ledger.with_name("COST_REPORT.md"))
 
-    style = {"creative_brief": brief, "reference": reference or {}}
+    style = {"creative_brief": brief, "reference": reference or {}, "style_route": route or {}}
     progress("第一轮 · 改编、角色档案、场景和分镜")
     bible = analyze_chapter(story, **settings, before_call=before, after_call=after,
                             director_context=style, strict_source=True, token_limit=12288)
     if title.strip():
         bible.title = title.strip()
+    if route and not reference:
+        bible.style = "; ".join(str(route[k]) for k in ("medium", "palette", "lighting", "texture"))
+    from storyvision.core.director.reference import prompt_reference_block
+    reference_block = prompt_reference_block(reference)
     design = {}
     warnings = []
     for index in range(0, len(bible.shots), 2):
@@ -126,6 +134,10 @@ def make_plan(story: str, *, workdir: Path, title: str, brief: str,
                     "Do not introduce plot or copy identities from reference. Reference supplies visual language only. "
                     "Use verifiable details rather than adjective lists. Maintain original cast and layouts. "
                     "Keep image prompt static; video prompt should not ask the renderer to paint text or cut. "
+                    "Preserve character identity, costume and physical prop geometry across shots; "
+                    "track a prop's position and state when a story beat changes it. "
+                    "For on-screen writing, reserve clean area and use the post-production subtitle layer. "
+                    "In a reference, honor the declared role of that clip rather than blending all roles. "
                     "Review must explain what was improved. Adjacent shots are context only."
                 )},
                 {"role": "user", "content": json.dumps({**context, "shots": [s.model_dump() for s in targets], **extra}, ensure_ascii=False)},
@@ -177,8 +189,10 @@ def make_plan(story: str, *, workdir: Path, title: str, brief: str,
                 row.image_prompt, f"Subject: {row.subject}", f"Performance: {row.performance}",
                 f"Set: {row.set_design}", f"Lighting: {row.light}", f"Optics: {row.optics}",
                 f"Rendering: {row.render}", f"Grade: {row.grade}",
+                reference_block,
             ])
-            shot.video_prompt = f"{row.video_prompt}\nContinuity: {row.continuity}"
+            shot.video_prompt = f"{row.video_prompt}\nContinuity: {row.continuity}" + (
+                "\n" + reference_block if reference_block else "")
             shot.continuity = row.continuity
             shot.motion = None
             design[shot.shot_id] = row.model_dump(exclude={"image_prompt", "video_prompt"})

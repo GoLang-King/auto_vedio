@@ -56,7 +56,7 @@ def analyze_reference(source: Path, frames_dir: Path, *, use_vision=False) -> di
     frames_dir.mkdir(exist_ok=True)
     input_args = ["-protocol_whitelist", "file,pipe", "-threads", "2", "-f", demux, "-i", str(source),
                   "-map", "0:v:0", "-an", "-sn", "-dn"]
-    times = [round(duration * fraction, 3) for fraction in (.08, .25, .43, .60, .78, .90)]
+    times = [round(duration * (i + .5) / 12, 3) for i in range(12)]
     frames, pixels = [], []
     for i, stamp in enumerate(times, 1):
         path = frames_dir / f"{i:02}.jpg"
@@ -144,3 +144,57 @@ def finish_filter(context: dict | None) -> str:
     hex_shadows = measured["palette"]["shadows"]
     tint = limit((int(hex_shadows[1:3], 16)-int(hex_shadows[5:7], 16))/900, -.035, .035)
     return f"{out},colorbalance=rs={tint:.4f}:bs={-tint:.4f}"
+
+
+def merge_references(analyses: list[tuple[str, dict, str]], notes: str = "") -> dict | None:
+    """Merge measured color while preserving each clip's distinct role and visual reading."""
+    if not analyses:
+        return style_context(None, notes)
+    if len(analyses) > 4:
+        raise ValueError("一次最多使用四段参考片")
+    import statistics
+    measured = {}
+    for key in ("chroma", "median_shot_seconds"):
+        values = [float(a[key]) for _, a, _ in analyses if a.get(key) is not None]
+        measured[key] = round(statistics.median(values), 3) if values else None
+    measured["luma_10_50_90"] = [
+        round(statistics.median(a["luma_10_50_90"][i] for _, a, _ in analyses), 3)
+        for i in range(3)
+    ]
+    measured["palette"] = {}
+    for tone in ("shadows", "midtones", "highlights"):
+        channels = []
+        for channel in (1, 3, 5):
+            channels.append(round(statistics.median(
+                int(a["palette"][tone][channel:channel+2], 16) for _, a, _ in analyses)))
+        measured["palette"][tone] = "#" + "".join(f"{x:02x}" for x in channels)
+    return {"measured": measured, "references": [
+        {"id": ref_id, "role": role, "visual_reading": analysis.get("visual"),
+         "measured": {k: analysis.get(k) for k in ("palette", "chroma", "median_shot_seconds")},
+         "mode": analysis.get("mode")} for ref_id, analysis, role in analyses
+    ], "user_style_notes": notes}
+
+
+def prompt_reference_block(context: dict | None) -> str:
+    """Compile observed references into renderer-facing guidance without naming people."""
+    if not context:
+        return ""
+    keys = {
+        "overall": ("medium", "character_design", "sets", "lighting", "lens_and_framing",
+                    "grade_and_texture", "expression"),
+        "character": ("character_design", "expression"),
+        "lighting": ("lighting", "grade_and_texture"),
+        "camera": ("lens_and_framing", "sets"),
+        "grade": ("grade_and_texture", "lighting"),
+    }
+    lines = []
+    for n, item in enumerate(context.get("references") or [], 1):
+        visual = item.get("visual_reading") or {}
+        role = item.get("role", "overall")
+        fields = [f"{field}: {visual[field]}" for field in keys.get(role, keys["overall"])
+                  if visual.get(field) and "not applicable" not in visual[field].lower()]
+        if fields:
+            lines.append(f"Reference {n}, role {role}: " + "; ".join(fields))
+    if note := context.get("user_style_notes"):
+        lines.append("User's style directions: " + note)
+    return "\n".join(lines)
