@@ -195,6 +195,8 @@ def studio_detail(task_id: str):
     cfg = _read_json(wd / "input/studio.json") or {}
     return {**_state(wd), "plan": plan, "assets": detail["assets"], "stages": detail["stages"],
             "report": detail["report"], "reference_id": cfg.get("reference_id"), "title": cfg.get("title"),
+            "brief": cfg.get("brief"), "notes": cfg.get("notes"),
+            "quality": cfg.get("quality"), "profile": cfg.get("profile"),
             "story": (wd / "input/story.txt").read_text("utf-8"),
             "clips": _read_json(wd / "logs/clip_sources.json") or {}}
 

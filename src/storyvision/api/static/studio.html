@@ -18,9 +18,9 @@
 <div class="row"><label>生成档<select id="quality"><option value="standard">标准 · 480×864</option><option value="detail">精细试验 · 544×960</option></select></label>
 <label>交付尺寸<select id="profile"><option value="480p">保持生成分辨率</option><option value="720p">720p 重采样</option><option value="1080p">1080p 重采样</option></select></label></div>
 <button id="sample" class="secondary">填入试拍小说</button> <button id="plan">生成分镜与提示词</button>
-<p id="novel-status" role="status"></p><div id="director"></div>
+<p id="novel-status" role="status"></p>
 <div class="row actions"><button id="frames" hidden>确认提示词 · 生成关键帧</button><button id="clips" hidden>确认关键帧 · 生成逐镜视频</button><button id="export" hidden>确认镜头 · 剪辑并导出</button></div>
-<div id="delivery"></div></div>
+<div id="director"></div><div id="delivery"></div></div>
 <div id="edit" hidden><h2>从素材生成成片</h2><p>按主题规划、筛素材、自动裁切、混音并给出片段来源。上传素材和参考片是两个独立入口。</p>
 <label>剪辑主题<input id="topic" maxlength="100" placeholder="例如：暴雨之后的山间瀑布"></label>
 <label>我的素材（图 / 视频）<input id="library" type="file" accept="video/*,image/*" multiple></label>
