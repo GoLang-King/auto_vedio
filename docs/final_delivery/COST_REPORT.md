@@ -11,20 +11,20 @@
 | 币种 | CNY |
 | 预算上限 | 20.0 |
 | 远程 API 成本 | **0.0000 CNY** |
-| 本地名义成本 | 0.0191 CNY |
+| 本地名义成本 | 0.0244 CNY |
 | 价格未知条目 | **0 条** |
-| 台账条目 | 33 条 |
+| 台账条目 | 34 条 |
 | 预算是否超限 | 否 |
 
 ## 二 · 分服务明细
 
 | 服务 | 归属 | 计量 | 金额 | 未知 |
 |---|---|---|---|---|
-| llm | remote | token_in=1326 / token_out=4144 | 0.0000 CNY | 0 |
-| edge_tts | remote | tts_char=122 | 0.0000 CNY | 0 |
-| tela | local | gpu_second=954.829 | 0.0191 CNY | 0 |
-| synth | local | cpu_second=1.932 | 0.0000 CNY | 0 |
-| storage | local | gb_hour=0.142 | 0.0000 CNY | 0 |
+| llm | remote | token_in=1326 / token_out=4389 | 0.0000 CNY | 0 |
+| edge_tts | remote | tts_char=153 | 0.0000 CNY | 0 |
+| tela | local | gpu_second=1222.219 | 0.0244 CNY | 0 |
+| synth | local | cpu_second=4.727 | 0.0000 CNY | 0 |
+| storage | local | gb_hour=0.176 | 0.0000 CNY | 0 |
 
 ## 三 · 为什么远程成本是 0
 
@@ -37,12 +37,12 @@
 
 Token 用量是真实回填的：`llm._chat()` 通过 `usage_out` 参数从 relay 响应的
 `usage` 字段读取 `prompt_tokens` / `completion_tokens`，不是估算。
-本次 1326 输入 / 4144 输出 token 来自一次章节分析调用。
+本次 1326 输入 / 4389 输出 token 来自一次章节分析调用。
 
 ## 四 · 本地成本语义
 
-`tela` 的 954.829 GPU 秒是真实墙钟累计（阶段 6 片段 540.6s + 阶段 4 关键帧
-265.5s + 角色/场景图 148.7s）。单价 `local.gpu_second: 0.00002` CNY 是
+`tela` 的 1222.219 GPU 秒是真实墙钟累计（阶段 6 片段 614.4s + 阶段 4 关键帧
+333.0s + 角色/场景图 275.7s）。单价 `local.gpu_second: 0.00002` CNY 是
 **名义折算价**（约 0.072 CNY/小时），用于横向比较，不代表实际支出。
 
 关键语义：**本地 GPU 时间不会被记成 API 费用**。`CostEntry.bucket` 字段区分
@@ -72,13 +72,13 @@ Token 用量是真实回填的：`llm._chat()` 通过 `usage_out` 参数从 rela
 
 | 项 | 值 |
 |---|---|
-| GPU 秒 | 954.83 |
-| CPU 秒 | 1.93（音频合成） |
+| GPU 秒 | 1222.22 |
+| CPU 秒 | 4.73（音频合成） |
 | 显存峰值 | 5.95 GiB |
-| 产物存储 | 152.99 MB |
-| 全链路墙钟 | 1078.32s |
+| 产物存储 | 188.74 MB |
+| 全链路墙钟 | 1382.63s |
 
 阶段耗时分解见 `logs/performance.json`：
-analyze 20.6 / characters 73.0 / scenes 76.4 / keyframes 265.5 /
-tts 22.8 / clips 540.6 / audio_director 1.9 / assemble 13.2 /
-resolution 61.8 / qc 4.4。
+analyze 31.8 / characters 127.1 / scenes 148.5 / keyframes 333.0 /
+tts 19.0 / clips 614.4 / audio_director 4.7 / assemble 20.8 /
+resolution 80.6 / qc 7.2。
