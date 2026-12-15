@@ -20,6 +20,7 @@ from storyvision.core.editors.subtitle import Cue, add_title_card, write_ass, wr
 
 class Beat(BaseModel):
     query: str = Field(min_length=1, max_length=120)
+    asset_id: str = Field(default="", max_length=16)
     caption: str = Field(default="", max_length=120)
     seconds: float = Field(default=4, ge=2, le=10)
     mood: str = "平静"
@@ -30,21 +31,49 @@ class EditBrief(BaseModel):
     beats: list[Beat] = Field(min_length=2, max_length=12)
 
 
-def plan_edit(topic: str, *, planner: str = "template", style: dict | None = None) -> EditBrief:
+def plan_edit(topic: str, *, planner: str = "template", style: dict | None = None,
+              max_beats: int | None = None, available_media: list[dict] | None = None) -> EditBrief:
     if not topic.strip() or len(topic) > 100:
         raise ValueError("主题须为 1–100 字")
     topic = topic.strip()
+    if max_beats is not None and max_beats < 2:
+        raise ValueError("至少需要两份不同的可剪素材，或启用 Wikimedia 补充素材")
+    limit = min(5, max_beats or 5)
     if planner == "llm":
         from storyvision.core.models.llm import _chat, _extract_json, llm_settings
         kw = llm_settings()
         data = _chat([
             {"role": "system", "content": (
-                '你是纪录片素材导演。只输出 JSON：{"title":"","beats":[{"query":"English stock media keywords",'
-                '"caption":"中文短字幕","seconds":4,"mood":"平静"}]}。给出 3–5 段, 开场/细节/收束，'
+                '你是纪录片素材导演。只输出 JSON：{"title":"","beats":[{"query":"English stock media keywords","asset_id":"A01",'
+                f'"caption":"中文短字幕","seconds":4,"mood":"平静"}}]}}。给出 2–{limit} 段, 开场/细节/收束，'
                 '每段只找一种客观可见画面，关键词短而具体。不要编造素材来源。')},
-            {"role": "user", "content": (topic + "\n只借鉴参考中的镜头节奏和画面质感，不改主题："+json.dumps(style, ensure_ascii=False) if style else topic)},
+            {"role": "user", "content": json.dumps({"topic": topic, "style": style,
+                "available_media": available_media or [],
+                "rule": "If available_media is nonempty, each beat must use one distinct asset_id from that list and a query grounded in that asset's visual description. Do not invent unseen events. Keep an opening, development and ending within the available count."},
+                ensure_ascii=False)},
         ], **kw, max_tokens=1400)
-        return EditBrief.model_validate(_extract_json(data))
+        plan = EditBrief.model_validate(_extract_json(data))
+        if len(plan.beats) > limit:
+            # Keep the beginning and ending, rather than losing the closing beat.
+            indices = [round(i * (len(plan.beats) - 1) / (limit - 1)) for i in range(limit)]
+            plan.beats = [plan.beats[i] for i in indices]
+        if available_media:
+            choices = {row["id"]: row for row in available_media}
+            used = set()
+            for beat in plan.beats:
+                if beat.asset_id not in choices or beat.asset_id in used:
+                    remaining = [row for key, row in choices.items() if key not in used]
+                    if not remaining:
+                        raise ValueError("规划镜头数超过不同素材数")
+                    query = _tokens(beat.query)
+                    beat.asset_id = max(remaining, key=lambda row: len(query & _tokens(
+                        row.get("title", "") + " " + row.get("keywords", ""))))["id"]
+                used.add(beat.asset_id)
+                source = choices[beat.asset_id]
+                beat.query = (source.get("title") or source.get("keywords") or beat.query)[:120]
+                if source.get("caption_zh"):
+                    beat.caption = _short_caption(source["caption_zh"])
+        return plan
     if planner != "template":
         raise ValueError("planner 应为 template 或 llm")
     tags = {"瀑布": "waterfall", "雨林": "rainforest", "海浪": "ocean wave", "海岸": "ocean coast",
@@ -52,14 +81,34 @@ def plan_edit(topic: str, *, planner: str = "template", style: dict | None = Non
     query = next((q for k, q in tags.items() if k in topic), topic)
     pace = ((style or {}).get("measured") or {}).get("median_shot_seconds")
     scale = min(1.35, max(.65, pace / 3.5)) if pace else 1.0
-    return EditBrief(title=topic, beats=[
+    result = EditBrief(title=topic, beats=[
         Beat(query=query, seconds=max(2, round(seconds * scale, 2)))
         for seconds in (3.5, 2.25, 4.25)
     ])
+    if max_beats is not None and len(result.beats) > max_beats:
+        result.beats = [result.beats[0], result.beats[-1]]
+    if available_media:
+        for beat, asset in zip(result.beats, available_media):
+            beat.asset_id = asset["id"]
+            beat.query = (asset.get("title") or asset.get("keywords") or beat.query)[:120]
+            if asset.get("caption_zh"):
+                beat.caption = _short_caption(asset["caption_zh"])
+    return result
 
 
 def _template_caption(text: str) -> bool:
     return text.strip() == "看见细节" or bool(re.search(r"[·•]\s*(开场|回望|收束)\s*$", text))
+
+
+def _short_caption(text: str) -> str:
+    """Use one factual visual clause instead of a full VLM description."""
+    clean = re.sub(r"\s+", "", text).strip("，。；;、 ")
+    first = re.split(r"[，。；;]", clean, maxsplit=1)[0]
+    if 6 <= len(first) <= 20:
+        return first
+    if len(clean) <= 20:
+        return clean
+    return clean[:19] + "…"
 
 
 def _sound_theme(title: str) -> str:
@@ -124,6 +173,7 @@ def edit_material(brief: EditBrief, workdir: Path, *, local: Path | None = None,
     media.mkdir(parents=True, exist_ok=True)
     (workdir / "brief.json").write_text(brief.model_dump_json(indent=2), "utf-8")
     files = local_assets(local, own=own) if local else []
+    named_files = {f"A{i:02}": asset for i, asset in enumerate(files, 1)}
     playlist, selected, cues, timings, issues = [], [], [], [], []
     queries: dict[tuple[str, str], list[Asset]] = {}
     seen = set()
@@ -132,6 +182,9 @@ def edit_material(brief: EditBrief, workdir: Path, *, local: Path | None = None,
         contenders = []
         for kind in ("video", "image"):
             pool = [a for a in files if a.kind == kind]
+            if beat.asset_id:
+                assigned = named_files.get(beat.asset_id)
+                pool = [assigned] if assigned and assigned.kind == kind else []
             key = (beat.query, kind)
             if commons and key not in queries:
                 try:
@@ -164,7 +217,8 @@ def edit_material(brief: EditBrief, workdir: Path, *, local: Path | None = None,
                     seconds = ed.probe_duration(segment)
                     row = asdict(asset)
                     row.pop("path")
-                    row.update(index=n, query=beat.query, source_sha256=_content_hash(path),
+                    row.update(index=n, query=beat.query, asset_id=beat.asset_id,
+                               source_sha256=_content_hash(path),
                                start_in_source=start, end_in_source=round(start + used, 3),
                                timeline_in=round(cursor, 3), timeline_out=round(cursor + seconds, 3),
                                transform="裁切/竖屏重构/重编码/替换原声", candidates=contenders,

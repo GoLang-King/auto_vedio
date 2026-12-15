@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from unicodedata import east_asian_width
 
 
 @dataclass
@@ -35,7 +36,7 @@ def write_srt(cues: list[Cue], path: Path) -> Path:
     for i, c in enumerate(cues, 1):
         lines.append(str(i))
         lines.append(f"{_ts_srt(c.start)} --> {_ts_srt(c.end)}")
-        lines.append(c.text)
+        lines.append(_wrap_text(c.text))
         lines.append("")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(lines), encoding="utf-8")
@@ -89,7 +90,7 @@ def write_ass(
     rows: list[str] = []
     for c in cues:
         style = "Dialogue" if c.speaker else "Narration"
-        text = _safe_text(c.text)
+        text = _safe_text(_wrap_text(c.text))
         fade_ms = min(130, max(0, int((c.end - c.start) * 150)))
         speaker = c.speaker.replace(",", "，").replace("\n", " ").replace("\r", " ")
         tag = f"{{\\fad({fade_ms},{fade_ms})}}"
@@ -104,6 +105,27 @@ def write_ass(
 
 def _safe_text(text: str) -> str:
     return text.translate(str.maketrans({"{": "｛", "}": "｝", "\\": "＼", "\r": ""})).replace("\n", r"\N")
+
+
+def _wrap_text(text: str, max_units: int = 28) -> str:
+    """Hard-wrap subtitles to fit the safe area of a 9:16 frame.
+
+    CJK glyphs occupy roughly twice the width of Latin letters. 28 units
+    corresponds to at most 14 Han characters at the current ASS font size.
+    """
+    lines: list[str] = []
+    for paragraph in text.replace("\r", "").split("\n"):
+        row = ""
+        units = 0
+        for char in paragraph:
+            size = 2 if east_asian_width(char) in "WF" else 1
+            if row and units + size > max_units:
+                lines.append(row.strip())
+                row, units = "", 0
+            row += char
+            units += size
+        lines.append(row.strip())
+    return "\n".join(lines)
 
 
 def add_title_card(ass_path: Path, text: str, *, width: int, height: int, dur: float = 2.5) -> None:

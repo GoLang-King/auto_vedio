@@ -131,8 +131,21 @@ def _run_material(task_id: str, body: MaterialTask) -> None:
         style = read_references(refs, body.style_notes)
         if not refs and body.style_route != "auto":
             style = {**(style or {}), "style_route": route_context(body.style_route)}
-        plan = plan_edit(body.topic, planner=body.planner, style=style)
-        report = edit_material(plan, wd, local=Path(body.library) if body.library else None,
+        local = Path(body.library) if body.library else None
+        max_beats = None
+        available_media = []
+        if not body.commons:
+            from storyvision.core.pipeline.media_index import index_local_media
+            assets = index_local_media(local, own=body.own) if local else []
+            max_beats = len(assets)
+            import json
+            index = json.loads((local / "assets.json").read_text("utf-8")) if local and (local / "assets.json").is_file() else {}
+            available_media = [{"id": f"A{i:02}", "title": a.title, "keywords": a.keywords}
+                               | {"caption_zh": index.get(a.path.relative_to(local).as_posix(), {}).get("caption_zh", "")}
+                               for i, a in enumerate(assets, 1)]
+        plan = plan_edit(body.topic, planner=body.planner, style=style,
+                         max_beats=max_beats, available_media=available_media)
+        report = edit_material(plan, wd, local=local,
                                own=body.own, commons=body.commons, reference_style=style)
     except Exception as e:
         with _lock:
