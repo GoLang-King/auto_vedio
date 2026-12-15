@@ -253,4 +253,10 @@ class TelaBackend(VideoBackend):
         return RenderResult(
             shot_id=req.shot.shot_id, backend=self.name, output=out, elapsed_s=elapsed,
             peak_vram_mb=float(m.group(1)) * 1024 if m else None,
+            meta={"checkpoint": self.checkpoint,
+                  "dwd_adapter": Path(cmd[cmd.index("--dwd-adapter") + 1]).name if "--dwd-adapter" in cmd else None,
+                  "steps": self.steps, "seed": req.extra.get("seed", -1),
+                  "peak_vram_mib": round(float(m.group(1)) * 1024, 2) if m else None,
+                  "elapsed_s": round(elapsed, 2),
+                  "dwd_log_detected": bool(re.search(r"DWD|SolH3DWDHead|DWD adapter", log, re.I))},
         )

@@ -692,6 +692,7 @@ def _run_stages(
         bus.emit("stage.clip", {"shot_id": shot.shot_id, "path": str(out)})
     rep.timings["clips"] = time.monotonic() - t0
 
+    clip_sources_path.write_text(json.dumps(clip_sources, ensure_ascii=False, indent=2), "utf-8")
     rep.clip_sources = clip_sources
 
     # ---------- 7. 剪辑 ----------
