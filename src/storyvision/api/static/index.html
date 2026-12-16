@@ -79,6 +79,7 @@
 <body>
 <header class="top"><div class="wrap">
   <div class="brand">StoryVision<span>本地 AI 短片生产台</span></div>
+  <a href="/">创作工作台</a>
   <a href="/materials">素材剪辑</a>
   <div class="spacer"></div>
   <span class="pill" id="h-tela">tela</span>
@@ -197,7 +198,12 @@ function stageSummary(stages){
 function renderDetail(d){
   const r = d.report || {}, qc = d.qc || {}, mix = d.mix || {}, cost = d.cost || {};
   const finals = d.assets.final || [];
-  const main = finals.find(f => f.includes("1080")) || finals[0];
+  const main = finals.find(f => f.includes("1080")) || finals.find(f => f.includes("720")) || finals[0];
+  const subs = d.assets.subtitles || [];
+  const subLinks = subs.map(f => {
+    const ext = f.split(".").pop().toUpperCase();
+    return ` · <a href="/api/tasks/${d.task_id}/file/${f}" download>下载字幕 ${esc(ext)}</a>`;
+  }).join("");
   const shots = d.bible.shots || [];
   const chars = d.bible.characters || [];
   const qcRows = (qc.checks || []).map(c => `
@@ -213,7 +219,7 @@ function renderDetail(d){
   const ident = (d.identity?.characters || []).map(c => `
     <tr><td class="mono">${esc(c.id)}</td><td>${esc(c.refmod||"-")}</td>
       <td>${c.refmod_status==="ready"?tag("PASS"):tag("WARN")}</td>
-      <td class="num">${c.build_ms||0}</td><td class="mono">${esc(c.shots.join(","))}</td></tr>`).join("");
+      <td class="num">${c.build_ms||0}</td><td class="mono">${esc((c.shots||[]).join(","))}</td></tr>`).join("");
   const costRows = Object.entries(cost.by_service || {}).map(([k,v]) => `
     <tr><td>${esc(k)}</td><td>${esc(v.bucket)}</td>
       <td class="mono">${Object.entries(v.units).map(([u,n])=>`${u}=${n}`).join(" / ")}</td>
@@ -254,7 +260,7 @@ function renderDetail(d){
       ${stageBars || '<div class="empty">尚无阶段记录</div>'}
       <div class="kv" style="margin-top:12px">
         <dt>总耗时</dt><dd>${r.timings?.total ?? "-"} s</dd>
-        <dt>GPU 时间</dt><dd>${r.gpu_seconds ?? "-"} s</dd>
+        <dt>GPU 时间</dt><dd>${(r.gpu_seconds && r.gpu_seconds > 0) ? r.gpu_seconds : (cost.local_gpu_seconds ?? r.gpu_seconds ?? "-")} s</dd>
         <dt>镜头 / 关键帧 / 片段</dt><dd>${r.shots ?? "-"} / ${r.keyframes ?? "-"} / ${r.clips ?? "-"}</dd>
         <dt>分辨率</dt><dd>${d.resolution?.plan ? `${d.resolution.plan.out_width}×${d.resolution.plan.out_height} · ${d.resolution.plan.method}` : (r.resolution ? `${r.resolution.out} · ${r.resolution.method}` : "-")}</dd>
       </div>
@@ -263,7 +269,7 @@ function renderDetail(d){
     ${main ? `<div class="card"><h3>成片</h3>
       <video controls preload="metadata" src="/api/tasks/${d.task_id}/file/${main}"></video>
       <p class="meta">${esc(main)} ·
-        <a href="/api/tasks/${d.task_id}/file/${main}" download>下载</a></p></div>` : ""}
+        <a href="/api/tasks/${d.task_id}/file/${main}" download>下载 MP4</a>${subLinks}</p></div>` : ""}
 
     <div class="card"><h3>角色定妆</h3>
       ${cast ? `<div class="gallery">${cast}</div>` : '<div class="empty">暂无定妆图</div>'}
@@ -311,8 +317,13 @@ function renderDetail(d){
   const rb = $("retry");
   if(rb) rb.onclick = async () => {
     rb.disabled = true; rb.textContent = "已提交…";
-    await api(`/api/tasks/${d.task_id}/retry`, {method:"POST"});
-    setTimeout(() => openTask(d.task_id), 1500);
+    try {
+      await api(`/api/tasks/${d.task_id}/retry`, {method:"POST"});
+      setTimeout(() => openTask(d.task_id), 1500);
+    } catch(e) {
+      alert("断点续跑失败：" + e.message);
+      rb.disabled = false; rb.textContent = "断点续跑";
+    }
   };
   if ($("rework")) $("rework").onclick = async () => {
     const id = prompt("输入要重做的镜头编号", shots[0].shot_id);
@@ -322,8 +333,11 @@ function renderDetail(d){
     const motion = prompt("填写新的运动提示词", shot.video_prompt || shot.action || "");
     if (!motion?.trim()) return;
     try {
-      const next = await api('/api/tasks/'+d.task_id+'/rework', {method:'POST',
-        body:JSON.stringify({shot:id,motion,seed:Math.floor(Math.random()*2147483647)})});
+      const next = await api('/api/tasks/'+d.task_id+'/rework', {
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({shot:id,motion,seed:Math.floor(Math.random()*2147483647)}),
+      });
       await openTask(next.task_id);
     } catch(e) { alert(e.message); }
   };

@@ -489,6 +489,8 @@ def retry(task_id: str) -> dict:
         raise HTTPException(400, "缺少原始请求，无法续跑")
     body = CreateTask(**{**req, "story": story.read_text(encoding="utf-8")})
     with _lock:
+        if _jobs.get(task_id, {}).get("status") in {"queued", "running"}:
+            raise HTTPException(409, "任务正在运行中，请等待当前执行完成")
         _jobs[task_id] = {**_jobs.get(task_id, {}), "status": "queued",
                           "started": time.time(), "error": ""}
     _workers.submit(_run_job, task_id, body)

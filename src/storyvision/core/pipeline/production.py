@@ -1131,6 +1131,9 @@ def _run_stages(
     cm.write(dirs["cost"] / "cost_ledger.json", dirs["cost"] / "COST_REPORT.md")
     rep.cost = float(totals["total_known_cost"])
     rep.cost_totals = totals
+    ledger_gpu_s = float(totals.get("local_gpu_seconds") or 0.0)
+    if ledger_gpu_s > rep.gpu_seconds:
+        rep.gpu_seconds = ledger_gpu_s
     if totals["unknown_entries"]:
         rep.errors.append(
             f"{totals['unknown_entries']} 项服务价格未知（UNKNOWN），未计入金额"

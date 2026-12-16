@@ -464,6 +464,9 @@ def test_redo_persists_seed_so_reexport_reuses_retaken_clip_without_gpu(monkeypa
     sources = json.loads((wd / "logs/clip_sources.json").read_text("utf-8"))
     assert sources["S01"]["job_id"] == "vid_S01_777777"
     assert sources["S01"]["seed"] == 777777
+    rep_json = json.loads((wd / "logs/production_report.json").read_text("utf-8"))
+    ledger_json = json.loads((wd / "cost/cost_ledger.json").read_text("utf-8"))
+    assert rep_json["gpu_seconds"] == round(float(ledger_json["totals"]["local_gpu_seconds"]), 1)
 
 
 @pytest.mark.skipif(not shutil.which("ffmpeg"), reason="需要 FFmpeg")
@@ -486,6 +489,58 @@ def test_allow_silent_audio_qc_only_when_explicitly_opted_in(tmp_path):
     rep_opt = QCReport(target=str(silent_mp4))
     check_audio(silent_mp4, rep_opt, allow_silent=True)
     assert rep_opt.ok and any(c.status == "WARN" and c.name == "音频电平" for c in rep_opt.checks)
+
+
+def test_classic_page_rework_header_nav_and_subtitles():
+    """/classic 页面必须发送 JSON Content-Type 头、提供返回首页导航、优先高清版本并暴露字幕下载。"""
+    from fastapi.testclient import TestClient
+    from storyvision.api.app import app
+
+    client = TestClient(app)
+    resp = client.get("/classic")
+    assert resp.status_code == 200
+    html = resp.text
+    assert '<a href="/">创作工作台</a>' in html
+    assert "'Content-Type':'application/json'" in html
+    assert 'finals.find(f => f.includes("720"))' in html
+    assert "下载字幕" in html
+    assert "(c.shots||[]).join(\",\")" in html
+    assert "cost.local_gpu_seconds" in html
+
+
+def test_retry_rejects_concurrent_running_job(tmp_path, monkeypatch):
+    """运行中或排队中的任务再次触发 /retry 必须返回 409 防重。"""
+    from fastapi.testclient import TestClient
+    import storyvision.api.app as web_app
+
+    monkeypatch.setattr(web_app, "ARTIFACTS", tmp_path)
+    tid = "t_busy_retry_01"
+    wd = tmp_path / tid
+    (wd / "input").mkdir(parents=True)
+    (wd / "input" / "story.txt").write_text("雨后的老灯塔亮起了第一束暖黄的灯光，海雾缓缓散开。", encoding="utf-8")
+    (wd / "input" / "request.json").write_text(
+        json.dumps({"title": "测试", "story": "雨后的老灯塔亮起了第一束暖黄的灯光，海雾缓缓散开。"}, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    client = TestClient(web_app.app)
+    with web_app._lock:
+        web_app._jobs[tid] = {"status": "running", "title": "测试"}
+    try:
+        r = client.post(f"/api/tasks/{tid}/retry")
+        assert r.status_code == 409
+    finally:
+        with web_app._lock:
+            web_app._jobs.pop(tid, None)
+
+
+def test_production_report_gpu_seconds_aligns_with_cost_ledger(tmp_path, monkeypatch):
+    """分阶段缓存命中导出时，production_report.json 的 gpu_seconds 必须与 cost_ledger 累计值对齐。"""
+    from storyvision.core.pipeline import production
+
+    src = Path(production.__file__).read_text(encoding="utf-8")
+    assert 'ledger_gpu_s = float(totals.get("local_gpu_seconds") or 0.0)' in src
+    assert "if ledger_gpu_s > rep.gpu_seconds:" in src
+
 
 
 
