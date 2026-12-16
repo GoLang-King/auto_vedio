@@ -346,10 +346,14 @@ def list_tasks() -> list[dict]:
             if not d.is_dir() or d.name.startswith("_") or (d / "material_request.json").is_file():
                 continue
             rep = _read_json(d / "logs" / "production_report.json") or {}
+            rev = _read_json(d / "revision.json") or {}
             job = _jobs.get(d.name, {})
+            title = rep.get("title") or job.get("title") or d.name
+            if rev.get("shot_id") and "修订" not in title:
+                title = f"{title} · {rev['shot_id']} 修订"
             rows.append({
                 "task_id": d.name,
-                "title": rep.get("title") or job.get("title") or d.name,
+                "title": title,
                 "status": job.get("status") or (("done" if rep.get("qc") == "PASS" else "qc_failed") if rep else "interrupted"),
                 "qc": rep.get("qc"),
                 "shots": rep.get("shots"),
@@ -375,6 +379,9 @@ def task_detail(task_id: str) -> dict:
     cost = _read_json(wd / "cost" / "cost_ledger.json") or {}
     ident = _read_json(wd / "characters" / "identity.json") or {}
     res = _read_json(wd / "qc" / "resolution_report.json") or {}
+    rev = _read_json(wd / "revision.json") or {}
+    if rev.get("shot_id") and rep.get("title") and "修订" not in str(rep["title"]):
+        rep = {**rep, "title": f"{rep['title']} · {rev['shot_id']} 修订"}
 
     stages: list[dict] = []
     try:
@@ -437,6 +444,7 @@ def task_detail(task_id: str) -> dict:
         "identity": {"characters": ident.get("characters") or ident.get("sheets") or []},
         "resolution": res,
         "performance": perf,
+        "revision": rev or None,
     }
 
 

@@ -542,5 +542,32 @@ def test_production_report_gpu_seconds_aligns_with_cost_ledger(tmp_path, monkeyp
     assert "if ledger_gpu_s > rep.gpu_seconds:" in src
 
 
+def test_revision_task_keeps_distinct_title_in_list_and_detail(tmp_path, monkeypatch):
+    """单镜另存修订任务在列表与详情中始终带 · {shot_id} 修订 标识，避免与原片重名。"""
+    from fastapi.testclient import TestClient
+    import storyvision.api.app as web_app
+
+    monkeypatch.setattr(web_app, "ARTIFACTS", tmp_path)
+    rev_id = "r1234567890abcdef"
+    wd = tmp_path / rev_id
+    (wd / "logs").mkdir(parents=True)
+    (wd / "logs" / "production_report.json").write_text(
+        json.dumps({"title": "火星温室与锈红尘暴", "qc": "PASS", "shots": 1}, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    (wd / "revision.json").write_text(
+        json.dumps({"parent": "/tmp/src", "shot_id": "S01", "seed": 42, "status": "done"}, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    client = TestClient(web_app.app)
+    rows = client.get("/api/tasks").json()
+    assert len(rows) == 1
+    assert rows[0]["title"] == "火星温室与锈红尘暴 · S01 修订"
+    detail = client.get(f"/api/tasks/{rev_id}").json()
+    assert detail["report"]["title"] == "火星温室与锈红尘暴 · S01 修订"
+    assert detail["revision"]["shot_id"] == "S01"
+
+
+
 
 
