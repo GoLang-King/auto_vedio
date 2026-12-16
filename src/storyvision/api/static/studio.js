@@ -62,7 +62,8 @@ async function loadRef(rid, role="overall"){
       if(state.status==="failed")throw Error(state.error);
       if(state.status==="done"){
         const a=state.analysis, box=el("div");box.className="ref-card";
-        const bar=el("header"), badge=el("b","参考 "+(references.length+1));
+        const usable=!!a.visual;
+        const bar=el("header"), badge=el("b",usable ? ("参考 "+(references.length+1)) : "参考（仅预览 · 缺视觉分析）");
         const remove=action("移除",()=>{references=references.filter(x=>x.id!==rid);saveRefs();box.remove();});
         bar.append(badge,remove);
         const clips=el("div");clips.className="thumbs";
@@ -71,15 +72,18 @@ async function loadRef(rid, role="overall"){
         for(const [key,label] of Object.entries({overall:"整体画风",character:"人物造型",lighting:"光影",camera:"运镜节奏",grade:"调色质感"})){
           const o=el("option",label);o.value=key;sel.append(o);
         }
-        sel.value=role;sel.onchange=()=>{const row=references.find(x=>x.id===rid);if(row){row.role=sel.value;saveRefs();}};
+        sel.value=role;sel.disabled=!usable;
+        sel.onchange=()=>{const row=references.find(x=>x.id===rid);if(row){row.role=sel.value;saveRefs();}};
         const extras=details("查看提取的细节",{"色盘":Object.values(a.palette).join(" / "),
           "估计切点":a.estimated_cuts, "典型镜长":a.median_shot_seconds||"—",...a.visual});
         box.append(bar,clips,sel,extras);
         $("ref-result").append(box);
-        if(!references.some(x=>x.id===rid))references.push({id:rid,role});
-        saveRefs();
-        status("ref-status",a.visual ? references.length+" 段参考已分析，可用于制作" :
-          a.vision_warning||"缺少视觉分析；此参考需重新上传并启用视觉模型",!a.visual);
+        if(usable){
+          if(!references.some(x=>x.id===rid))references.push({id:rid,role});
+          saveRefs();
+        }
+        status("ref-status",usable ? references.length+" 段参考已分析，可用于制作" :
+          (a.vision_warning||"缺少视觉分析")+"（仅作预览，不会阻塞后续创作）",!usable);
         break;
       }
       status("ref-status","正在分析参考片 "+rid+"…");await delay(1000);
@@ -235,6 +239,7 @@ async function runStage(suffix,body,discard=false){
   }
   stageBusy = true;
   buttons.forEach(b=>b.disabled=true);
+  status("novel-status","正在提交请求…",false);
   try {
     if(suffix==="/stage" && window.StoryCrawler) Object.assign(body, window.StoryCrawler.novelAudio());
     await api("/api/studio/"+task+suffix,{method:"POST",data:body});await watch(task);
@@ -289,6 +294,7 @@ async function watchEdit(id){
 $("edit-start").onclick=async()=>{
   if(editBusy)return;
   editBusy=true;$("edit-start").disabled=true;$("edit-output").replaceChildren();
+  status("edit-status","正在校验并准备素材…",false);
   try{
     const crawlerPayload=window.StoryCrawler?window.StoryCrawler.editPayload():{audio_mode:"original",music_id:"",media_clip_ids:[]};
     const clipIds=crawlerPayload.media_clip_ids||[];
