@@ -1,6 +1,6 @@
 # StoryVision：把小说拍成短剧，把素材剪成视频
 
-**[在线图文使用指南](https://javaking84.github.io/00_skiill_ku/)** · [本机速览](README-QUICKSTART.md)
+**[快速上手教程（在线）](https://javaking84.github.io/auto_vedio/)**
 
 StoryVision 是本地优先的双模式 Web 工作台。它把「小说是不是改对了、画面是不是做对了、动作是不是拍对了」分开，让你在每一步都能检查、修改和确认。小说运动镜头保留 **Tela + MiniMax H3 FL2VA INT8 + pi‑H3 1.5 DWD**。
 
