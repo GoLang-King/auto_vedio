@@ -179,7 +179,7 @@ def check_freeze(path: Path, rep: QCReport) -> None:
         rep.add("冻结画面", FAIL, f"{hits} 处冻结，画面过于静止")
 
 
-def check_audio(path: Path, rep: QCReport) -> None:
+def check_audio(path: Path, rep: QCReport, *, allow_silent: bool = False) -> None:
     """音频电平：数字静音 / 削波 / 音量过低。"""
     r = subprocess.run(
         ["ffmpeg", "-hide_banner", "-i", str(path), "-af", "volumedetect",
@@ -197,7 +197,10 @@ def check_audio(path: Path, rep: QCReport) -> None:
         rep.add("音频电平", WARN, "取不到电平统计")
         return
     if mean <= -50:
-        rep.add("音频电平", FAIL, f"平均 {mean:.1f}dB，近乎数字静音", mean)
+        if allow_silent:
+            rep.add("音频电平", WARN, f"平均 {mean:.1f}dB（无配乐且无对白，按配置静音交付）", mean)
+        else:
+            rep.add("音频电平", FAIL, f"平均 {mean:.1f}dB，近乎数字静音", mean)
     elif mean <= -35:
         rep.add("音频电平", WARN, f"平均 {mean:.1f}dB，音量偏低", mean)
     else:
@@ -279,7 +282,7 @@ def check_keyframe_image(path: Path, rep: QCReport, *, label: str = "关键帧")
             f"{span:.0f}（>30 为真实画面）", span)
 
 
-def run_full_qc(video: Path, *, ass: Path | None = None, keyframes: list[Path] | None = None) -> QCReport:
+def run_full_qc(video: Path, *, ass: Path | None = None, keyframes: list[Path] | None = None, allow_silent: bool = False) -> QCReport:
     """完整内容质检。"""
     rep = QCReport(target=str(video))
     check_integrity(video, rep)
@@ -289,7 +292,7 @@ def run_full_qc(video: Path, *, ass: Path | None = None, keyframes: list[Path] |
     rep.add("持续黑屏", FAIL if black else PASS,
             "; ".join(issue.detail for issue in black) if black else "无 ≥0.6 秒的黑屏")
     check_freeze(video, rep)
-    check_audio(video, rep)
+    check_audio(video, rep, allow_silent=allow_silent)
     check_av_sync(video, rep)
     dur = 0.0
     p = subprocess.run(

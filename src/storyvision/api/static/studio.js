@@ -117,7 +117,18 @@ const ZH={planning:"生成分镜与提示词",prompts:"等待确认提示词",ru
 const LABELS={subject:"人物／主体",performance:"神态表演",set_design:"场景",light:"光影",optics:"镜头构图",render:"渲染质感",grade:"调色滤镜",continuity:"连续性",review:"复核意见"};
 function paint(r){
   const phase=r.phase && (ZH[r.phase] || r.phase);
-  status("novel-status",(ZH[r.status] || r.status)+(phase?" · "+phase:"")+(r.error?" · "+r.error:""),!!r.error);
+  let liveCount="";
+  if(r.status==="running" && r.plan?.bible?.shots?.length){
+    const total=r.plan.bible.shots.length;
+    if(r.phase==="keyframes"){
+      const kfDone=(r.assets?.keyframes || []).length;
+      const chDone=(r.assets?.characters || []).length;
+      liveCount=`（关键帧 ${kfDone}/${total}`+(chDone?`，定妆 ${chDone}`:"")+"）";
+    }else if(r.phase==="clips"){
+      liveCount=`（逐镜视频 ${(r.assets?.clips || []).length}/${total}）`;
+    }
+  }
+  status("novel-status",(ZH[r.status] || r.status)+(phase?" · "+phase:"")+liveCount+(r.error?" · "+r.error:""),!!r.error);
   const progress={planning:1,prompts:1,frames:2,clips:3,done:4,qc_failed:4,running:{keyframes:2,clips:3,export:4}[r.phase]}[r.status] || 0;
   [...$("steps").children].forEach((node,i)=>node.classList.toggle("active",i===progress));
   $("frames").hidden = r.status!=="prompts";

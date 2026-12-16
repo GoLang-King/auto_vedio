@@ -466,3 +466,26 @@ def test_redo_persists_seed_so_reexport_reuses_retaken_clip_without_gpu(monkeypa
     assert sources["S01"]["seed"] == 777777
 
 
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="需要 FFmpeg")
+def test_allow_silent_audio_qc_only_when_explicitly_opted_in(tmp_path):
+    """直接提示词 + audio_mode=original（无对白无配乐）允许静音交付为 WARN，但默认仍严格判 FAIL。"""
+    from storyvision.core.acceptance.quality import QCReport, check_audio
+
+    silent_mp4 = tmp_path / "silent.mp4"
+    subprocess.run(
+        ["ffmpeg", "-y", "-v", "error",
+         "-f", "lavfi", "-i", "testsrc2=s=192x320:d=2:r=24",
+         "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo:d=2",
+         "-c:v", "libx264", "-c:a", "aac", "-shortest", str(silent_mp4)],
+        check=True,
+    )
+    rep_strict = QCReport(target=str(silent_mp4))
+    check_audio(silent_mp4, rep_strict, allow_silent=False)
+    assert not rep_strict.ok
+
+    rep_opt = QCReport(target=str(silent_mp4))
+    check_audio(silent_mp4, rep_opt, allow_silent=True)
+    assert rep_opt.ok and any(c.status == "WARN" and c.name == "音频电平" for c in rep_opt.checks)
+
+
+

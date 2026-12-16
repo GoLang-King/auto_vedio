@@ -1105,7 +1105,9 @@ def _run_stages(
 
     # ---------- 9. QC（对交付版本做检查，不是对中间版本）----------
     t0 = time.monotonic()
-    qc = run_full_qc(deliverable, ass=ass_path, keyframes=list(rep.keyframes.values())[:4])
+    has_voice = any(shot_audio[sh.shot_id].items for sh in ordered)
+    allow_silent = (not opts.enable_audio_director) and (not has_voice)
+    qc = run_full_qc(deliverable, ass=ass_path, keyframes=list(rep.keyframes.values())[:4], allow_silent=allow_silent)
     qc_json = dirs["qc"] / "qc_report.json"
     grounded = sum(bool(shot.source_text and shot.source_text in story_text) for shot in ordered)
     qc.add("内容审片", "WARN", "技术检查不覆盖动作完成、道具连续、表演或叙事，输出仍待内容审片")
