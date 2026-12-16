@@ -31,7 +31,7 @@ DIRECTOR_SYSTEM = """你是资深影视导演兼分镜师。对给定小说片�
 4. motion 用英文，事件必须对应原文，角色/物体动作与运镜写在不同字段；重要动作优先固定机位。保持统一光线和材质，无冲突时用固定机位。
 5. duration 与镜头信息量匹配：特写 2-3s，全景 3-5s，单镜不超过 10s
 6. 以 cut 为主；只有时间跨度或情绪转折才用 fade 或 crossfade。反应与细节可短，关键事件给足时间，避免平均分配；画面表现的动作不逐句复述。
-7. narration 每镜不超过 25 个汉字（配音后约 4 秒），长段落拆到相邻镜头
+7. narration 每镜不超过 25 个汉字（配音后约 4 秒），长段落拆到相邻镜头；已有 dialogue 的镜头通常留空 narration，禁止旁白复述本镜台词
 8. 每镜最多 1 句 dialogue，台词多于一句时拆成多个镜头
 9. 每个镜头都从小说原文复制一段 source_text，不改标点；跨镜重复出现的道具要锁定形状、材质、颜色、尺寸和持有位置，不可凭空替换；写明场景中门窗、光源和固定陈设的方位基准；只输出 JSON，不要 markdown 围栏"""
 
@@ -46,7 +46,7 @@ def analyze_chapter(
     model: str | None = None,
     base_url: str | None = None,
     api_key: str | None = None,
-    max_retries: int = 2,
+    max_retries: int = 3,
     usage_out: dict | None = None,
     config_path=None,
     before_call: Callable | None = None,
@@ -60,28 +60,49 @@ def analyze_chapter(
 
     settings = llm_settings(config_path, model=model, base_url=base_url, api_key=api_key)
 
-    messages: list[dict[str, Any]] = [
+    base_messages: list[dict[str, Any]] = [
         {"role": "system", "content": DIRECTOR_SYSTEM},
         {"role": "user", "content": f"小说片段：\n\n{text}"},
     ]
     if director_context:
-        messages.append({"role": "user", "content": "制作要求和风格参考（只参考美术与镜头，不复制演员身份和剧情）："
-                         + json.dumps(director_context, ensure_ascii=False)})
+        base_messages.append(
+            {"role": "user", "content": "制作要求和风格参考（只参考美术与镜头，不复制演员身份和剧情）："
+             + json.dumps(director_context, ensure_ascii=False)})
     last_err: Exception | None = None
-    raw = ""
-    for _ in range(max_retries + 1):
+    retry_temperatures = (0.4, 0.55, 0.7, 0.8, 0.9)
+    for attempt in range(max_retries + 1):
+        messages = [dict(m) for m in base_messages]
+        if attempt:
+            # Re-ask from the clean context instead of feeding the broken JSON back:
+            # replaying a long malformed answer makes the small model copy its own
+            # mistake (duplicate shot_id / empty image_prompt) verbatim.
+            messages.append({
+                "role": "user",
+                "content": (
+                    f"上一次输出未通过校验：{str(last_err)[:500]}。"
+                    "请重新输出一份完整合法 JSON：镜头 3-8 个，shot_id 唯一且依次为 S01、S02…；"
+                    "每个镜头的 image_prompt、video_prompt 必须非空；"
+                    "source_text 必须从小说的原文逐字连续复制一小段（不改写、不加省略号）；"
+                    "至少 3 种不同景别。只输出 JSON。"
+                ),
+            })
         try:
             max_tokens = token_limit
             if before_call:
                 before_call(messages, max_tokens, settings)
             usage: dict = {}
-            raw = _chat(messages, **settings, temperature=0.4, usage_out=usage,
+            temperature = retry_temperatures[min(attempt, len(retry_temperatures) - 1)]
+            raw = _chat(messages, **settings, temperature=temperature, usage_out=usage,
                         max_tokens=max_tokens)
             if usage_out is not None:
-                usage_out.update(usage)
+                for key in ("prompt_tokens", "completion_tokens", "total_tokens"):
+                    usage_out[key] = int(usage_out.get(key) or 0) + int(usage.get(key) or 0)
+                usage_out["model"] = usage.get("model") or settings.get("model")
             if after_call and usage:
                 after_call(usage, settings)
             data = _extract_json(raw)
+            if isinstance(data, dict):
+                data = _normalize_shot_ids(data)
             bible = StoryBible.model_validate(data)
             _enforce_director_rules(bible)
             if strict_source:
@@ -93,12 +114,25 @@ def analyze_chapter(
             return bible
         except (ValidationError, ValueError, KeyError, json.JSONDecodeError) as e:
             last_err = e
-            messages.append({"role": "assistant", "content": raw})
-            messages.append({
-                "role": "user",
-                "content": f"上面输出不符合要求（{e}）。修正后只输出合法 JSON。",
-            })
     raise DirectorError(f"导演分析失败：{last_err}")
+
+
+def _normalize_shot_ids(data: dict) -> dict:
+    """Renumber duplicate/blank shot ids sequentially, preserving order.
+
+    A repeated ``S06`` is a mechanical slip that should not burn a retry; the
+    semantic fields still go through the full validator afterwards.
+    """
+    shots = data.get("shots")
+    if not isinstance(shots, list):
+        return data
+    ids = [str(s.get("shot_id") or "").strip() for s in shots if isinstance(s, dict)]
+    if not ids or (len(set(ids)) == len(ids) and all(ids)):
+        return data
+    for index, shot in enumerate(shots, 1):
+        if isinstance(shot, dict):
+            shot["shot_id"] = f"S{index:02d}"
+    return data
 
 
 def _enforce_director_rules(bible: StoryBible) -> None:

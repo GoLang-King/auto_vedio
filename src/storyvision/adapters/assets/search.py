@@ -10,7 +10,7 @@ import re
 from urllib.parse import urlencode, urlparse
 from urllib.request import Request, HTTPRedirectHandler, build_opener
 
-AGENT = "StoryVision/0.2 (https://github.com/JavaKing84/00_skiill_ku)"
+AGENT = "StoryVision/0.2 (https://github.com/JavaKing84/auto_vedio)"
 COMMONS = "https://commons.wikimedia.org/w/api.php"
 VIDEO = {".mp4", ".webm", ".ogv", ".mov", ".mkv"}
 IMAGE = {".jpg", ".jpeg", ".png", ".webp"}

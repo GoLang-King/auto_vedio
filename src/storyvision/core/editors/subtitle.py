@@ -52,9 +52,9 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Narration,{font},{narr_size},{narr_pri},&H000000FF,&H6A141414,&H50000000,0,0,0,0,100,100,1,0,1,1.45,1.8,2,{ml},{mr},{mv_bottom},1
-Style: Dialogue,{font},{dlg_size},{dlg_pri},&H000000FF,&H6A141414,&H50000000,-1,0,0,0,100,100,1,0,1,1.65,1.8,2,{ml},{mr},{mv_bottom},1
-Style: Title,{font},{title_size},&H00FFFFFF,&H000000FF,&H6A141414,&H50000000,-1,0,0,0,100,100,2,0,1,3,2,5,40,40,40,1
+Style: Narration,{font},{narr_size},{narr_pri},&H000000FF,&H180A0A0A,&H78000000,0,0,0,0,100,100,1,0,1,2.0,1.6,2,{ml},{mr},{mv_bottom},1
+Style: Dialogue,{font},{dlg_size},{dlg_pri},&H000000FF,&H180A0A0A,&H78000000,-1,0,0,0,100,100,1,0,1,2.2,1.6,2,{ml},{mr},{mv_bottom},1
+Style: Title,{font},{title_size},&H00FFFFFF,&H000000FF,&H180A0A0A,&H78000000,-1,0,0,0,100,100,2,0,1,2.8,1.8,8,{ml},{mr},{mv_top},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -85,7 +85,8 @@ def write_ass(
         narr_pri=narration_color,
         dlg_pri=dialogue_color,
         ml=int(width * 0.06), mr=int(width * 0.06),
-        mv_bottom=int(height * 0.11),
+        mv_bottom=int(height * 0.115),
+        mv_top=int(height * 0.14),
     )
     rows: list[str] = []
     for c in cues:
@@ -107,32 +108,77 @@ def _safe_text(text: str) -> str:
     return text.translate(str.maketrans({"{": "｛", "}": "｝", "\\": "＼", "\r": ""})).replace("\n", r"\N")
 
 
-def _wrap_text(text: str, max_units: int = 28) -> str:
-    """Hard-wrap subtitles to fit the safe area of a 9:16 frame.
+_BREAK_AFTER = set("，。！？；：、,.!?;:")
+_NO_LINE_START = set("，。！？；：、”’）】》,.!?;:)]")
 
-    CJK glyphs occupy roughly twice the width of Latin letters. 28 units
-    corresponds to at most 14 Han characters at the current ASS font size.
-    """
+
+def _char_units(ch: str) -> int:
+    return 2 if east_asian_width(ch) in "WF" else 1
+
+
+def _text_units(text: str) -> int:
+    return sum(_char_units(c) for c in text)
+
+
+def _wrap_text(text: str, max_units: int = 28) -> str:
+    """Wrap subtitles for 9:16 safe area with CJK punctuation-aware balanced line breaks."""
     lines: list[str] = []
-    for paragraph in text.replace("\r", "").split("\n"):
-        row = ""
-        units = 0
-        for char in paragraph:
-            size = 2 if east_asian_width(char) in "WF" else 1
-            if row and units + size > max_units:
-                lines.append(row.strip())
-                row, units = "", 0
-            row += char
-            units += size
-        lines.append(row.strip())
+    for raw_para in text.replace("\r", "").split("\n"):
+        para = raw_para.strip()
+        if not para:
+            lines.append("")
+            continue
+        if _text_units(para) <= max_units:
+            lines.append(para)
+            continue
+        rem = para
+        while _text_units(rem) > max_units:
+            total_u = _text_units(rem)
+            # 当剩余内容刚好可分两行时，目标宽度取半，避免尾部出现 1-2 字孤字换行
+            target = (total_u + 1) // 2 if total_u <= max_units * 2 else max_units
+            # 找出在 max_units 内的最合理切分点：优先靠近 target 的标点后断行
+            best_idx = -1
+            best_score = 10**9
+            u = 0
+            for idx, ch in enumerate(rem, 1):
+                u += _char_units(ch)
+                if u > max_units:
+                    break
+                if idx < len(rem) and rem[idx] in _NO_LINE_START:
+                    continue
+                tail_u = total_u - u
+                # 尽量避免留出 <=4 单位（1-2 个汉字）的孤尾
+                if tail_u <= 4 and total_u <= max_units * 2:
+                    continue
+                is_punct = ch in _BREAK_AFTER
+                dist = abs(u - target)
+                score = dist - (6 if is_punct else 0)
+                if score < best_score:
+                    best_score = score
+                    best_idx = idx
+            if best_idx <= 0:
+                # 兜底：按 max_units 硬切，但避开行首标点
+                u = 0
+                best_idx = 1
+                for idx, ch in enumerate(rem, 1):
+                    if u + _char_units(ch) > max_units:
+                        break
+                    u += _char_units(ch)
+                    best_idx = idx
+                while best_idx > 1 and best_idx < len(rem) and rem[best_idx] in _NO_LINE_START:
+                    best_idx -= 1
+            lines.append(rem[:best_idx].strip())
+            rem = rem[best_idx:].strip()
+        if rem:
+            lines.append(rem)
     return "\n".join(lines)
 
 
-def add_title_card(ass_path: Path, text: str, *, width: int, height: int, dur: float = 2.5) -> None:
-    """在 ASS 末尾追加片头标题，供成片开头使用。"""
+def add_title_card(ass_path: Path, text: str, *, width: int, height: int, dur: float = 2.2) -> None:
+    """在 ASS 末尾追加片头标题（位于顶部安全区，不遮挡中央主体）。"""
     line = (
         f"Dialogue: 0,{_ts_ass(0.22)},{_ts_ass(0.22 + dur)},Title,,0,0,0,,"
-        + r"{ad(350,350)}" + _safe_text(text)
+        + r"{\fad(350,350)}" + _safe_text(text)
     )
     with ass_path.open("a", encoding="utf-8") as f:
         f.write(line + "\n")

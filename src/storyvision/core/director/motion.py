@@ -37,5 +37,6 @@ def compile_motion(shot: Shot, bible: StoryBible, *, seconds: float, tail: bool 
     if tail:
         parts.append("End on the provided end frame. Use one plausible continuous motion between the two states.")
     parts.append(f"Consistent visual treatment: {bible.look.prompt() if bible.look else bible.style or 'natural texture, no artificial gloss'}."
-                 " No cuts, no new props, no text.")
+                 " Keep key light direction, color temperature, facial identity, and prop geometry locked without flicker."
+                 " One single clear physical action, no scene jumps, no cuts, no new props, no text.")
     return "\n".join(parts)

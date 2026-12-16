@@ -20,7 +20,7 @@ import shutil
 import threading
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
@@ -117,9 +117,15 @@ class MaterialTask(BaseModel):
     style_route: str = "auto"
     style_notes: str = Field(default="", max_length=3500)
     media_bin: str = ""
+    audio_mode: Literal["auto", "track", "original"] = "auto"
+    music_id: str = Field(default="", max_length=32)
+    media_clip_ids: list[str] = Field(default_factory=list, max_length=12)
 
 
 def _run_material(task_id: str, body: MaterialTask) -> None:
+    from storyvision.adapters.assets.search import Asset
+    from storyvision.adapters.crawlers import movies as movie_source
+    from storyvision.adapters.crawlers.music import audio_selection
     from storyvision.core.pipeline.material_edit import edit_material, plan_edit
     wd = _workdir(task_id)
     with _lock:
@@ -131,22 +137,62 @@ def _run_material(task_id: str, body: MaterialTask) -> None:
         style = read_references(refs, body.style_notes)
         if not refs and body.style_route != "auto":
             style = {**(style or {}), "style_route": route_context(body.style_route)}
-        local = Path(body.library) if body.library else None
-        max_beats = None
-        available_media = []
-        if not body.commons:
-            from storyvision.core.pipeline.media_index import index_local_media
-            assets = index_local_media(local, own=body.own) if local else []
-            max_beats = len(assets)
-            import json
-            index = json.loads((local / "assets.json").read_text("utf-8")) if local and (local / "assets.json").is_file() else {}
-            available_media = [{"id": f"A{i:02}", "title": a.title, "keywords": a.keywords}
-                               | {"caption_zh": index.get(a.path.relative_to(local).as_posix(), {}).get("caption_zh", "")}
-                               for i, a in enumerate(assets, 1)]
-        plan = plan_edit(body.topic, planner=body.planner, style=style,
-                         max_beats=max_beats, available_media=available_media)
-        report = edit_material(plan, wd, local=local,
-                               own=body.own, commons=body.commons, reference_style=style)
+        audio = audio_selection(body.audio_mode, body.music_id)
+
+        def make_brief(max_beats: int | None, available_media: list[dict]):
+            try:
+                return plan_edit(body.topic, planner=body.planner, style=style,
+                                 max_beats=max_beats, available_media=available_media)
+            except Exception as exc:  # noqa: BLE001 - an unreachable LLM relay must not kill the edit
+                if body.planner != "llm":
+                    raise
+                (wd / "planner_fallback.txt").write_text(
+                    f"LLM 规划不可用，已回退为固定分段：{str(exc)[:500]}", "utf-8")
+                return plan_edit(body.topic, planner="template", style=style,
+                                 max_beats=max_beats, available_media=available_media)
+
+        extra_assets: list[Asset] = []
+        for clip_id in body.media_clip_ids:
+            rec = movie_source.resolve_clip(clip_id)
+            snippet = str(rec.get("snippet") or rec.get("title") or "")
+            extra_assets.append(Asset(
+                title=str(rec.get("title") or "电影片段")[:120],
+                provider="movie_clip", kind="video", license="user-selected",
+                page=str(rec.get("source_url") or ""), author=str(rec.get("uploader") or ""),
+                path=Path(rec["path"]), width=int(rec.get("width") or 0),
+                height=int(rec.get("height") or 0), duration=float(rec.get("duration") or 0),
+                keywords=snippet[:500],
+            ))
+        if extra_assets:
+            # Downloaded movie clips selected in the UI become the edit source; each becomes one beat.
+            available_media = [
+                {"id": f"X{i:02}", "title": asset.title, "keywords": asset.keywords,
+                 "caption_zh": str(movie_source.resolve_clip(body.media_clip_ids[i - 1]).get("snippet") or "")[:60]}
+                for i, asset in enumerate(extra_assets, 1)
+            ]
+            plan = make_brief(len(extra_assets), available_media)
+            report = edit_material(
+                plan, wd, local=None, own=body.own, commons=False, reference_style=style,
+                extra_assets=extra_assets, audio_mode=audio["audio_mode"], bgm_path=audio["bgm_path"],
+            )
+        else:
+            local = Path(body.library) if body.library else None
+            max_beats = None
+            available_media = []
+            if not body.commons:
+                from storyvision.core.pipeline.media_index import index_local_media
+                assets = index_local_media(local, own=body.own) if local else []
+                max_beats = len(assets)
+                import json
+                index = json.loads((local / "assets.json").read_text("utf-8")) if local and (local / "assets.json").is_file() else {}
+                available_media = [{"id": f"A{i:02}", "title": a.title, "keywords": a.keywords}
+                                   | {"caption_zh": index.get(a.path.relative_to(local).as_posix(), {}).get("caption_zh", "")}
+                                   for i, a in enumerate(assets, 1)]
+            plan = make_brief(max_beats, available_media)
+            report = edit_material(
+                plan, wd, local=local, own=body.own, commons=body.commons, reference_style=style,
+                audio_mode=audio["audio_mode"], bgm_path=audio["bgm_path"],
+            )
     except Exception as e:
         with _lock:
             _jobs[task_id].update(status="failed", error=str(e)[:800])
@@ -168,6 +214,26 @@ def create_material(body: MaterialTask) -> dict:
         raise HTTPException(422, "风格路线无效")
     read_references(body.references or ([{"id": body.reference_id, "role": "overall"}] if body.reference_id else []),
                     body.style_notes)
+    from storyvision.adapters.crawlers.base import CrawlerError
+    from storyvision.adapters.crawlers import movies as movie_source
+    from storyvision.adapters.crawlers.music import audio_selection
+    try:
+        audio = audio_selection(body.audio_mode, body.music_id)
+    except CrawlerError as exc:
+        raise HTTPException(exc.status_code, exc.message) from exc
+    body.audio_mode, body.music_id = audio["audio_mode"], audio["music_id"]
+    if body.media_clip_ids:
+        if body.media_bin:
+            raise HTTPException(422, "已选电影片段与上传素材请二选一")
+        unique_clips = list(dict.fromkeys(body.media_clip_ids))
+        if len(unique_clips) < 2:
+            raise HTTPException(422, "请至少选择 2 段已下载的电影片段用于自动剪辑")
+        body.media_clip_ids = unique_clips
+        for clip_id in unique_clips:
+            try:
+                movie_source.resolve_clip(clip_id)
+            except CrawlerError as exc:
+                raise HTTPException(exc.status_code, exc.message) from exc
     if body.media_bin:
         from storyvision.api.material_bin import bin_path
         body.library = str(bin_path(body.media_bin).resolve())
@@ -187,10 +253,14 @@ def material_detail(task_id: str) -> dict:
     if not (wd / "material_request.json").is_file():
         raise HTTPException(404, "素材任务不存在")
     report = _read_json(wd / "report.json")
+    raw_req = _read_json(wd / "material_request.json") or {}
     with _lock:
         info = dict(_jobs.get(task_id, {}))
     info.setdefault("status", ("done" if report["qc"] == "PASS" else "qc_failed") if report else "interrupted")
-    return {**info, "report": report, "edl": _read_json(wd / "edl.json")}
+    return {**info, "report": report, "edl": _read_json(wd / "edl.json"),
+            "audio": {"audio_mode": raw_req.get("audio_mode", "auto"),
+                      "music_id": raw_req.get("music_id", ""),
+                      "media_clip_ids": raw_req.get("media_clip_ids", [])}}
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -211,12 +281,23 @@ def health() -> dict:
     out: dict[str, Any] = {"ok": True, "config_path": str(Path("storyvision.yaml").resolve())}
     try:
         tela = registry.get("video_backend", "tela")()
-        out["tela"] = {"bin": tela.tela_bin, "health": tela.health()}
+        out["tela"] = {
+            "bin": tela.tela_bin,
+            "health": tela.health(),
+            "mode": getattr(tela, "mode", "cli"),
+            "api_url": getattr(tela, "api_url", None),
+        }
+        if getattr(tela, "mode", "") == "http":
+            out["tela"].update({
+                "ready": out["tela"]["health"],
+                "service": tela.http_client().service_status(include_jobs=False),
+            })
     except Exception as e:
         out["tela"] = {"error": str(e)}
     try:
         img = registry.get("image_backend", "tela")()
-        out["image_backend"] = {"name": img.name, "health": img.health()}
+        out["image_backend"] = {"name": img.name, "health": img.health(),
+                                "mode": getattr(img, "mode", "cli")}
     except Exception as e:
         out["image_backend"] = {"error": str(e)}
     try:
@@ -231,6 +312,14 @@ def health() -> dict:
     out["ffmpeg"] = shutil.which("ffmpeg") is not None
     out["budget_cny"] = (cfg.get("pricing") or {}).get("budget_cny")
     return out
+
+
+@app.get("/api/inference/status")
+def inference_status() -> dict:
+    """本地 Tela + pi-H3 1.5 推理服务真实状态（工作台状态面板数据源）。"""
+    from storyvision.api.inference_status import collect_inference_status
+
+    return collect_inference_status()
 
 
 @app.post("/api/tasks")
@@ -309,13 +398,13 @@ def task_detail(task_id: str) -> dict:
     except Exception:
         pass
 
-    def listing(sub: str, exts: tuple[str, ...]) -> list[str]:
+    def listing(sub: str, exts: tuple[str, ...], *, min_bytes: int = 1000) -> list[str]:
         d = wd / sub
         if not d.is_dir():
             return []
         return sorted(
             str(p.relative_to(wd)) for p in d.iterdir()
-            if p.suffix.lower() in exts and p.stat().st_size > 1000
+            if p.suffix.lower() in exts and p.stat().st_size >= min_bytes
         )
 
     return {
@@ -338,7 +427,7 @@ def task_detail(task_id: str) -> dict:
             "clips": listing("generated_clips", (".mp4",)),
             "final": listing("final", (".mp4",)),
             "cover": listing("cover", (".jpg", ".png")),
-            "subtitles": listing("subtitles", (".ass", ".srt")),
+            "subtitles": listing("subtitles", (".ass", ".srt"), min_bytes=1),
             "audio": listing("audio", (".wav", ".mp3")),
         },
         "qc": qc,
@@ -446,11 +535,29 @@ def studio_css():
     return FileResponse(STATIC / "studio.css", media_type="text/css")
 
 
+@app.get("/crawler.js")
+def crawler_script():
+    return FileResponse(STATIC / "crawler.js", media_type="text/javascript")
+
+
+@app.get("/crawler.css")
+def crawler_css():
+    return FileResponse(STATIC / "crawler.css", media_type="text/css")
+
+
+from storyvision.adapters.crawlers.base import CrawlerError
+from storyvision.api.crawlers import router as crawler_router
 from storyvision.api.studio import router as studio_router
 from storyvision.api.material_bin import router as media_router
 
 app.include_router(studio_router)
 app.include_router(media_router)
+app.include_router(crawler_router)
+
+
+@app.exception_handler(CrawlerError)
+def on_crawler_error(_req, exc: CrawlerError):
+    return JSONResponse(status_code=exc.status_code, content={"detail": exc.message})
 
 
 def main() -> None:  # pragma: no cover - 入口

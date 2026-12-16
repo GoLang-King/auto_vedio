@@ -1,11 +1,11 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>StoryVision · 使用指南</title><link rel="stylesheet" href="./site.css"></head><body>
-<header><a href="#top" class="brand">STORY<span>VISION</span> <small>使用指南</small></a><a href="https://github.com/JavaKing84/00_skiill_ku">GitHub ↗</a></header>
+<header><a href="#top" class="brand">STORY<span>VISION</span> <small>使用指南</small></a><a href="https://github.com/JavaKing84/auto_vedio">GitHub ↗</a></header>
 <div class="layout"><aside><b>上手</b><a href="#top">产品概览</a><a href="#install">安装与启动</a><a href="#novel">小说生视频</a><a href="#prompt">直接用提示词</a><a href="#reference">使用多段参考片</a><a href="#edit">AI 自动剪辑</a><b>进阶</b><a href="#models">切换文本与视觉模型</a><a href="#gpu">确认独显与 Tela</a><a href="#review">逐镜检查和返工</a><a href="#problems">常见问题</a><a href="#limits">当前能力边界</a></aside>
 <main id="top"><p class="eyebrow">STORYVISION / 本地优先创作工作台</p><h1>先看分镜，再拍短剧。</h1><p class="lead">这份教程按你在 Web 界面里会看见的按钮来写：两种制作入口、可选多参考片、逐镜提示词、关键帧、Tela 视频和成片，分开检查。</p>
 <div class="notice">文档站只教你使用本机产品。真正的 Web 工作台在你的电脑上：<code>http://127.0.0.1:8767/</code>。GitHub Pages 不会运行 Tela，也不会读取你本机素材。</div>
 <section><h2>你可以做什么</h2><div class="cards"><article><h3>小说生视频</h3><p>小说 → 分镜与细节提示词 → 人物/场景/关键帧 → Tela + pi‑H3 视频 → 配音、字幕、成片。每个节点都有检查点。</p></article><article><h3>AI 自动剪辑</h3><p>输入主题，上传自己的图或视频；系统规划片段、选镜、裁切、调色、混音并给出来源与时间线。</p></article><article><h3>参考片与风格路线</h3><p>参考片可以不传。没参考时选视觉路线；上传时可给不同视频指定人物、光影、运镜、调色等职责。</p></article></div></section>
-<section id="install"><h2>1. 安装与启动</h2><p>项目需要 Python 3.10+、FFmpeg、ffprobe、中文字体。本机完整小说模式还需要 Tela、权重及能够响应的文本模型；素材剪辑的固定模板模式不要求 GPU。</p><pre><code>git clone https://github.com/JavaKing84/00_skiill_ku.git
-cd 00_skiill_ku
+<section id="install"><h2>1. 安装与启动</h2><p>项目需要 Python 3.10+、FFmpeg、ffprobe、中文字体。本机完整小说模式还需要 Tela、权重及能够响应的文本模型；素材剪辑的固定模板模式不要求 GPU。</p><pre><code>git clone https://github.com/JavaKing84/auto_vedio.git
+cd auto_vedio
 python3 -m venv .venv
 .venv/bin/pip install -e '.[web]'
 ./run_demo.sh web</code></pre><p>浏览器打开 <code>http://127.0.0.1:8767/</code>。首次尝试先从一段短小说、标准 480×864 开始。界面默认监听本机地址。</p><figure><img src="./assets/01-input.png" alt="StoryVision 小说输入与风格路线界面"><figcaption>真实浏览器截图：小说输入、风格路线与两条创作入口。</figcaption></figure></section>
@@ -29,5 +29,5 @@ nvidia-smi --query-compute-apps=pid,process_name,used_gpu_memory --format=csv</c
 <section id="review"><h2>8. 看不满意时，先定位是哪一环</h2><table><thead><tr><th>看到的问题</th><th>处理位置</th></tr></thead><tbody><tr><td>情节没冲突、分镜单调</td><td>回到小说与导演要求，重新做分镜。</td></tr><tr><td>人物、道具、灯具画错</td><td>改图片提示词，重做对应关键帧，再重做该镜视频。</td></tr><tr><td>静图好但动作僵或变形</td><td>改视频提示词中的主动作、机位和末态，只重做这一镜。成片导出后也能回到镜头卡返工，再重新导出。</td></tr><tr><td>跨镜风格飘</td><td>查看视觉路线、参考片职责、角色和场景档案。</td></tr><tr><td>字幕、配音、成片节奏差</td><td>对照逐镜片段和最终合成定位后期问题。</td></tr></tbody></table><figure><img src="./assets/03-keyframes.png" alt="关键帧逐张审看"><figcaption>真实浏览器截图：角色、场景与关键帧检查。</figcaption></figure></section>
 <section id="problems"><h2>9. 常见问题</h2><details><summary>为什么状态显示已完成，成片仍不满意？</summary><p>技术质检只检查解码、黑帧、音频与字幕等。人物表演、动作因果、审美和叙事质量仍需逐镜审看。优先从关键帧开始定位。</p></details><details><summary>为什么上传参考片后未看见人物细节？</summary><p>先检查抽样帧中是否有人，再检查视觉模型是否已配置、页面是否显示 visual reading。仅色盘统计不会推断人物建模。</p></details><details><summary>浏览器关掉后任务是否消失？</summary><p>任务在本机后台运行，文件与阶段记录保存在 <code>artifacts/web</code> 或 <code>STORYVISION_WEB_DIR</code> 指定目录。页面的制作记录可以重新打开。GPU 阶段请等待完成后再重启服务。</p></details><details><summary>1080p 是原生生成吗？</summary><p>当前 8GB 本地路线主要生成 480×864；720p/1080p 是放大输出，不会凭空增加纹理细节。</p></details></section>
 <section id="limits"><h2>10. 当前能力边界</h2><ul><li>参考片分析是「拆解并迁移可描述风格」，不是 MiniMax Design 的完整多模态参考视频模型，也不保证同脸或像素级复刻。</li><li>直接提示词入口是单镜；多镜请用小说改编入口，或在镜头页逐个打磨。</li><li>本机 8GB 显存的 FL2VA + pi‑H3 在复杂多人动作、手部和高清纹理上仍可能失败。</li><li>自动剪辑会整理素材、调色、导出，但不会把普通实拍素材变成指定动画人物。</li></ul></section>
-<footer>StoryVision · 文档页面静态托管于 GitHub Pages。<a href="https://github.com/JavaKing84/00_skiill_ku/blob/develop/README.md">查看工作原理</a></footer>
+<footer>StoryVision · 文档页面静态托管于 GitHub Pages。<a href="https://github.com/JavaKing84/auto_vedio/blob/develop/README.md">查看工作原理</a></footer>
 </main></div></body></html>

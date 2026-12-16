@@ -22,6 +22,11 @@ _DEFAULTS: dict[str, Any] = {
         "checkpoint": "minimax_h3_fl2va_pruned_int8_convrot.safetensors",
         "dwd_adapter": "pi_h3_1_5_2step_dwd_adapter_int8_convrot.safetensors",
         "steps": 2,
+        # 本地常驻 Tela HTTP 推理服务（tela serve，开机由 deploy/tela-serve.service 启动）
+        "api_url": "http://127.0.0.1:8765",
+        # http = 调用常驻推理服务并复用显存；cli = 兼容旧独立 tela render 子进程
+        "mode": "http",
+        "api_timeout_s": 1800,
     },
     "storage": {"db": "storyvision.db", "artifacts": "./out"},
     "budget": {"max_retries_per_shot": 3, "max_cost_per_chapter": 1.0},

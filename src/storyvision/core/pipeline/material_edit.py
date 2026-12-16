@@ -7,6 +7,8 @@ import json
 import math
 from pathlib import Path
 import re
+import subprocess
+import wave
 from urllib.error import URLError
 
 from pydantic import BaseModel, Field
@@ -81,9 +83,22 @@ def plan_edit(topic: str, *, planner: str = "template", style: dict | None = Non
     query = next((q for k, q in tags.items() if k in topic), topic)
     pace = ((style or {}).get("measured") or {}).get("median_shot_seconds")
     scale = min(1.35, max(.65, pace / 3.5)) if pace else 1.0
+    if available_media:
+        # One beat per user-supplied clip, up to five, so downloaded movie clips
+        # and local libraries are actually used instead of a fixed three-beat plan.
+        count = max(2, min(5, len(available_media)))
+        if max_beats is not None:
+            count = min(count, max_beats)
+        seconds_by_count = {
+            1: (3.5,), 2: (3.5, 4.0), 3: (3.5, 2.25, 4.25),
+            4: (3.5, 2.25, 3.0, 4.25), 5: (3.5, 2.25, 2.5, 3.0, 4.25),
+        }
+        seconds = seconds_by_count.get(count, (3.5, 2.25, 4.25))[:count]
+    else:
+        seconds = (3.5, 2.25, 4.25)
     result = EditBrief(title=topic, beats=[
-        Beat(query=query, seconds=max(2, round(seconds * scale, 2)))
-        for seconds in (3.5, 2.25, 4.25)
+        Beat(query=query, seconds=max(2, round(sec * scale, 2)))
+        for sec in seconds
     ])
     if max_beats is not None and len(result.beats) > max_beats:
         result.beats = [result.beats[0], result.beats[-1]]
@@ -161,20 +176,95 @@ def _content_hash(path: Path) -> str:
     return out.hexdigest()
 
 
+
+def _has_audio_stream(path: Path) -> bool:
+    try:
+        return any(s.get("codec_type") == "audio" for s in ed.probe_streams(path))
+    except Exception:
+        return False
+
+
+def _silence_wav(out: Path, seconds: float) -> None:
+    out.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run([
+        "ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
+        "-t", f"{max(0.05, seconds):.3f}", "-c:a", "pcm_s16le", str(out),
+    ], check=True, capture_output=True)
+
+
+def _segment_audio(src: Path, kind: str, start: float, seconds: float, out: Path) -> None:
+    """Extract one clip's original audio, padded/cropped to its timeline duration."""
+    if kind == "image" or not _has_audio_stream(src):
+        _silence_wav(out, seconds)
+        return
+    out.parent.mkdir(parents=True, exist_ok=True)
+    proc = subprocess.run([
+        "ffmpeg", "-y", "-v", "error", "-ss", f"{max(0.0, start):.3f}", "-i", str(src),
+        "-vn", "-af", f"apad=whole_dur={seconds:.3f},atrim=0:{seconds:.3f}",
+        "-t", f"{seconds:.3f}", "-ac", "2", "-ar", "48000", "-c:a", "pcm_s16le", str(out),
+    ], capture_output=True, text=True, errors="replace")
+    if proc.returncode != 0 or not out.is_file() or out.stat().st_size < 100:
+        _silence_wav(out, seconds)
+
+
+def _concat_wavs(parts: list[Path], out: Path) -> None:
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with wave.open(str(out), "wb") as dst:
+        dst.setnchannels(2)
+        dst.setsampwidth(2)
+        dst.setframerate(48000)
+        for part in parts:
+            with wave.open(str(part), "rb") as src:
+                dst.writeframes(src.readframes(src.getnframes()))
+
+
+def _build_original_audio(rows: list[dict], workdir: Path, out: Path, voice_path: Path | None = None) -> Path:
+    """No-BGM mode: keep each clip's native sound and concatenate it on the picture timeline."""
+    audio_dir = workdir / "audio" / "original"
+    audio_dir.mkdir(parents=True, exist_ok=True)
+    parts: list[Path] = []
+    for index, row in enumerate(rows, 1):
+        part = audio_dir / f"{index:02}.wav"
+        _segment_audio(Path(row["path"]), str(row["kind"]), float(row["start"]), float(row["seconds"]), part)
+        parts.append(part)
+    raw = audio_dir / "original_raw.wav"
+    _concat_wavs(parts, raw)
+    if voice_path and voice_path.is_file() and voice_path.stat().st_size > 100:
+        mixed = audio_dir / "original_with_voice.wav"
+        proc = subprocess.run([
+            "ffmpeg", "-y", "-v", "error", "-i", str(raw), "-i", str(voice_path),
+            "-filter_complex", "[0:a][1:a]amix=inputs=2:duration=first:normalize=0[a]",
+            "-map", "[a]", "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le", str(mixed),
+        ], capture_output=True, text=True, errors="replace")
+        if proc.returncode == 0 and mixed.is_file():
+            mixed.replace(out)
+            return out
+    raw.replace(out)
+    return out
+
 def edit_material(brief: EditBrief, workdir: Path, *, local: Path | None = None,
                   own: bool = False, commons: bool = True, width: int = 480, height: int = 864,
-                  voice: bool = False, reference_style: dict | None = None) -> dict:
-    if not commons and local is None:
-        raise ValueError("需选择本地素材或 Wikimedia")
+                  voice: bool = False, reference_style: dict | None = None,
+                  extra_assets: list[Asset] | None = None,
+                  audio_mode: str = "auto", bgm_path: str = "") -> dict:
+    audio_mode = (audio_mode or "auto").strip().lower()
+    if audio_mode not in {"auto", "track", "original"}:
+        raise ValueError("audio_mode 应为 auto / track / original")
+    local_files = local_assets(local, own=own) if local else []
+    extras = list(extra_assets or [])
+    if not commons and not local_files and not extras:
+        raise ValueError("需选择本地素材、已下载片段或 Wikimedia")
     workdir = workdir.resolve()
     if local and workdir.is_relative_to(local.resolve()):
         raise ValueError("输出目录应放在素材库之外")
     media = workdir / "segments"
     media.mkdir(parents=True, exist_ok=True)
     (workdir / "brief.json").write_text(brief.model_dump_json(indent=2), "utf-8")
-    files = local_assets(local, own=own) if local else []
-    named_files = {f"A{i:02}": asset for i, asset in enumerate(files, 1)}
+    files = local_files + extras
+    named_files = {f"A{i:02}": asset for i, asset in enumerate(local_files, 1)}
+    named_files.update({f"X{i:02}": asset for i, asset in enumerate(extras, 1)})
     playlist, selected, cues, timings, issues = [], [], [], [], []
+    audio_sources: list[dict] = []
     queries: dict[tuple[str, str], list[Asset]] = {}
     seen = set()
     cursor = 0.
@@ -221,11 +311,14 @@ def edit_material(brief: EditBrief, workdir: Path, *, local: Path | None = None,
                                source_sha256=_content_hash(path),
                                start_in_source=start, end_in_source=round(start + used, 3),
                                timeline_in=round(cursor, 3), timeline_out=round(cursor + seconds, 3),
-                               transform="裁切/竖屏重构/重编码/替换原声", candidates=contenders,
+                               transform="裁切/竖屏重构/重编码/" + (
+                                   "保留原声" if audio_mode == "original" else "替换原声"),
+                               candidates=contenders,
                                local_name=asset.path.name if asset.path else None)
                     selected.append(row)
                     seen.add(str(asset.path or asset.url))
                     playlist.append(segment)
+                    audio_sources.append({"path": path, "kind": kind, "start": start, "seconds": seconds})
                     if beat.caption.strip() and not _template_caption(beat.caption):
                         cues.append(Cue(cursor + .05, cursor + seconds - .05, beat.caption))
                     timings.append(ShotTiming(shot_id=f"M{n:02}", start=cursor, dur=seconds,
@@ -244,8 +337,10 @@ def edit_material(brief: EditBrief, workdir: Path, *, local: Path | None = None,
     def dump(name: str, data: dict) -> None:
         (workdir / name).write_text(json.dumps(data, ensure_ascii=False, indent=2), "utf-8")
 
-    dump("edl.json", {"title": brief.title, "timeline": selected, "search_notes": issues, "reference_style": reference_style})
-    credits = ["素材署名 · 已剪辑并重新配乐", ""]
+    dump("edl.json", {"title": brief.title, "timeline": selected, "search_notes": issues,
+                      "reference_style": reference_style,
+                      "audio": {"mode": audio_mode, "bgm": Path(bgm_path).name if bgm_path else ""}})
+    credits = ["素材署名 · 已剪辑" + ("（保留视频原声，不配乐）" if audio_mode == "original" else "并重新配乐"), ""]
     for a in selected:
         credits += [f"{a['index']}. {a['title']} — {a['author'] or '未提供署名'}",
                     f"   {a['license']} {a['license_url']}".rstrip(),
@@ -264,12 +359,31 @@ def edit_material(brief: EditBrief, workdir: Path, *, local: Path | None = None,
                 raise RuntimeError(f"第 {n} 镜配音超出显示区间，请增加该镜时长或缩短字幕")
             voice_tracks.append((Path(audio["path"]), cue.start))
     narration = ed.place_audio_tracks(voice_tracks, workdir / "voice.wav", total_dur=cursor)
-    audio_dir = AudioDirector(workdir, allow_synth_music=False, ambience_rms_db=-23.)
-    plan = audio_dir.plan(timings)
-    plan.clamp(cursor)
     audio = workdir / "mix.wav"
-    mix = audio_dir.render(plan, narration, audio)
-    dump("mix.json", mix)
+    loudnorm = True
+    if audio_mode == "original":
+        # No BGM: keep the selected clips' own audio (and optional narration) sample-aligned.
+        _build_original_audio(audio_sources, workdir, audio, narration if voice else None)
+        mix = {"mode": "original", "source": "clip-native-audio", "output": str(audio)}
+        dump("mix.json", mix)
+        loudnorm = False
+    elif audio_mode == "track":
+        if not (bgm_path and Path(bgm_path).is_file()):
+            raise ValueError("所选配乐文件不存在，请重新搜索并选用")
+        audio_dir = AudioDirector(workdir, bgm_path=bgm_path, allow_synth_music=False,
+                                  music_rms_db=-18.0, ambience_rms_db=-42.0, sfx_peak_db=-22.0)
+        plan = audio_dir.plan(timings)
+        plan.clamp(cursor)
+        mix = audio_dir.render(plan, narration, audio)
+        mix.update(audio_mode="track", bgm_filename=Path(bgm_path).name)
+        dump("mix.json", mix)
+    else:
+        audio_dir = AudioDirector(workdir, allow_synth_music=False, ambience_rms_db=-23.)
+        plan = audio_dir.plan(timings)
+        plan.clamp(cursor)
+        mix = audio_dir.render(plan, narration, audio)
+        mix["audio_mode"] = "auto"
+        dump("mix.json", mix)
     title_only = not cues
     ass = write_ass(cues, workdir / "subtitle.ass", width=width, height=height)
     if title_only:
@@ -277,12 +391,14 @@ def edit_material(brief: EditBrief, workdir: Path, *, local: Path | None = None,
         add_title_card(ass, brief.title, width=width, height=height, dur=sec)
         cues = [Cue(.22, .22+sec, brief.title)]
     write_srt(cues, workdir / "subtitle.srt")
-    final = ed.mux_final(video, audio, ass, workdir / "material-edit.mp4")
+    final = ed.mux_final(video, audio, ass, workdir / "material-edit.mp4", loudnorm=loudnorm)
     qc = run_full_qc(final, ass=ass)
     qc.write(workdir / "qc.json", workdir / "qc.md")
     rep = {"title": brief.title, "final": str(final), "qc": "PASS" if qc.ok else "FAIL",
            "shots": len(selected), "duration_s": ed.probe_duration(final),
            "edl": "edl.json", "credits": "credits.txt", "subtitle": "subtitle.srt",
+           "audio_mode": audio_mode,
+           "bm": Path(bgm_path).name if (audio_mode == "track" and bgm_path) else "",
            "publish_ready": qc.ok, "content_review": "needs_review", "published": False}
     dump("report.json", rep)
     dump("manifest.json", {"files": {key: _content_hash(workdir / key) for key in (

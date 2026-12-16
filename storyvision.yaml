@@ -25,6 +25,12 @@ tela:
   # pi-H3 1.5 2-step DWD adapter：跳过 Video VAE 解码，8GB 显存关键
   dwd_adapter: pi_h3_1_5_2step_dwd_adapter_int8_convrot.safetensors
   steps: 2
+  # 常驻 Tela HTTP 推理服务（tela serve，开机由 deploy/tela-serve.service 启动）
+  api_url: http://127.0.0.1:8765
+  # http = 与常驻服务通信并复用已加载模型（默认，禁止并行再起 tela render 抢显存）
+  # cli  = 兼容旧模式：每个请求启动独立 tela render 子进程
+  mode: http
+  api_timeout_s: 1800
 
 storage:
   db: storyvision.db

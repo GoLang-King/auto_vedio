@@ -46,8 +46,8 @@ def test_build_cmd_uses_real_tela_flags(req, tmp_path):
     assert "--out" not in cmd
     assert "--models-dir" not in cmd
 
-    # tela 0.5.21 真实标志位
-    assert cmd[0] == "tela" and cmd[1] == "render"
+    # tela 0.5.21 真实标志位（本机安装后首项可能是 ~/.local/bin/tela 绝对路径）
+    assert Path(cmd[0]).name == "tela" and cmd[1] == "render"
     assert "-o" in cmd
     assert "--frames" in cmd
     assert "--width" in cmd and "--height" in cmd

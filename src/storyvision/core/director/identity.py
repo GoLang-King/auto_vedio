@@ -150,8 +150,9 @@ class IdentityRegistry:
         for cid, s in self.sheets.items():
             s.shots = [sh.shot_id for sh in shots if cid in sh.characters]
 
-    def ensure_refmods(self, *, tela_bin: str = "", only: list[str] | None = None) -> None:
+    def ensure_refmods(self, *, tela_bin: str = "", only: list[str] | None = None, namespace: str = "") -> None:
         """为每个有定妆图的角色构建 refmod；失败记录原因，不阻断主链路。"""
+        ns = (namespace or self.workdir.name or "default").replace("/", "_")
         for cid, s in self.sheets.items():
             if only and cid not in only:
                 continue
@@ -161,7 +162,7 @@ class IdentityRegistry:
                 s.refmod_status = "failed"
                 s.refmod_error = "缺少定妆图"
                 continue
-            name = f"sv_{s.character_id}".replace("/", "_")
+            name = f"sv_{ns}_{s.character_id}".replace("/", "_")
             s.refmod_status = "building"
             path, err, ms = build_refmod(
                 Path(s.cast_image), name, tela_bin=tela_bin,

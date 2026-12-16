@@ -1,8 +1,50 @@
 # StoryVision：把小说拍成短剧，把素材剪成视频
 
-**[在线图文使用指南](https://javaking84.github.io/00_skiill_ku/)** · [本机速览](README-QUICKSTART.md)
+**[在线图文使用指南](https://javaking84.github.io/auto_vedio/)** · [本机速览](README-QUICKSTART.md)
 
 StoryVision 是本地优先的双模式 Web 工作台。它把「小说是不是改对了、画面是不是做对了、动作是不是拍对了」分开，让你在每一步都能检查、修改和确认。小说运动镜头保留 **Tela + MiniMax H3 FL2VA INT8 + pi‑H3 1.5 DWD**。
+
+## 本机启动（已在本机实测）
+
+本机路径：`/home/user/projects/pyproject/auto_vedio`（仓库已由 `00_skiill_ku` 更名为 `auto_vedio`）。
+
+本机环境（2026-12-16 实测均满足）：
+
+| 项目 | 状态 |
+| --- | --- |
+| Python | 3.12.3（要求 ≥3.10） |
+| FFmpeg / ffprobe | 已安装（`/usr/bin/ffmpeg`、`/usr/bin/ffprobe`） |
+| 虚拟环境 | `.venv` 已创建，`pip install -e '.[web]'` 已装好 |
+| 文本模型 | `storyvision.yaml` 指向本机 relay `http://127.0.0.1:8899/v1`（qwen4-35b-a3b），用 LLM 功能前需先启动该 relay |
+| 视频渲染 | Tela + MiniMax H3 INT8 + pi‑H3 DWD，权重放 `~/.tela/models`（8GB 显存配置） |
+
+一键启动 Web 工作台：
+
+```bash
+cd /home/user/projects/pyproject/auto_vedio
+./run_demo.sh web
+# 打开 http://127.0.0.1:8767/ （已实测返回 HTTP 200，页面为「StoryVision · 创作工作台」）
+```
+
+`run_demo.sh` 会在缺环境时自动建 `.venv` 并装依赖、检查 ffmpeg、设置 `LD_LIBRARY_PATH=$HOME/.local/lib/tela/lib`。换端口用 `STORYVISION_WEB_PORT`，换 Python 用 `STORYVISION_PYTHON`。
+
+手动等价命令（不依赖脚本）：
+
+```bash
+cd /home/user/projects/pyproject/auto_vedio
+python3 -m venv .venv
+.venv/bin/pip install -e '.[web]'
+.venv/bin/python -m uvicorn storyvision.api.app:app --host 127.0.0.1 --port 8767
+```
+
+CLI 模式（不经过浏览器）：
+
+```bash
+./run_demo.sh novel examples/lighthouse.txt artifacts/demo-novel "灯塔的第一束光" 480p
+./run_demo.sh material "瀑布" artifacts/demo-material
+```
+
+配置优先级：`STORYVISION_*` 环境变量 > `storyvision.yaml` > 代码内置默认。API key 走 `STORYVISION_LLM_API_KEY` 环境变量，不写进仓库。
 
 ## 小说生成 AI 视频
 
@@ -32,6 +74,47 @@ StoryVision 是本地优先的双模式 Web 工作台。它把「小说是不是
 ## AI 自动剪辑
 
 输入主题 → LLM 规划每段要找的画面（或用固定分段）→ 从上传素材及可选 Wikimedia 素材中检索、过滤许可、排候选、去重 → 从素材内选择连续画面 → 裁成竖屏、调色、混音 → 下载 MP4 和片段来源。参考片的节奏可供 AI 策划使用；它不会把实拍素材转成另一种人物建模。导出不会自动发布到平台。
+
+## 素材与配乐搜索（小说 / 音乐 / 电影片段）
+
+两个工作区各增加一组搜索面板：
+
+| 工作区 | 素材搜索 | 配乐搜索 |
+| --- | --- | --- |
+| 小说生视频 | 搜索小说，查看目录，勾选章节后下载（或下载全部）；生成 TXT 并自动填入正文框（最多 24000 字，完整内容提供 TXT 下载） | 搜索网易云 / QQ / 汽水 / 哔哩哔哩的音乐，下载并选用为 BGM；可选“自动配乐 / 使用所选配乐 / 不配乐 · 保留原声” |
+| AI 自动剪辑 | 搜索完整版电影（哔哩哔哩 + Internet Archive），可下载完整片；输入角色/动作提示词后优先用完整片字幕定位并切片，没有字幕则检索哔哩哔哩片段并下载；勾选至少 2 段即可作为自动剪辑素材 | 同上；默认“不配乐 · 保留视频原声”，按画面时间线保留片段原声，选用配乐后替换 |
+
+选型不重复造轮子，全部通过成熟开源项目的能力拼接：
+
+- **[go-music-dl](https://github.com/guohuiyuan/go-music-dl)**（7.5k+ stars）：网易云、QQ、汽水、B站、酷狗、酷我、咪咕等聚合搜索/下载，本地 Web 服务（`/music`）。QQ 搜索在上游接口报错时由内置的 QQ 公开搜索/vkey 适配器兜底（会员曲目自动匹配 B 站同曲）；汽水音乐整曲需在服务端配置 `QISHUI_SIGNER_URL`（及可选 `QISHUI_SIGNER_TOKEN`）签名服务。
+- **[go-novel-dl](https://github.com/guohuiyuan/go-novel-dl)**（v1.0.24）：聚合起点、QQ阅读、番茄小说、笔趣阁等书源，支持搜索、目录、正文抓取；本项目的并行下载器只负责章节选择、并发抓取与导出 TXT。
+- **[yt-dlp](https://github.com/yt-dlp/yt-dlp)**（216k stars）：B 站 / Internet Archive / 抖音 / YouTube 等媒体下载（B 站 480p 匿名可下；抖音、YouTube 需要登录 Cookie）。
+- **B 站公开搜索 + view API**（协议参考 [bilibili-API-collect](https://github.com/SocialSisterYi/bilibili-API-collect)，20k stars）：完整片单 P / 时长 / 简介过滤与片段检索；**Internet Archive** advancedsearch + metadata 提供公版/经典全片和 `.asr.srt` 字幕。
+- **FFmpeg**：字幕关键词匹配（无 LLM/VLM 时的离线启发式）、场景切点对齐与片段切割。
+
+### 安装第三方爬虫工具
+
+```bash
+# 下载固定版本的 go-music-dl / go-novel-dl 二进制到 var/tools（校验 SHA-256）
+.venv/bin/python scripts/install_crawler_tools.py
+# Python 依赖（yt-dlp / requests）
+.venv/bin/pip install -e '.[web,crawl]'
+```
+
+两个 Go 工具由服务在首次使用时自动在回环地址启动（默认 `127.0.0.1:18765/music`、`127.0.0.1:18766/novel`，数据放在 `artifacts/web/_crawler/tools/`），无需手动常驻。可用环境变量调整：
+
+- `STORYVISION_MUSIC_DL_PORT`、`STORYVISION_NOVEL_DL_PORT`
+- `STORYVISION_MUSIC_DL_BIN`、`STORYVISION_NOVEL_DL_BIN`（自定义二进制路径）
+- `STORYVISION_YTDLP_COOKIES`（cookies.txt 路径，供抖音/YouTube 下载）
+- `STORYVISION_MOVIE_MAX_HEIGHT`（完整片下载高度上限，默认 480）
+- `QISHUI_SIGNER_URL` / `QISHUI_SIGNER_TOKEN`（汽水音乐签名器，可选）
+
+### 边界与说明
+
+- 素材/配乐下载到 `artifacts/web/_crawler/`，供用户自行核对与使用；使用第三方内容前请自行确认授权与平台条款。本项目不提供绕过付费/登录校验的能力：抖音、YouTube 需要 Cookie，汽水音乐完整搜索/整曲需要签名器，QQ 会员曲目匿名取流不可用时会提示换源。
+- 角色片段定位在无 LLM/VLM 环境下是启发式：完整片优先匹配 SRT/VTT 字幕关键词并吸附场景切点；无字幕时按“片名 + 提示词关键词”检索 B 站短视频片段。结果始终展示命中字幕/标题与来源，不能保证画面语义完全正确。
+- 自动剪辑使用已选电影片段时，至少选择 2 段；片段与上传文件二选一。音频模式为“不配乐”时保留片段原始音节拍对齐，不叠加 BGM。若 AI 规划所需的 LLM relay 不可用，任务会自动回退为固定分段规划（并在任务目录写入 `planner_fallback.txt`），不会让剪辑直接失败。
+- 电影搜索结果会附带精简的 `clip_title`（去掉“完整版/年份”等词），角色片段检索使用该标题而不是 B 站点击诱饵式长标题，避免关键词被带偏。
 
 ## 为什么这样选技术
 

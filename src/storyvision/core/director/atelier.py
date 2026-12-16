@@ -86,8 +86,8 @@ def make_plan(story: str, *, workdir: Path, title: str, brief: str,
         if loopback:
             for key, unit in (("prompt_tokens", UNIT_TOKEN_IN), ("completion_tokens", UNIT_TOKEN_OUT)):
                 cm.record(stage="director", service="llm_relay", model=usage["model"],
-                          bucket="local", units=usage[key], unit=unit, price=0.,
-                          note="回环接口；上游账单另计")
+                          bucket="remote", units=usage[key], unit=unit, price=None,
+                          note="回环 relay 可能转发外部上游；未配单价记 UNKNOWN，不计为零")
         else:
             cm.tokens("director", "llm", model=usage["model"], prompt_tokens=usage["prompt_tokens"],
                       completion_tokens=usage["completion_tokens"])

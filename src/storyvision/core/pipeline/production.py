@@ -58,6 +58,7 @@ class ProductionOptions:
     reference_style: dict | None = None
     force_seed: int | None = None
     preview_seed_shot: str = ""
+    shot_seeds: dict[str, int] = field(default_factory=dict)
     toonflow_json: str = ""
     max_shots: int = 8
     # 生产模式禁止占位图；调试时显式设 True
@@ -136,6 +137,78 @@ class ProductionReport:
 
 def _seed_of(text: str) -> int:
     return zlib.crc32(text.encode()) % 2**31
+
+
+def _normalize_zh_text(text: str) -> str:
+    return "".join(ch for ch in text if ch.isalnum())
+
+
+def _is_redundant_narration(narration: str, dialogue: list) -> bool:
+    """判断同镜旁白是否与本镜对白高度重复，避免出现旁白复读台词。"""
+    n = _normalize_zh_text(narration)
+    if not n or not dialogue:
+        return False
+    for dl in dialogue:
+        line = _normalize_zh_text(getattr(dl, "line", "") or "")
+        if not line:
+            continue
+        if n in line or line in n:
+            return True
+        overlap = sum(1 for ch in set(n) if ch in set(line))
+        if overlap / max(1, len(set(n))) >= 0.65:
+            return True
+    return False
+
+
+def _file_sha256(path: Path | None) -> str:
+    if path is None or not path.is_file():
+        return ""
+    from hashlib import sha256
+
+    h = sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _clip_cache_fingerprint(
+    *,
+    backend: str,
+    prompt_sha256: str,
+    motion_sha256: str,
+    first_frame: Path,
+    last_frame: Path | None,
+    duration_s: float,
+    width: int,
+    height: int,
+    fps: int,
+    seed: int,
+    sampler: str,
+    steps: int,
+    checkpoint: str,
+    dwd_adapter: str,
+) -> tuple[str, dict]:
+    from hashlib import sha256
+
+    payload = {
+        "mode": backend,
+        "prompt_sha256": prompt_sha256,
+        "motion_sha256": motion_sha256,
+        "first_frame_sha256": _file_sha256(first_frame),
+        "last_frame_sha256": _file_sha256(last_frame),
+        "duration_s": round(float(duration_s), 2),
+        "width": int(width),
+        "height": int(height),
+        "fps": int(fps),
+        "seed": int(seed),
+        "sampler": str(sampler or ""),
+        "steps": int(steps),
+        "checkpoint": str(checkpoint or ""),
+        "dwd_adapter": str(dwd_adapter or ""),
+    }
+    raw = json.dumps(payload, sort_keys=True, ensure_ascii=False).encode("utf-8")
+    return sha256(raw).hexdigest(), payload
 
 
 def _ensure_dirs(wd: Path) -> dict[str, Path]:
@@ -258,7 +331,7 @@ def _produce(
         raise ValueError("该制作目录已有别的原文，使用新目录制作新故事")
     source.write_text(story_text, encoding="utf-8")
     options_path = dirs["input"] / "production_options.json"
-    parameters = {k: v for k, v in asdict(opts).items() if k not in ("workdir", "rework_shot", "force_seed", "reuse_only", "stop_after", "preview_seed_shot")}
+    parameters = {k: v for k, v in asdict(opts).items() if k not in ("workdir", "rework_shot", "force_seed", "reuse_only", "stop_after", "preview_seed_shot", "shot_seeds")}
     if options_path.exists():
         old = json.loads(options_path.read_text("utf-8"))
         for key in ("task_id", "width", "height", "aspect", "ref_mode", "image_backend", "video_backend",
@@ -333,8 +406,8 @@ def _run_stages(
                 if loopback(settings):
                     for key, unit in (("prompt_tokens", UNIT_TOKEN_IN), ("completion_tokens", UNIT_TOKEN_OUT)):
                         cm.record(stage="analyze", service="llm_relay", model=usage["model"],
-                                  bucket="local", units=usage[key], unit=unit, price=0.,
-                                  note="回环接口；上游账单另计")
+                                  bucket="remote", units=usage[key], unit=unit, price=None,
+                                  note="回环 relay 可能转发外部上游；未配单价记 UNKNOWN，不计为零")
                 else:
                     cm.tokens("analyze", "llm", model=usage.get("model", ""),
                               prompt_tokens=usage["prompt_tokens"], completion_tokens=usage["completion_tokens"])
@@ -373,9 +446,17 @@ def _run_stages(
 
     tela_cfg = cfg.get("tela", {})
     tela_common = dict(tela_bin=tela_cfg.get("bin"), models_dir=tela_cfg.get("models_dir"),
-                       checkpoint=tela_cfg.get("checkpoint"))
+                       checkpoint=tela_cfg.get("checkpoint"),
+                       api_url=tela_cfg.get("api_url"), mode=tela_cfg.get("mode"),
+                       api_timeout_s=tela_cfg.get("api_timeout_s"))
     image_cls = registry.get("image_backend", opts.image_backend)
     img = image_cls(**tela_common) if opts.image_backend == "tela" else image_cls()
+    if getattr(img, "mode", "") == "http" and not img.health():
+        st = img.http_client().service_status(include_jobs=False) if hasattr(img, "http_client") else {}
+        raise RuntimeError(
+            f"Tela 推理服务未就绪（{st.get('url', getattr(img, 'api_url', ''))}）："
+            f"{st.get('error') or st.get('status', '不可用')}；拒绝生成（不会切换其他后端或静帧）"
+        )
 
     global_look = (rep.bible.look.prompt() if rep.bible.look else "") or rep.bible.style or opts.style_suffix
     # ---------- 2. 角色定妆图 ----------
@@ -418,11 +499,17 @@ def _run_stages(
     if opts.use_identity:
         ident = IdentityRegistry(dirs["characters"].parent).load()
         ident.sync(rep.bible.characters, rep.bible.shots)
-        ident.ensure_refmods(tela_bin=getattr(img, "tela_bin", ""))
+        if getattr(img, "mode", "") == "http":
+            if rep.bible.characters and opts.ref_mode == "refmod":
+                ident.notes.append(
+                    "HTTP 常驻服务模式下跳过独立 tela refmod 子进程（避免抢占 8GB 显存），关键帧通过 HTTP refs 携带角色定妆图参考"
+                )
+        else:
+            ident.ensure_refmods(tela_bin=getattr(img, "tela_bin", ""), namespace=opts.task_id)
         ident.save()
         rep.identity = ident.summary()
         ready = sum(1 for s in ident.sheets.values() if s.refmod_status == "ready")
-        if ready == 0 and rep.bible.characters and opts.ref_mode == "refmod":
+        if ready == 0 and rep.bible.characters and opts.ref_mode == "refmod" and getattr(img, "mode", "") != "http":
             rep.errors.append(
                 "refmod 全部构建失败，关键帧回退到 --ref:prompt 模式（脸部一致性会下降）"
             )
@@ -495,6 +582,11 @@ def _run_stages(
                 if name:
                     refmods.append(name)
 
+        kf_seed = (
+            opts.force_seed
+            if opts.preview_seed_shot == sid and opts.force_seed is not None
+            else opts.shot_seeds.get(f"keyframe:{sid}", opts.shot_seeds.get(sid, _seed_of(f"{opts.task_id}:kf:{sid}")))
+        )
         req = ImageRequest(
             prompt=_build_keyframe_prompt(shot, rep.bible, opts),
             negative=_negative_for(shot, rep.bible),
@@ -502,7 +594,7 @@ def _run_stages(
             refs=refs,
             ref_mode="latent" if opts.ref_mode == "latent" else "prompt",
             width=opts.width, height=opts.height,
-            seed=opts.force_seed if opts.preview_seed_shot == sid and opts.force_seed is not None else _seed_of(f"{opts.task_id}:kf:{sid}"),
+            seed=kf_seed,
             steps=opts.image_steps,
             extra={"refmods": refmods, "refmod_strength": opts.refmod_strength},
         )
@@ -536,8 +628,9 @@ def _run_stages(
         sa = ed.ShotAudio()
         meta: dict = {"narration": None, "dialogue": []}
 
-        # 旁白（已生成且产物在则直接复用，避免每次重跑都走网络 TTS）
-        if shot.narration.strip():
+        # 旁白（已生成且产物在则直接复用，避免每次重跑都走网络 TTS；与本镜对白高度重复则跳过避免复读）
+        eff_narration = "" if _is_redundant_narration(shot.narration, shot.dialogue) else shot.narration.strip()
+        if eff_narration:
             stage, sid = "tts_narration", shot.shot_id
             out = dirs["audio"] / f"{shot.shot_id}_narration.mp3"
             cached = tasks.is_done(opts.task_id, stage, sid) and out.exists()
@@ -545,22 +638,22 @@ def _run_stages(
                 dur = ed.probe_duration(out)
                 sa.items.append(ed.AudioItem(out, start=0.15, gain_db=0.0,
                                              label="narration"))
-                meta["narration"] = {"text": shot.narration, "dur": dur,
+                meta["narration"] = {"text": eff_narration, "dur": dur,
                                      "voice": "cached"}
             else:
                 if opts.reuse_only:
                     raise RuntimeError(f"缺少既有旁白 {sid}，停止无推理重剪")
                 tasks.start(opts.task_id, stage, sid)
-                res = tts.synthesize(shot.narration, out, voice_hint="旁白")
+                res = tts.synthesize(eff_narration, out, voice_hint="旁白")
                 if res.get("path"):
                     dur = res.get("duration_s") or ed.probe_duration(out)
                     sa.items.append(ed.AudioItem(Path(res["path"]), start=0.15,
                                                  gain_db=0.0, label="narration"))
-                    meta["narration"] = {"text": shot.narration, "dur": dur,
+                    meta["narration"] = {"text": eff_narration, "dur": dur,
                                          "voice": res.get("voice")}
                     cm.record(stage="tts", service="edge_tts",
                               model=str(res.get("voice") or "edge"),
-                              bucket="remote", units=len(shot.narration),
+                              bucket="remote", units=len(eff_narration),
                               unit=UNIT_TTS_CHAR, price=0.0,
                               note="edge-tts 公开免费接口，无计费",
                               elapsed_s=res.get("elapsed_s", 0))
@@ -626,12 +719,20 @@ def _run_stages(
     # ---------- 6. 视频片段 ----------
     t0 = time.monotonic()
     vid = None
+    strict_http = False
     if opts.enable_i2v:
         try:
             video_cls = registry.get("video_backend", opts.video_backend)
             vid = video_cls(**tela_common, dwd_adapter=tela_cfg.get("dwd_adapter"),
                             steps=opts.video_steps or int(tela_cfg.get("steps", 2))) if opts.video_backend == "tela" else video_cls()
+            strict_http = getattr(vid, "mode", "") == "http"
             if not vid.health():
+                if strict_http:
+                    st = vid.http_client().service_status(include_jobs=False) if hasattr(vid, "http_client") else {}
+                    raise RuntimeError(
+                        f"Tela 推理服务未就绪（{st.get('url', getattr(vid, 'api_url', ''))}）："
+                        f"{st.get('error') or st.get('status', '不可用')}；拒绝生成视频（不会切换 CLI/静态图/其他后端）"
+                    )
                 rep.errors.append(f"{opts.video_backend} 未就绪，视频将降级为图片运动")
         except KeyError:
             rep.errors.append(f"视频后端 {opts.video_backend} 未注册，回退关键帧动态化")
@@ -655,58 +756,106 @@ def _run_stages(
         raise RuntimeError("关键帧不完整；已保留完成的镜头，可原地恢复，未导出缺镜成片")
     clip_sources_path = dirs["logs"] / "clip_sources.json"
     clip_sources = json.loads(clip_sources_path.read_text("utf-8")) if clip_sources_path.is_file() else {}
+    from hashlib import sha256
+    from storyvision.core.director.motion import compile_motion
+
+    eff_steps = int(getattr(vid, "steps", None) or opts.video_steps or tela_cfg.get("steps", 2))
+    eff_sampler = str(getattr(vid, "sampler", None) or "piflow")
+    eff_checkpoint = str(getattr(vid, "checkpoint", None) or tela_cfg.get("checkpoint") or "")
+    eff_dwd_raw = getattr(vid, "dwd_adapter", None)
+    if eff_dwd_raw is None:
+        eff_dwd_raw = tela_cfg.get("dwd_adapter") or ""
+    eff_dwd = Path(str(eff_dwd_raw)).name if eff_dwd_raw else ""
+
     for shot in rep.bible.shots:
         kf = rep.keyframes[shot.shot_id]
         dur = shot_durs[shot.shot_id]
         stage, sid = "clip", shot.shot_id
         out = dirs["clips"] / f"{shot.shot_id}.mp4"
-        from hashlib import sha256
+        tail_frame = tail if (tail := dirs["keyframes"] / f"{sid}_end.png").is_file() else None
+        shot_seed = (
+            opts.force_seed
+            if opts.force_seed is not None and sid in {opts.rework_shot, opts.preview_seed_shot}
+            else opts.shot_seeds.get(f"clip:{sid}", opts.shot_seeds.get(sid, _seed_of(f"{opts.task_id}:clip:{sid}")))
+        )
+        if opts.reviewed_plan and opts.rework_shot != sid:
+            motion_text = shot.video_prompt
+            if tail_frame:
+                motion_text += "\nLand on the supplied ending frame without changing identity or props."
+        else:
+            motion_text = compile_motion(
+                shot, rep.bible, seconds=dur, tail=bool(tail_frame),
+                override=opts.rework_shot == sid,
+            )
         digest = sha256(shot.video_prompt.encode()).hexdigest()
+        motion_digest = sha256(motion_text.encode()).hexdigest()
+        fingerprint, fp_detail = _clip_cache_fingerprint(
+            backend=opts.video_backend,
+            prompt_sha256=digest,
+            motion_sha256=motion_digest,
+            first_frame=kf,
+            last_frame=tail_frame,
+            duration_s=dur,
+            width=opts.width,
+            height=opts.height,
+            fps=opts.fps,
+            seed=shot_seed,
+            sampler=eff_sampler,
+            steps=eff_steps,
+            checkpoint=eff_checkpoint,
+            dwd_adapter=eff_dwd,
+        )
         if tasks.is_done(opts.task_id, stage, sid) and out.exists():
             rep.clips[shot.shot_id] = out
             clip_sources.setdefault(sid, {"mode": "cached_unverified"})
-            if not opts.reviewed_plan or (clip_sources[sid]["mode"] == opts.video_backend
-                                           and clip_sources[sid].get("prompt_sha256") == digest):
+            prev_src = clip_sources[sid]
+            if opts.reuse_only:
+                continue
+            prev_fp = prev_src.get("input_fingerprint")
+            if prev_fp is not None:
+                if prev_fp == fingerprint and prev_src.get("mode") == opts.video_backend:
+                    continue
+            elif not opts.reviewed_plan or (
+                prev_src.get("mode") == opts.video_backend
+                and prev_src.get("prompt_sha256") == digest
+            ):
                 continue
         if opts.reuse_only:
             raise RuntimeError(f"缺少既有视频 {sid}，停止无推理重剪")
         tasks.start(opts.task_id, stage, sid)
 
         ok = False
-        if vid is not None and vid.health():
+        if vid is not None and (strict_http or vid.health()):
             from storyvision.core.backends.base import RenderRequest
             from storyvision.core.shot_manager.shot import ShotCard
 
             card = ShotCard(
                 shot_id=shot.shot_id, plot_basis=shot.visual or shot.action,
-                framing=shot.shot_size, action=shot.action or shot.visual,
+                framing=shot.shot_size, action=motion_text,
                 duration_s=dur, narration=shot.narration, is_key_shot=True,
             )
             req = RenderRequest(
                 shot=card, first_frame=kf,
-                last_frame=tail if (tail := dirs["keyframes"] / f"{sid}_end.png").is_file() else None,
+                last_frame=tail_frame,
                 size="custom", aspect=opts.aspect,
                 duration_s=dur,
                 extra={"out_dir": str(dirs["clips"]), "custom_wh": (opts.width, opts.height),
-                       "seed": opts.force_seed if opts.force_seed is not None and sid in {opts.rework_shot, opts.preview_seed_shot} else
-                       _seed_of(f"{opts.task_id}:clip:{sid}"),
+                       "seed": shot_seed,
                        "require_dwd": opts.video_backend == "tela", "audio_mode": "none"},
             )
-            from storyvision.core.director.motion import compile_motion
-            if opts.reviewed_plan and opts.rework_shot != sid:
-                card.action = shot.video_prompt
-                if req.last_frame:
-                    card.action += "\nLand on the supplied ending frame without changing identity or props."
-            else:
-                card.action = compile_motion(shot, rep.bible, seconds=dur, tail=bool(req.last_frame),
-                                             override=opts.rework_shot == sid)
             prompt_path = dirs["logs"] / f"{sid}_motion.txt"
             prompt_path.write_text(card.action, "utf-8")
             res = vid.render(req)
             if res.output and Path(res.output).exists():
                 Path(res.output).replace(out)
                 ok = True
-                clip_sources[sid] = {"mode": vid.name, **res.meta, "prompt_sha256": digest}
+                clip_sources[sid] = {
+                    "mode": vid.name,
+                    **res.meta,
+                    "prompt_sha256": digest,
+                    "input_fingerprint": fingerprint,
+                    "input_spec": fp_detail,
+                }
                 rep.gpu_seconds += res.elapsed_s
                 rep.vram_peak_gib = max(rep.vram_peak_gib, (res.peak_vram_mb or 0) / 1024)
                 if vid.name == "tela":
@@ -718,6 +867,11 @@ def _run_stages(
                               elapsed_s=res.elapsed_s, note=f"替代后端 {shot.shot_id}")
                 tasks.done(opts.task_id, stage, sid, output=str(out), elapsed=res.elapsed_s)
             else:
+                if strict_http:
+                    tasks.fail(opts.task_id, stage, sid, res.error or "Tela 推理失败")
+                    raise RuntimeError(
+                        f"{shot.shot_id} Tela + pi-H3 1.5 推理失败：{res.error or '缺少可用视频'}"
+                    )
                 if opts.rework_shot == sid or opts.reviewed_plan:
                     tasks.fail(opts.task_id, stage, sid, res.error or "缺少可用视频")
                     raise RuntimeError(f"{sid} 返工失败：{res.error or '缺少可用视频'}")
@@ -725,6 +879,9 @@ def _run_stages(
                     f"{shot.shot_id} 图生视频失败，降级关键帧动态化：{(res.error or '')[:200]}"
                 )
         if not ok:
+            if strict_http:
+                tasks.fail(opts.task_id, stage, sid, "Tela 推理服务未就绪")
+                raise RuntimeError(f"{sid} 渲染失败：Tela 推理服务未就绪（拒绝降级静态图）")
             if opts.rework_shot == sid or opts.reviewed_plan:
                 tasks.fail(opts.task_id, stage, sid, "视频后端未就绪")
                 raise RuntimeError(f"{sid} 渲染失败：视频后端未就绪")
@@ -865,17 +1022,23 @@ def _run_stages(
     # 字幕按**交付分辨率**写 PlayRes：先烧后超分会把字糊掉
     rplan = up.plan(opts.profile, opts.aspect)
     from dataclasses import replace
+    eff_out_w = opts.width if rplan.method == "native" else rplan.out_width
+    eff_out_h = opts.height if rplan.method == "native" else rplan.out_height
+    eff_scale = round(max(eff_out_w / opts.width, eff_out_h / opts.height), 3) if rplan.method != "native" else 1.0
+    eff_note = (
+        f"模型直接生成目标分辨率（{opts.width}x{opts.height}），无重采样"
+        if rplan.method == "native"
+        else f"生成 {opts.width}x{opts.height} → 重采样到 {eff_out_w}x{eff_out_h}（{eff_scale:.2f}x），非模型原生"
+    )
     rplan = replace(rplan, gen_width=opts.width, gen_height=opts.height,
-                    scale=max(rplan.out_width / opts.width, rplan.out_height / opts.height)
-                    if rplan.method != "native" else 1.0,
-                    out_width=opts.width if rplan.method == "native" else rplan.out_width,
-                    out_height=opts.height if rplan.method == "native" else rplan.out_height)
+                    scale=eff_scale, out_width=eff_out_w, out_height=eff_out_h, note=eff_note)
     ass_path = write_ass(cues, dirs["subs"] / "subtitle.ass",
                          width=rplan.out_width, height=rplan.out_height)
     srt_path = write_srt(cues, dirs["subs"] / "subtitle.srt")
     if rep.bible.title:
+        title_dur = round(min(2.2, max(1.0, total_dur * 0.6)), 2)
         add_title_card(ass_path, rep.bible.title, width=rplan.out_width,
-                       height=rplan.out_height, dur=3.0)
+                       height=rplan.out_height, dur=title_dur)
 
     if rplan.method == "native":
         # 原生档：字幕直接烧进成片

@@ -196,6 +196,9 @@ def _make_backend(opts: PipelineOptions):
         checkpoint=cfg.get("checkpoint"),
         dwd_adapter=cfg.get("dwd_adapter"),
         steps=int(cfg.get("steps", 2)),
+        api_url=cfg.get("api_url"),
+        mode=cfg.get("mode"),
+        api_timeout_s=cfg.get("api_timeout_s"),
     )
 
 

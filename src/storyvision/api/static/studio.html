@@ -1,25 +1,98 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>StoryVision · 创作工作台</title><link rel="stylesheet" href="/studio.css"><script src="/studio.js" defer></script></head>
+<title>StoryVision · 创作工作台</title><link rel="stylesheet" href="/studio.css"><link rel="stylesheet" href="/crawler.css"><style>.inference-panel{margin:0 0 20px;padding:14px 16px;border:1px solid var(--edge);border-radius:13px;background:var(--panel)}.inf-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}.inf-head b{font-size:13px;letter-spacing:.03em}.inf-badge{font-size:10px;font-weight:750;letter-spacing:.08em;padding:3px 9px;border-radius:20px;border:1px solid var(--edge);color:var(--muted)}.inf-badge.ok{color:#8fe1ac;border-color:#2d5a3d;background:#12251a}.inf-badge.bad{color:#ffaaa3;border-color:#5a2d2d;background:#251212}.inf-grid{display:grid;grid-template-columns:118px minmax(0,1fr);gap:4px 12px;margin:0;font-size:12px}.inf-grid dt{color:var(--muted);margin:0}.inf-grid dd{margin:0;overflow-wrap:anywhere}</style><script src="/crawler.js" defer></script><script src="/studio.js" defer></script></head>
 <body>
-<header class="topbar"><a class="wordmark" href="/">STORY<span>VISION</span><small>LOCAL STUDIO</small></a><nav aria-label="工作区"><a id="novel-nav" href="/">小说生视频</a><a id="edit-nav" href="/materials">AI 自动剪辑</a></nav><div class="top-right"><span class="live-dot"></span>本地工作台<a href="https://javaking84.github.io/00_skiill_ku/" target="_blank" rel="noreferrer">使用指南 ↗</a></div></header>
+<header class="topbar"><a class="wordmark" href="/">STORY<span>VISION</span><small>LOCAL STUDIO</small></a><nav aria-label="工作区"><a id="novel-nav" href="/">小说生视频</a><a id="edit-nav" href="/materials">AI 自动剪辑</a></nav><div class="top-right"><span class="live-dot"></span>本地工作台<a href="https://javaking84.github.io/auto_vedio/" target="_blank" rel="noreferrer">使用指南 ↗</a></div></header>
 <main class="shell"><aside class="side"><div class="side-title">创作空间</div><a class="side-link" href="/">◈ &nbsp; 小说生视频</a><a class="side-link" href="/materials">▤ &nbsp; AI 自动剪辑</a><div class="side-title">灵感与项目</div><button id="sample" class="side-action">＋ &nbsp;载入试拍小说</button><div id="history"></div><div class="side-bottom">所有生成保存在本机。<br><a href="/classic">查看旧版任务</a></div></aside>
 <div class="canvas"><div class="canvas-head"><p class="eyebrow">CREATE / STORYVISION</p><h1 id="heading"></h1><p id="subhead"></p></div>
+<div id="inference-panel" class="inference-panel" aria-live="polite">
+<div class="inf-head"><b>本地推理 · Tela + pi‑H3 1.5（RTX 4060）</b><span id="inf-badge" class="inf-badge">检测中…</span></div>
+<dl class="inf-grid">
+<dt>Tela 服务</dt><dd id="inf-service">检测中…</dd>
+<dt>GPU / 显存</dt><dd id="inf-gpu">检测中…</dd>
+<dt>基础模型</dt><dd id="inf-model">检测中…</dd>
+<dt>pi‑H3 1.5 Adapter</dt><dd id="inf-adapter">检测中…</dd>
+<dt>模型驻留方式</dt><dd id="inf-residency">检测中…</dd>
+<dt>当前推理任务</dt><dd id="inf-task">检测中…</dd>
+<dt>队列</dt><dd id="inf-queue">检测中…</dd>
+<dt>最近一次推理</dt><dd id="inf-last">检测中…</dd>
+<dt>最近错误</dt><dd id="inf-error">检测中…</dd>
+</dl></div>
 <div class="workspace">
 <section class="pane main-pane">
 <div id="novel">
+<div class="crawl-stack" id="novel-crawler">
+<section class="crawl-card" id="novel-source-card">
+<div class="crawl-head"><div><p class="crawl-kicker">素材搜索 · 小说</p><h3>搜小说，下载指定章节或全部内容</h3></div><span class="crawl-badge">go-novel-dl · 起点 / QQ阅读 / 番茄 / 笔趣阁等</span></div>
+<div class="crawl-search-row"><input id="novel-q" type="search" maxlength="120" placeholder="输入书名或作者，例如：诡秘之主" autocomplete="off" aria-label="搜索小说"><button id="novel-search-btn" class="crawl-primary" type="button">搜索小说</button></div>
+<p id="novel-search-status" class="crawl-status" role="status"></p>
+<div id="novel-results" class="crawl-results"></div>
+<div id="novel-detail" class="crawl-detail" hidden></div>
+<div id="novel-job" class="crawl-job" hidden></div>
+</section>
+<section class="crawl-card" id="novel-music-card">
+<div class="crawl-head"><div><p class="crawl-kicker">配乐搜索 · 小说生视频</p><h3>挑一首配乐，或选择不配乐只保留原声</h3></div><span class="crawl-badge">go-music-dl · 网易云 / QQ / 汽水 / B站</span></div>
+<div class="crawl-chip-row" id="novel-music-sources" aria-label="配乐搜索平台"></div>
+<div class="crawl-search-row"><input id="novel-music-q" type="search" maxlength="160" placeholder="输入歌名、歌手，或粘贴音乐分享链接" autocomplete="off" aria-label="搜索配乐"><button id="novel-music-search-btn" class="crawl-primary" type="button">搜索配乐</button></div>
+<p id="novel-music-status" class="crawl-status" role="status"></p>
+<div id="novel-music-results" class="crawl-results"></div>
+<div id="novel-music-selected" class="crawl-selected" hidden></div>
+<audio id="novel-music-audio" class="crawl-audio" controls preload="none" hidden></audio>
+<div class="crawl-modes" role="radiogroup" aria-label="小说生视频配乐方式">
+<label class="crawl-radio"><input type="radio" name="novel-audio-mode" value="auto" checked><span>自动配乐</span></label>
+<label class="crawl-radio"><input type="radio" name="novel-audio-mode" value="track"><span>使用所选配乐</span></label>
+<label class="crawl-radio"><input type="radio" name="novel-audio-mode" value="original"><span>不配乐 · 保留原声</span></label>
+</div>
+<p class="crawl-note">“不配乐”会关闭 BGM/环境音合成，只保留旁白与对白；“使用所选配乐”会把所选曲目铺入成片后重新导出。汽水音乐完整搜索/整曲需在服务端配置 QISHUI_SIGNER_URL。</p>
+</section>
+</div>
+
 <div class="section-head"><span>01</span><div><h2>创作输入</h2><p>小说、完整分镜或现成提示词都可以开始。</p></div></div>
 <div class="mode-tabs"><button id="mode-novel" class="active" type="button">小说改编</button><button id="mode-prompt" type="button">直接粘贴提示词</button></div>
 <div class="form-grid"><label>片名<input id="title" maxlength="100" placeholder="给这段短片起个名字"></label><label>视觉路线<select id="route"></select></label></div>
 <div id="novel-fields"><label>小说正文<textarea id="story" rows="8" maxlength="24000" placeholder="粘贴一段有开端、变化和结果的故事。不要担心提示词怎么写。"></textarea></label><label>导演要求 <small>可选</small><textarea id="brief" rows="3" maxlength="3500" placeholder="例如：让选择与后果可见；用人物神态而非旁白解释。"></textarea></label></div>
 <div id="prompt-fields" hidden><label>直接输入提示词<textarea id="prompt" rows="8" maxlength="12000" placeholder="描述画面主体、场景、动作、机位、光影和最终状态。系统会以此生成一镜视频，不强制经过小说改编模型。"></textarea></label></div>
-<div class="form-grid"><label>生成画幅<select id="quality"><option value="standard">标准 · 480×864</option><option value="detail">精细试验 · 544×960</option></select></label><label>交付分辨率<select id="profile"><option value="480p">原生生成尺寸</option><option value="720p">720p 放大</option><option value="1080p">1080p 放大</option></select></label></div>
+<div class="form-grid"><label>生成画幅<select id="quality"><option value="standard">标准 · 480×864（2-step DWD）</option><option value="detail">高画幅 · 544×960（2-step DWD）</option></select></label><label>交付分辨率<select id="profile"><option value="480p">原生生成尺寸</option><option value="720p">720p 放大</option><option value="1080p">1080p 放大</option></select></label></div>
 <div class="inline-action"><button id="plan" class="primary">创建分镜与提示词 <b>↗</b></button><span>先审镜头，再占用 GPU</span></div>
 <p id="novel-status" role="status"></p>
 <div class="workflow"><ol id="steps" class="steps"><li>输入</li><li>分镜与提示词</li><li>关键帧</li><li>逐镜视频</li><li>成片</li></ol><div class="row actions"><button id="frames" hidden>确认提示词 · 生成关键帧</button><button id="clips" hidden>确认关键帧 · 生成逐镜视频</button><button id="export" hidden>确认镜头 · 剪辑导出</button></div></div>
 <div id="director"></div><div id="delivery"></div></div>
-<div id="edit" hidden><div class="section-head"><span>01</span><div><h2>策划与素材</h2><p>按主题组装片段；参考片和真正参与剪辑的素材分开。</p></div></div>
-<label>视频主题<input id="topic" maxlength="100" placeholder="例如：雨后的山间瀑布"></label><label>上传可剪素材<input id="library" type="file" accept="video/*,image/*" multiple></label>
+<div id="edit" hidden>
+<div class="crawl-stack" id="edit-crawler">
+<section class="crawl-card" id="edit-source-card">
+<div class="crawl-head"><div><p class="crawl-kicker">素材搜索 · 完整版电影与角色片段</p><h3>找到完整版电影，再按提示词定位角色片段</h3></div><span class="crawl-badge">yt-dlp · B站 · Internet Archive</span></div>
+<div class="crawl-search-row"><input id="edit-movie-q" type="search" maxlength="160" placeholder="输入电影名或视频链接，例如：小丑 / His Girl Friday" autocomplete="off" aria-label="搜索完整版电影"><button id="edit-movie-search-btn" class="crawl-primary" type="button">搜索完整版电影</button></div>
+<p id="edit-movie-status" class="crawl-status" role="status"></p>
+<div id="edit-movie-results" class="crawl-results"></div>
+<div id="edit-movie-selected" class="crawl-selected" hidden></div>
+<div id="edit-clip-panel" class="crawl-clip-panel" hidden>
+<label>角色 / 动作提示词<textarea id="edit-character-prompt" rows="2" maxlength="600" placeholder="例如：找小丑在阶梯上跳舞的片段；或：找安迪越狱的片段"></textarea></label>
+<div class="inline-action"><button id="edit-clip-search-btn" class="crawl-btn crawl-primary" type="button">按提示词查找并下载片段</button><span class="hint" id="edit-clip-hint">已下载全片时优先用字幕+场景切片，否则从 B 站检索片段。</span></div>
+<p id="edit-clip-status" class="crawl-status" role="status"></p>
+<div id="edit-clip-notes"></div>
+<div id="edit-clip-results" class="clip-grid"></div>
+<div id="edit-clip-selection" class="crawl-selection" hidden></div>
+</div>
+<p class="crawl-note">完整版来源：哔哩哔哩 + Internet Archive（公版/经典）；抖音、YouTube 链接下载需在服务端配置 STORYVISION_YTDLP_COOKIES 指向 cookies.txt。</p>
+</section>
+<section class="crawl-card" id="edit-music-card">
+<div class="crawl-head"><div><p class="crawl-kicker">配乐搜索 · AI 自动剪辑</p><h3>给成片配乐，或默认保留视频原声</h3></div><span class="crawl-badge">go-music-dl · 网易云 / QQ / 汽水 / B站</span></div>
+<div class="crawl-chip-row" id="edit-music-sources" aria-label="配乐搜索平台"></div>
+<div class="crawl-search-row"><input id="edit-music-q" type="search" maxlength="160" placeholder="输入歌名、歌手，或粘贴音乐分享链接" autocomplete="off" aria-label="搜索配乐"><button id="edit-music-search-btn" class="crawl-primary" type="button">搜索配乐</button></div>
+<p id="edit-music-status" class="crawl-status" role="status"></p>
+<div id="edit-music-results" class="crawl-results"></div>
+<div id="edit-music-selected" class="crawl-selected" hidden></div>
+<audio id="edit-music-audio" class="crawl-audio" controls preload="none" hidden></audio>
+<div class="crawl-modes" role="radiogroup" aria-label="AI 自动剪辑配乐方式">
+<label class="crawl-radio"><input type="radio" name="edit-audio-mode" value="original" checked><span>不配乐 · 保留视频原声</span></label>
+<label class="crawl-radio"><input type="radio" name="edit-audio-mode" value="track"><span>使用所选配乐</span></label>
+<label class="crawl-radio"><input type="radio" name="edit-audio-mode" value="auto"><span>自动氛围配乐</span></label>
+</div>
+<p class="crawl-note">“不配乐”会把所选电影片段/上传素材的原始声音按画面时间线对齐保留，不再叠加 BGM；选择配乐后会替换原声。汽水音乐完整搜索/整曲需在服务端配置 QISHUI_SIGNER_URL。</p>
+</section>
+</div>
+<div class="section-head"><span>01</span><div><h2>策划与素材</h2><p>按主题组装片段；参考片和真正参与剪辑的素材分开。</p></div></div>
+<label>视频主题<input id="topic" maxlength="100" placeholder="例如：雨后的山间瀑布"></label><label>上传可剪素材 <small>（与“电影片段”二选一；使用已选片段时会以片段为准）</small><input id="library" type="file" accept="video/*,image/*" multiple></label>
 <div class="form-grid"><label>视觉路线<select id="edit-route"></select></label><label>规划方式<select id="planner"><option value="llm">AI 规划</option><option value="template">固定分段</option></select></label></div>
 <label class="check"><input id="own" type="checkbox"> 我有权使用这些上传素材</label><label class="check"><input id="commons" type="checkbox" checked> 补充 Wikimedia 素材</label>
 <button id="edit-start" class="primary">生成剪辑方案并导出 ↗</button><p id="edit-status" role="status"></p><div id="edit-output"></div></div>

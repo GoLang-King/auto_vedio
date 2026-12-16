@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import urllib.error
 import urllib.request
 from typing import Any
 
@@ -91,8 +92,19 @@ def _chat(messages: list[dict], *, model: str, base_url: str, api_key: str,
             **({"Authorization": f"Bearer {api_key}"} if api_key else {}),
         },
     )
-    with urllib.request.urlopen(req, timeout=int(os.getenv("STORYVISION_LLM_TIMEOUT", "240"))) as resp:
-        data = json.loads(resp.read().decode())
+    try:
+        with urllib.request.urlopen(req, timeout=int(os.getenv("STORYVISION_LLM_TIMEOUT", "240"))) as resp:
+            data = json.loads(resp.read().decode())
+    except urllib.error.URLError as exc:
+        reason = getattr(exc, "reason", exc)
+        if isinstance(reason, ConnectionRefusedError) or "Connection refused" in str(reason):
+            raise LLMError(
+                f"LLM 服务不可达（{base_url}）：连接被拒绝。请启动本机 LLM relay/模型服务，"
+                "或检查 storyvision.yaml 的 llm.base_url 配置。"
+            ) from exc
+        raise LLMError(f"LLM 服务请求失败（{base_url}）：{reason}") from exc
+    except TimeoutError as exc:
+        raise LLMError(f"LLM 服务响应超时（{base_url}）：请检查模型服务负载或增大 STORYVISION_LLM_TIMEOUT") from exc
     if usage_out is not None:
         u = data.get("usage") or {}
         usage_out.update({

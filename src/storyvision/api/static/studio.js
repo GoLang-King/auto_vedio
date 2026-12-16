@@ -3,6 +3,7 @@ const $ = id => document.getElementById(id);
 const el = (tag, str) => Object.assign(document.createElement(tag), str === undefined ? {} : {textContent:str});
 const delay = ms => new Promise(r => setTimeout(r,ms));
 let task, references = [], refBusy = false, editBusy = false, mode = "novel";
+let inferenceReady = false, stageBusy = false;
 const editMode = location.pathname === "/materials";
 const q = new URLSearchParams(location.search);
 $("edit").hidden = !editMode;
@@ -122,6 +123,7 @@ function paint(r){
   $("frames").hidden = r.status!=="prompts";
   $("clips").hidden = r.status!=="frames";
   $("export").hidden = !["clips","qc_failed"].includes(r.status);
+  syncGpuButtons();
   if(!r.plan) return;
   const {bible, design, requested_model, usage, warnings}=r.plan;
   const actual=[...new Set(usage.map(x=>x.model).filter(Boolean))].join(" / ");
@@ -165,8 +167,14 @@ function paint(r){
     if(["frames","clips","done","qc_failed"].includes(r.status)){
       const redo=kind=>async()=>runStage("/shots/"+s.shot_id+"/redo",
         {...getCard(card),kind,seed:crypto.getRandomValues(new Uint32Array(1))[0] & 2147483647},true);
-      d.append(action("重做这张关键帧",redo("keyframe")));
-      if(["clips","done","qc_failed"].includes(r.status))d.append(" ",action("重做这段视频",redo("clip")));
+      const redoKf=action("重做这张关键帧",redo("keyframe"));
+      redoKf.dataset.gpuAction="1";
+      d.append(redoKf);
+      if(["clips","done","qc_failed"].includes(r.status)){
+        const redoClip=action("重做这段视频",redo("clip"));
+        redoClip.dataset.gpuAction="1";
+        d.append(" ",redoClip);
+      }
     }
     children.push(d);
   }
@@ -177,8 +185,18 @@ function paint(r){
   $("delivery").replaceChildren();
   if(final && ["done","qc_failed"].includes(r.status)){
     const path="final/"+final.split("/").pop(), url=taskFile(task,path,r.updated);
+    const res=r.report.resolution;
+    const resText=res ? ` · ${res.gen} → ${res.out}（${res.is_native ? "原生" : "放大"}）` : "";
+    const gpuText=r.report.gpu_seconds ? ` · GPU ${r.report.gpu_seconds}s` : "";
     const a=link("下载 MP4",url);a.download="";
-    $("delivery").append(el("h2","成片"),figure(url,"技术 QC："+r.report.qc+" · 内容待审",true),a);
+    const links=el("div");links.className="row";
+    links.append(a);
+    for(const sub of (r.assets?.subtitles || [])){
+      const ext=sub.split(".").pop().toUpperCase();
+      const sa=link("下载字幕 "+ext, taskFile(task, sub, r.updated)); sa.download="";
+      links.append("　", sa);
+    }
+    $("delivery").append(el("h2","成片"),figure(url,`技术 QC：${r.report.qc}${resText}${gpuText} · 内容待审`,true),links);
   }
 }
 async function watch(tid){
@@ -204,10 +222,14 @@ async function runStage(suffix,body,discard=false){
       [...c.querySelectorAll("textarea")].some(t=>t.value!==t.dataset.original))){
     if(!confirm("其他镜头的编辑还没提交。这次只重做当前镜头，继续会放弃其他未提交的修改。"))return;
   }
+  stageBusy = true;
   buttons.forEach(b=>b.disabled=true);
-  try {await api("/api/studio/"+task+suffix,{method:"POST",data:body});await watch(task);}
+  try {
+    if(suffix==="/stage" && window.StoryCrawler) Object.assign(body, window.StoryCrawler.novelAudio());
+    await api("/api/studio/"+task+suffix,{method:"POST",data:body});await watch(task);
+  }
   catch(err){status("novel-status",err.message,true);}
-  finally{buttons.forEach(b=>b.disabled=false);}
+  finally{stageBusy = false; syncGpuButtons();}
 }
 for(const [id,stage] of [["frames","keyframes"],["clips","clips"],["export","export"]]){
   $(id).onclick=()=>runStage("/stage",{stage,prompts:stage==="export"?{}:Object.fromEntries(
@@ -217,7 +239,8 @@ $("plan").onclick=async()=>{
   $("plan").disabled=true;
   try{
     const data={...Object.fromEntries(["title","story","brief","prompt","quality","profile","notes"].map(k=>[k,$(k).value])),
-      mode,style_route:$("route").value,references:selectedReferences()};
+      mode,style_route:$("route").value,references:selectedReferences(),
+      ...(window.StoryCrawler ? window.StoryCrawler.novelAudio() : {})};
     status("novel-status","正在提交导演分析…");
     const out=await api("/api/studio",{method:"POST",data});history.replaceState(null,"","/?task="+out.task_id);
     await watch(out.task_id);
@@ -229,6 +252,7 @@ if(!editMode && q.get("task")){
     const r=await api("/api/studio/"+q.get("task"));
     for (const k of ["story","prompt","title","brief","notes","quality","profile"]) if (r[k]) $(k).value=r[k];
     if(r.style_route) $("route").value=r.style_route;
+    if(window.StoryCrawler && r.audio) window.StoryCrawler.applyNovelAudio(r.audio);
     setMode(r.mode||"novel");
     for(const ref of (r.references?.length?r.references:(r.reference_id?[{id:r.reference_id,role:"overall"}]:[])))
       if(!references.some(x=>x.id===ref.id))await loadRef(ref.id,ref.role).catch(e=>status("ref-status",e.message,true));
@@ -255,9 +279,13 @@ $("edit-start").onclick=async()=>{
   if(editBusy)return;
   editBusy=true;$("edit-start").disabled=true;$("edit-output").replaceChildren();
   try{
+    const crawlerPayload=window.StoryCrawler?window.StoryCrawler.editPayload():{audio_mode:"original",music_id:"",media_clip_ids:[]};
+    const clipIds=crawlerPayload.media_clip_ids||[];
     const refs=selectedReferences(), files=[...$("library").files], own=$("own").checked, commons=$("commons").checked, topic=$("topic").value.trim();
     if(!topic)throw Error("请输入剪辑主题");
-    if(!files.length && !commons)throw Error("上传素材或启用 Wikimedia");
+    if(files.length && clipIds.length)throw Error("已选电影片段与上传素材请二选一：请取消上传文件，或清除已选片段");
+    if(clipIds.length && clipIds.length<2)throw Error("自动剪辑至少需要选择 2 段电影片段");
+    if(!files.length && !clipIds.length && !commons)throw Error("上传素材、选择已下载片段或启用 Wikimedia");
     if(files.length && !own)throw Error("请先确认有权使用上传素材");
     let media_bin="";
     if(files.length){
@@ -268,8 +296,8 @@ $("edit-start").onclick=async()=>{
         await api("/api/media-bins/"+media_bin+"?name="+encodeURIComponent(file.name),{method:"POST",blob:file});
       }
     }
-    const r=await api("/api/materials",{method:"POST",data:{topic,media_bin,own,commons,planner:$("planner").value,
-      references:refs, style_route:$("edit-route").value, style_notes:$("notes").value}});
+    const r=await api("/api/materials",{method:"POST",data:{topic,media_bin,own,commons:clipIds.length?false:commons,planner:$("planner").value,
+      references:refs, style_route:$("edit-route").value, style_notes:$("notes").value,...crawlerPayload}});
     history.replaceState(null,"","/materials?task="+r.task_id);
     await watchEdit(r.task_id);
   }catch(err){status("edit-status",err.message,true);}
@@ -277,6 +305,73 @@ $("edit-start").onclick=async()=>{
 };
 if(editMode && q.get("task"))watchEdit(q.get("task")).catch(err=>status("edit-status",err.message,true));
 refreshHistory();
+
+function syncGpuButtons(){
+  for(const id of ["frames","clips","export"]){
+    const b=$(id); if(b) b.disabled = stageBusy || !inferenceReady;
+  }
+  for(const b of document.querySelectorAll('[data-gpu-action="1"]')){
+    b.disabled = stageBusy || !inferenceReady;
+  }
+}
+function fmtBytes(n){
+  if(n===null || n===undefined) return "未知";
+  const v=Number(n); if(!Number.isFinite(v)) return "未知";
+  if(v>=1024**3) return (v/1024**3).toFixed(2)+" GiB";
+  if(v>=1024**2) return (v/1024**2).toFixed(1)+" MiB";
+  return v+" B";
+}
+function jobLine(j){
+  if(!j) return "";
+  const parts=[j.id, j.status, j.progress!==undefined ? j.progress+"%" : null,
+    j.elapsed_s!==undefined && j.elapsed_s!==null ? Number(j.elapsed_s).toFixed(1)+"s" : null];
+  if(j.error) parts.push("错误："+j.error);
+  return parts.filter(x=>x!==null && x!==undefined && x!=="").join(" · ");
+}
+async function refreshInference(){
+  try{
+    const s=await api("/api/inference/status");
+    const sv=s.tela_service || {}, cfg=s.config || {};
+    inferenceReady=!!sv.ready;
+    const badge=$("inf-badge");
+    badge.textContent=inferenceReady ? "READY" : (sv.available ? String(sv.status || "加载中").toUpperCase() : "OFFLINE");
+    badge.className="inf-badge "+(inferenceReady ? "ok" : "bad");
+    $("inf-service").textContent=sv.available
+      ? `${sv.status}${sv.version ? " · v"+sv.version : ""} · /readyz ${sv.ready ? "200" : "503"} · ${sv.url || ""}`
+      : `不可用：${sv.error || s.error || "无响应"} (${cfg.api_url || ""})`;
+    const gpu=(s.gpu && s.gpu.gpus && s.gpu.gpus[0]) || null;
+    if(gpu){
+      $("inf-gpu").textContent=`${gpu.name} · 利用率 ${gpu.utilization_pct ?? "未知"}% · 显存 ${gpu.memory_used_mb}/${gpu.memory_total_mb} MiB`+
+        (sv.vram_free_mb!=null ? ` · Tela 报告空闲 ${sv.vram_free_mb} MiB` : "");
+    } else {
+      $("inf-gpu").textContent=`${sv.gpu || "GPU 未知"} · 利用率未知（nvidia-smi: ${(s.gpu && s.gpu.error) || "不可用"}）`;
+    }
+    const ck=s.models && s.models.checkpoint || {};
+    $("inf-model").textContent=`${cfg.checkpoint || "未配置"} · ${ck.present ? (ck.complete===true ? "文件完整" : ck.complete===false ? "大小不符" : "文件存在") : "文件缺失"} · 模式 ${cfg.mode || "http"}`;
+    const ad=s.models && s.models.dwd_adapter || {}, ph=s.pi_h3_adapter || {};
+    const loaded=ph.loaded_in_service===true ? "已加载" : ph.loaded_in_service===false ? "未加载" : "未知";
+    $("inf-adapter").textContent=`${cfg.dwd_adapter || "未配置"} · 文件${ad.present ? (ad.complete===false ? "大小不符" : "完整") : "缺失"} · 服务加载：${loaded} · steps=${cfg.steps} sampler=${cfg.sampler} cfg=${cfg.cfg} lora=${cfg.lora}`;
+    const r=s.residency;
+    $("inf-residency").textContent=r
+      ? `aux_tier=${r.aux_tier ?? "未知"} · aux_resident=${r.aux_resident ?? "未知"} · host=${fmtBytes(r.host_resident_bytes)} · spill=${fmtBytes(r.spill_bytes)} · preload_codecs=${sv.preload_codecs ?? "未知"}（Tela /health residency；未报告字段即未知）`
+      : "未知（Tela /health 未返回 residency）";
+    const active=(s.tasks && s.tasks.active) || [];
+    $("inf-task").textContent=active.length ? active.map(jobLine).join(" | ") : (inferenceReady ? "空闲" : "服务未就绪，无法提交推理");
+    $("inf-queue").textContent=`等待 ${s.tasks && s.tasks.queued!=null ? s.tasks.queued : "未知"} · 推理中 ${s.tasks && s.tasks.in_progress!=null ? s.tasks.in_progress : "未知"}`;
+    const latest=s.tasks && s.tasks.latest;
+    $("inf-last").textContent=latest ? jobLine(latest) : "暂无任务记录";
+    $("inf-error").textContent=s.error || (latest && latest.error) || "无";
+  }catch(err){
+    inferenceReady=false;
+    $("inf-badge").textContent="OFFLINE"; $("inf-badge").className="inf-badge bad";
+    $("inf-service").textContent="状态接口失败："+err.message;
+    $("inf-error").textContent=err.message;
+  }finally{
+    syncGpuButtons();
+    setTimeout(refreshInference, 4000);
+  }
+}
+refreshInference();
 
 if (!(!editMode && q.get("task"))) {
   let old=[];

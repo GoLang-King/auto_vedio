@@ -134,6 +134,8 @@ class PlanInput(BaseModel):
     profile: Literal["480p", "720p", "1080p"] = "480p"
     quality: Literal["standard", "detail"] = "standard"
     budget_cny: float | None = Field(default=None, ge=0)
+    audio_mode: Literal["auto", "track", "original"] = "auto"
+    music_id: str = Field(default="", max_length=32)
 
 
 class PromptEdit(BaseModel):
@@ -144,6 +146,18 @@ class PromptEdit(BaseModel):
 class StageInput(BaseModel):
     stage: Literal["keyframes", "clips", "export"]
     prompts: dict[str, PromptEdit] = Field(default_factory=dict, max_length=12)
+    audio_mode: Literal["auto", "track", "original"] | None = None
+    music_id: str = Field(default="", max_length=32)
+
+
+def _resolve_audio(mode: str, music_id: str) -> dict:
+    from storyvision.adapters.crawlers.base import CrawlerError
+    from storyvision.adapters.crawlers.music import audio_selection
+
+    try:
+        return audio_selection(mode, music_id)
+    except CrawlerError as exc:
+        raise HTTPException(exc.status_code, exc.message) from exc
 
 
 def _studio(task_id: str) -> Path:
@@ -208,6 +222,8 @@ def create_plan(body: PlanInput):
         raise HTTPException(422, "风格路线无效")
     refs = body.references or ([{"id": body.reference_id, "role": "overall"}] if body.reference_id else [])
     ref = read_references(refs, body.notes)
+    audio = _resolve_audio(body.audio_mode, body.music_id)
+    body.audio_mode, body.music_id = audio["audio_mode"], audio["music_id"]
     tid = "s" + uuid4().hex[:16]
     wd = _workdir(tid)
     _save(wd / "input" / "studio.json", body.model_dump(exclude={"story", "prompt"}))
@@ -238,12 +254,23 @@ def studio_detail(task_id: str):
         plan["bible"] = approval
     detail = task_detail(task_id)
     cfg = _read_json(wd / "input/studio.json") or {}
+    music = None
+    if cfg.get("music_id"):
+        try:
+            from storyvision.adapters.crawlers.music import resolve_music
+            rec = resolve_music(cfg["music_id"])
+            music = {k: rec.get(k) for k in ("music_id", "id", "source", "source_label", "name", "artist",
+                                             "album", "duration", "cover", "url", "ext", "bytes")}
+        except Exception:
+            music = None
     return {**_state(wd), "plan": plan, "assets": detail["assets"], "stages": detail["stages"],
             "report": detail["report"], "reference_id": cfg.get("reference_id"), "references": cfg.get("references", []),
             "mode": cfg.get("mode", "novel"), "style_route": cfg.get("style_route", "auto"),
             "title": cfg.get("title"),
             "brief": cfg.get("brief"), "notes": cfg.get("notes"),
             "quality": cfg.get("quality"), "profile": cfg.get("profile"),
+            "audio": {"audio_mode": cfg.get("audio_mode", "auto"), "music_id": cfg.get("music_id", ""),
+                      "music": music},
             "story": (wd / "input/story.txt").read_text("utf-8") if cfg.get("mode") != "prompt" else "",
             "prompt": (wd / "input/story.txt").read_text("utf-8") if cfg.get("mode") == "prompt" else "",
             "clips": _read_json(wd / "logs/clip_sources.json") or {}}
@@ -278,12 +305,29 @@ def _run_stage(wd: Path, stage: str, plan: dict, resume_state: str, take: dict |
         if bible_path.exists():
             _save(bible_path, plan["bible"])
         detail = cfg["quality"] == "detail"
+        from storyvision.adapters.crawlers.base import CrawlerError
+        from storyvision.adapters.crawlers.music import audio_selection
+        try:
+            audio_cfg = audio_selection(cfg.get("audio_mode", "auto"), cfg.get("music_id", ""))
+        except CrawlerError as exc:
+            raise RuntimeError(exc.message) from exc
+        audio_mode = audio_cfg["audio_mode"]
+        shot_seeds = {str(k): int(v) for k, v in (cfg.get("shot_seeds") or {}).items()}
+        if take:
+            sid = take["shot"]
+            shot_seeds[f"{take['kind']}:{sid}"] = int(take["seed"])
+            cfg["shot_seeds"] = shot_seeds
+            _save(wd / "input/studio.json", cfg)
         opts = ProductionOptions(workdir=wd, task_id=wd.name, reviewed_plan=True,
                                  profile=cfg["profile"], budget_cny=cfg["budget_cny"],
                                  width=544 if detail else 480, height=960 if detail else 864,
-                                 image_steps=9 if detail else 6, video_steps=8 if detail else None,
+                                 image_steps=9 if detail else 6, video_steps=None,
+                                 shot_seeds=shot_seeds,
                                  stop_after=stage if stage != "export" else "", reference_style=plan["reference"],
-                                 prompt_only=cfg.get("mode") == "prompt")
+                                 prompt_only=cfg.get("mode") == "prompt",
+                                 enable_audio_director=audio_mode != "original",
+                                 bgm_path=audio_cfg["bgm_path"],
+                                 allow_synth_music=audio_mode != "track")
         if take:
             sid = take["shot"]
             # Save the previous logical state and invalidate dependencies only for this shot.
@@ -329,6 +373,12 @@ def advance(task_id: str, body: StageInput):
                     raise HTTPException(422, "提示词不可为空")
                 s.image_prompt, s.video_prompt = change.image_prompt, change.video_prompt
         cfg = _read_json(wd / "input/studio.json") or {}
+        if body.audio_mode is not None or body.music_id:
+            mode = body.audio_mode if body.audio_mode is not None else cfg.get("audio_mode", "auto")
+            mid = body.music_id or cfg.get("music_id", "")
+            audio = _resolve_audio(mode, mid)
+            cfg["audio_mode"], cfg["music_id"] = audio["audio_mode"], audio["music_id"]
+            _save(wd / "input/studio.json", cfg)
         validate_plan(bible, (wd / "input/story.txt").read_text("utf-8"),
                       prompt_only=cfg.get("mode") == "prompt")
         plan["bible"] = bible.model_dump()
