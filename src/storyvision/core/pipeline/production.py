@@ -248,6 +248,30 @@ def _char_prompt(ch: Character) -> str:
     return ", ".join(bits)
 
 
+def _record_keyframe_refs(logs: Path, *, wd_root: Path, sid: str, refs: list[Path], seed: int) -> None:
+    """记录本镜关键帧实际使用的定妆/场景参考版本，供资产影响图判断哪些镜头已过期。"""
+    from storyvision.core.pipeline.takes import file_sha
+
+    path = logs / "keyframe_refs.json"
+    try:
+        data = json.loads(path.read_text("utf-8")) if path.is_file() else {}
+    except (OSError, ValueError):
+        data = {}
+    root = wd_root.resolve()
+    used: dict[str, str] = {}
+    for ref in refs:
+        try:
+            rel = Path(ref).resolve().relative_to(root).as_posix()
+            used[rel] = file_sha(Path(ref))
+        except (OSError, ValueError):
+            continue
+    data[sid] = {"refs": used, "seed": seed, "at": time.time()}
+    logs.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".part")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), "utf-8")
+    tmp.replace(path)
+
+
 def _build_keyframe_prompt(
     shot: Shot, bible: StoryBible, opts: ProductionOptions
 ) -> str:
@@ -481,7 +505,7 @@ def _run_stages(
             prompt=prompt, negative=", ".join(ch.forbidden) or "blurry, low quality",
             kind="character", label=ch.id,
             width=opts.width, height=opts.height,
-            seed=_seed_of(f"{opts.task_id}:char:{ch.id}"),
+            seed=opts.shot_seeds.get(f"character:{ch.id}", _seed_of(f"{opts.task_id}:char:{ch.id}")),
             steps=opts.image_steps,
         )
         r = img.generate(req, dirs["characters"])
@@ -540,7 +564,7 @@ def _run_stages(
             prompt=prompt, negative="people, person, human, blurry, text",
             kind="scene", label=sc.id,
             width=opts.width, height=opts.height,
-            seed=_seed_of(f"{opts.task_id}:scene:{sc.id}"),
+            seed=opts.shot_seeds.get(f"scene:{sc.id}", _seed_of(f"{opts.task_id}:scene:{sc.id}")),
             steps=opts.image_steps,
         )
         r = img.generate(req, dirs["scenes"])
@@ -602,6 +626,8 @@ def _run_stages(
             extra={"refmods": refmods, "refmod_strength": opts.refmod_strength},
         )
         r = img.generate(req, dirs["keyframes"])
+        if r.path and not r.error:
+            _record_keyframe_refs(dirs["logs"], wd_root=dirs["input"].parent, sid=sid, refs=refs, seed=kf_seed)
         if r.error or not r.path:
             tasks.fail(opts.task_id, stage, sid, r.error or "unknown")
             rep.errors.append(f"{shot.shot_id} 关键帧失败：{(r.error or '')[:300]}")

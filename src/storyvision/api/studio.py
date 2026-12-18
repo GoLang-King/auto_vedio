@@ -263,6 +263,8 @@ def studio_detail(task_id: str):
                                              "album", "duration", "cover", "url", "ext", "bytes")}
         except Exception:
             music = None
+    from storyvision.core.pipeline.takes import all_takes, asset_impact
+
     return {**_state(wd), "plan": plan, "assets": detail["assets"], "stages": detail["stages"],
             "report": detail["report"], "reference_id": cfg.get("reference_id"), "references": cfg.get("references", []),
             "mode": cfg.get("mode", "novel"), "style_route": cfg.get("style_route", "auto"),
@@ -273,7 +275,9 @@ def studio_detail(task_id: str):
                       "music": music},
             "story": (wd / "input/story.txt").read_text("utf-8") if cfg.get("mode") != "prompt" else "",
             "prompt": (wd / "input/story.txt").read_text("utf-8") if cfg.get("mode") == "prompt" else "",
-            "clips": _read_json(wd / "logs/clip_sources.json") or {}}
+            "clips": _read_json(wd / "logs/clip_sources.json") or {},
+            "takes": all_takes(wd),
+            "impact": asset_impact(wd, plan.get("bible") if plan else None)}
 
 
 @router.get("/api/studio/{task_id}/edit-handoff")
@@ -292,8 +296,10 @@ def download_edit_handoff(task_id: str):
                         headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
 
 
-def _run_stage(wd: Path, stage: str, plan: dict, resume_state: str, take: dict | None = None):
+def _run_stage(wd: Path, stage: str, plan: dict, resume_state: str, take: dict | None = None,
+               asset_take: dict | None = None, rerender_shots: list[str] | None = None):
     from storyvision.core.pipeline.production import ProductionOptions, produce
+    from storyvision.core.pipeline import takes as take_store
     from storyvision.core.taskstore import TaskStore
     from storyvision.core.director.bible import StoryBible
     cfg = json.loads((wd / "input/studio.json").read_text("utf-8"))
@@ -302,7 +308,7 @@ def _run_stage(wd: Path, stage: str, plan: dict, resume_state: str, take: dict |
         approved = wd / "input/approved.json"
         story = (wd / "input/story.txt").read_text("utf-8")
         previous = json.loads(approved.read_text("utf-8")) if approved.is_file() else {}
-        if stage == "keyframes" and (wd / "tasks.db").is_file():
+        if stage == "keyframes" and (wd / "tasks.db").is_file() and not take and not asset_take and not rerender_shots:
             old_prompts = {x["shot_id"]: x["image_prompt"] for x in previous.get("shots", [])}
             ts = TaskStore(wd / "tasks.db")
             try:
@@ -310,6 +316,7 @@ def _run_stage(wd: Path, stage: str, plan: dict, resume_state: str, take: dict |
                     for shot in plan["bible"]["shots"]:
                         sid = shot["shot_id"]
                         if sid in old_prompts and old_prompts[sid] != shot["image_prompt"]:
+                            take_store.archive(wd, "shot", sid, reason="修改图片提示词前自动归档")
                             ts.conn.execute("DELETE FROM tasks WHERE task_id=? AND shot_id=? AND stage IN ('keyframe','clip')",
                                             (wd.name, sid))
                             for sub, suffix in (("keyframes", ".png"), ("generated_clips", ".mp4")):
@@ -331,9 +338,37 @@ def _run_stage(wd: Path, stage: str, plan: dict, resume_state: str, take: dict |
         shot_seeds = {str(k): int(v) for k, v in (cfg.get("shot_seeds") or {}).items()}
         if take:
             sid = take["shot"]
+            take_store.archive(wd, "shot", sid, reason="重做关键帧前自动归档" if take["kind"] == "keyframe" else "重做视频前自动归档")
             shot_seeds[f"{take['kind']}:{sid}"] = int(take["seed"])
             cfg["shot_seeds"] = shot_seeds
             _save(wd / "input/studio.json", cfg)
+        if asset_take:
+            akind, aid = asset_take["kind"], asset_take["id"]
+            take_store.archive(wd, akind, aid, reason=f"重做{'角色定妆' if akind == 'character' else '场景图'}前自动归档")
+            shot_seeds[f"{akind}:{aid}"] = int(asset_take["seed"])
+            cfg["shot_seeds"] = shot_seeds
+            _save(wd / "input/studio.json", cfg)
+            ts = TaskStore(wd / "tasks.db")
+            try:
+                with ts.conn:
+                    ts.conn.execute("DELETE FROM tasks WHERE task_id=? AND shot_id=? AND stage=?",
+                                    (wd.name, aid, akind))
+            finally:
+                ts.close()
+            subdir = "characters" if akind == "character" else "scenes"
+            (wd / subdir / f"{aid}.png").unlink(missing_ok=True)
+        if rerender_shots:
+            ts = TaskStore(wd / "tasks.db")
+            try:
+                with ts.conn:
+                    for sid in rerender_shots:
+                        take_store.archive(wd, "shot", sid, reason="资产更新后定向重绘前自动归档")
+                        ts.conn.execute("DELETE FROM tasks WHERE task_id=? AND shot_id=? AND stage IN ('keyframe','clip')",
+                                        (wd.name, sid))
+                        (wd / "keyframes" / f"{sid}.png").unlink(missing_ok=True)
+                        (wd / "generated_clips" / f"{sid}.mp4").unlink(missing_ok=True)
+            finally:
+                ts.close()
         opts = ProductionOptions(workdir=wd, task_id=wd.name, reviewed_plan=True,
                                  profile=cfg["profile"], budget_cny=cfg["budget_cny"],
                                  width=544 if detail else 480, height=960 if detail else 864,
@@ -359,7 +394,10 @@ def _run_stage(wd: Path, stage: str, plan: dict, resume_state: str, take: dict |
                 (wd / "keyframes" / f"{sid}.png").unlink(missing_ok=True)
             (wd / "generated_clips" / f"{sid}.mp4").unlink(missing_ok=True)
         report = produce(story, opts, title=StoryBible.model_validate(plan["bible"]).title)
-        status = {"keyframes": "frames", "clips": "clips", "export": "done" if report.qc_ok else "qc_failed"}[stage]
+        if asset_take and not rerender_shots and resume_state in {"frames", "clips", "done", "qc_failed"}:
+            status = resume_state
+        else:
+            status = {"keyframes": "frames", "clips": "clips", "export": "done" if report.qc_ok else "qc_failed"}[stage]
         _save(state_path, {"status": status, "warnings": report.errors[:20], "updated": uuid4().hex[:8]})
     except Exception as exc:
         _save(state_path, {"status": resume_state, "error": str(exc)[:1200], "updated": uuid4().hex[:8]})
@@ -428,9 +466,107 @@ def redo(task_id: str, shot_id: str, body: TakeInput):
         # A single-clip redraw before the whole clipping phase is intentionally disabled.
         if body.kind == "clip" and _state(wd)["status"] not in {"clips", "done", "qc_failed"}:
             raise HTTPException(409, "先生成整组片段，再单独重做视频")
+        cur = _state(wd)["status"]
         stage = "keyframes" if body.kind == "keyframe" else "clips"
         _save(wd / "studio_state.json", {"status": "running", "phase": stage, "owner": os.getpid(),
-                                                 "resume": "prompts" if stage == "keyframes" else "frames"})
-        _workers.submit(_run_stage, wd, stage, plan, "prompts" if stage == "keyframes" else "frames",
+                                                 "resume": cur})
+        _workers.submit(_run_stage, wd, stage, plan, cur,
                         {"shot": shot_id, "kind": body.kind, "seed": body.seed})
     return {"status": "running"}
+
+
+class AssetRedoInput(BaseModel):
+    seed: int = Field(default=2026, ge=0, le=2147483647)
+    cascade: bool = False
+    appearance: str | None = Field(default=None, max_length=600)
+    hair: str | None = Field(default=None, max_length=200)
+    costume: str | None = Field(default=None, max_length=400)
+    description: str | None = Field(default=None, max_length=600)
+    lighting: str | None = Field(default=None, max_length=300)
+    palette: str | None = Field(default=None, max_length=200)
+
+
+class ImpactRerenderInput(BaseModel):
+    shot_ids: list[str] = Field(default_factory=list, max_length=24)
+
+
+class TakeRestoreInput(BaseModel):
+    kind: Literal["shot", "character", "scene"]
+    target: str = Field(min_length=1, max_length=64)
+    take_id: str = Field(min_length=1, max_length=64)
+
+
+@router.post("/api/studio/{task_id}/assets/{kind}/{asset_id}/redo", status_code=202)
+def redo_asset(task_id: str, kind: Literal["character", "scene"], asset_id: str, body: AssetRedoInput):
+    from storyvision.api.app import _lock, _read_json, _workers
+    from storyvision.core.pipeline.takes import asset_impact
+
+    wd = _studio(task_id)
+    with _lock:
+        cur = _state(wd)["status"]
+        if cur not in {"frames", "clips", "done", "qc_failed"}:
+            raise HTTPException(409, "请先生成首轮定妆与关键帧，或等待当前工序完成")
+        plan = _read_json(wd / "input/plan.json")
+        plan["bible"] = _read_json(wd / "input/approved.json") or plan["bible"]
+        pool = plan["bible"].get("characters" if kind == "character" else "scenes", [])
+        item = next((x for x in pool if x.get("id") == asset_id), None)
+        if not item:
+            raise HTTPException(404, "资产不存在")
+        fields = ("appearance", "hair", "costume") if kind == "character" else ("description", "lighting", "palette")
+        for key in fields:
+            val = getattr(body, key)
+            if val is not None and val.strip():
+                item[key] = val.strip()
+        impact = asset_impact(wd, plan["bible"])
+        rows = impact["characters"] if kind == "character" else impact["scenes"]
+        affected = next((r["shots"] for r in rows if r["id"] == asset_id), [])
+        cascade_shots = affected if body.cascade else []
+        _save(wd / "studio_state.json", {
+            "status": "running", "phase": "keyframes", "owner": os.getpid(), "resume": cur,
+        })
+        _workers.submit(_run_stage, wd, "keyframes", plan, cur, None,
+                        {"kind": kind, "id": asset_id, "seed": body.seed}, cascade_shots or None)
+    return {"status": "running", "affected_shots": affected, "cascaded": bool(cascade_shots)}
+
+
+@router.post("/api/studio/{task_id}/impact/rerender", status_code=202)
+def rerender_impacted(task_id: str, body: ImpactRerenderInput):
+    from storyvision.api.app import _lock, _read_json, _workers
+    from storyvision.core.pipeline.takes import asset_impact
+
+    wd = _studio(task_id)
+    with _lock:
+        cur = _state(wd)["status"]
+        if cur not in {"frames", "clips", "done", "qc_failed"}:
+            raise HTTPException(409, "请等待当前工序完成")
+        plan = _read_json(wd / "input/plan.json")
+        plan["bible"] = _read_json(wd / "input/approved.json") or plan["bible"]
+        valid_ids = {s["shot_id"] for s in plan["bible"].get("shots", [])}
+        impact = asset_impact(wd, plan["bible"])
+        targets = [sid for sid in (body.shot_ids or impact["stale_shots"]) if sid in valid_ids]
+        if not targets:
+            raise HTTPException(409, "当前没有需要重绘的受影响镜头")
+        _save(wd / "studio_state.json", {
+            "status": "running", "phase": "keyframes", "owner": os.getpid(), "resume": cur,
+        })
+        _workers.submit(_run_stage, wd, "keyframes", plan, cur, None, None, targets)
+    return {"status": "running", "shots": targets}
+
+
+@router.post("/api/studio/{task_id}/takes/restore")
+def restore_take(task_id: str, body: TakeRestoreInput):
+    from storyvision.api.app import _lock
+    from storyvision.core.pipeline import takes as take_store
+
+    wd = _studio(task_id)
+    with _lock:
+        cur = _state(wd)["status"]
+        if cur not in {"frames", "clips", "done", "qc_failed"}:
+            raise HTTPException(409, "请等待当前工序完成再恢复旧版本")
+        try:
+            result = take_store.restore(wd, body.kind, body.target, body.take_id)
+        except ValueError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        next_status = "frames" if result["needs_clip"] else ("clips" if cur in {"done", "qc_failed"} and body.kind == "shot" else cur)
+        _save(wd / "studio_state.json", {"status": next_status, "warnings": [], "updated": uuid4().hex[:8]})
+    return {**result, "status": next_status}

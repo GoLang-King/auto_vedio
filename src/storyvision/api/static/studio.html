@@ -1,12 +1,13 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>StoryVision · 创作工作台</title><link rel="stylesheet" href="/studio.css"><link rel="stylesheet" href="/crawler.css"><style>.inference-panel{margin:0 0 20px;padding:14px 16px;border:1px solid var(--edge);border-radius:13px;background:var(--panel)}.inf-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}.inf-head b{font-size:13px;letter-spacing:.03em}.inf-badge{font-size:10px;font-weight:750;letter-spacing:.08em;padding:3px 9px;border-radius:20px;border:1px solid var(--edge);color:var(--muted)}.inf-badge.ok{color:#8fe1ac;border-color:#2d5a3d;background:#12251a}.inf-badge.bad{color:#ffaaa3;border-color:#5a2d2d;background:#251212}.inf-grid{display:grid;grid-template-columns:118px minmax(0,1fr);gap:4px 12px;margin:0;font-size:12px}.inf-grid dt{color:var(--muted);margin:0}.inf-grid dd{margin:0;overflow-wrap:anywhere}@media (max-width:640px){.inf-grid{grid-template-columns:1fr;gap:2px}.inf-grid dt{margin-top:4px;font-size:11px}}</style><script src="/crawler.js" defer></script><script src="/studio.js" defer></script></head>
+<title>StoryVision · 创作工作台</title><link rel="stylesheet" href="/studio.css"><link rel="stylesheet" href="/crawler.css"><style>.inference-panel{margin:0 0 18px;padding:12px 16px;border:1px solid var(--edge);border-radius:13px;background:var(--panel)}.inf-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.inf-head b{font-size:13px;letter-spacing:.03em}.inf-summary{font-size:12px;color:var(--muted);flex:1;min-width:180px}.inf-badge{font-size:10px;font-weight:750;letter-spacing:.08em;padding:3px 9px;border-radius:20px;border:1px solid var(--edge);color:var(--muted)}.inf-badge.ok{color:#8fe1ac;border-color:#2d5a3d;background:#12251a}.inf-badge.bad{color:#ffaaa3;border-color:#5a2d2d;background:#251212}.inf-details{margin:8px 0 0}.inf-details summary{font-size:11px;color:var(--muted);cursor:pointer;user-select:none}.inf-grid{display:grid;grid-template-columns:118px minmax(0,1fr);gap:4px 12px;margin:10px 0 0;font-size:12px}.inf-grid dt{color:var(--muted);margin:0}.inf-grid dd{margin:0;overflow-wrap:anywhere}@media (max-width:640px){.inf-grid{grid-template-columns:1fr;gap:2px}.inf-grid dt{margin-top:4px;font-size:11px}}</style><script src="/crawler.js" defer></script><script src="/studio.js" defer></script></head>
 <body>
 <header class="topbar"><a class="wordmark" href="/">STORY<span>VISION</span><small>LOCAL STUDIO</small></a><nav aria-label="工作区"><a id="novel-nav" href="/">小说生视频</a><a id="edit-nav" href="/materials">AI 自动剪辑</a></nav><div class="top-right"><span class="live-dot"></span>本地工作台<a href="https://javaking84.github.io/auto_vedio/" target="_blank" rel="noreferrer">快速上手教程 ↗</a></div></header>
-<main class="shell"><aside class="side"><div class="side-title">创作空间</div><a class="side-link" href="/">◈ &nbsp; 小说生视频</a><a class="side-link" href="/materials">▤ &nbsp; AI 自动剪辑</a><div class="side-title">灵感与项目</div><button id="sample" class="side-action">＋ &nbsp;载入试拍小说</button><div id="history"></div><div class="side-bottom">所有生成保存在本机。<br><a href="/classic">查看旧版任务</a></div></aside>
+<main class="shell"><aside class="side"><div class="side-title">创作空间</div><a class="side-link" href="/">◈ &nbsp; 小说生视频</a><a class="side-link" href="/materials">▤ &nbsp; AI 自动剪辑</a><div class="side-title">灵感与项目</div><button id="new-project" class="side-action" type="button">＋ &nbsp;新建空白项目</button><button id="sample" class="side-action" type="button">✦ &nbsp;载入试拍小说</button><input id="history-filter" type="search" placeholder="筛选历史项目…" aria-label="筛选历史项目"><div id="history"></div><div class="side-bottom">所有生成保存在本机。<br><a href="/classic">查看旧版任务</a></div></aside>
 <div class="canvas"><div class="canvas-head"><p class="eyebrow">CREATE / STORYVISION</p><h1 id="heading"></h1><p id="subhead"></p></div>
 <div id="inference-panel" class="inference-panel" aria-live="polite">
-<div class="inf-head"><b>本地推理 · Tela + pi‑H3 1.5（RTX 4060）</b><span id="inf-badge" class="inf-badge">检测中…</span></div>
+<div class="inf-head"><b>本地推理 · Tela + pi‑H3 1.5（RTX 4060）</b><span id="inf-summary" class="inf-summary">正在检测推理服务…</span><span id="inf-badge" class="inf-badge">检测中…</span></div>
+<details id="inf-details" class="inf-details"><summary>展开完整硬件与驻留诊断</summary>
 <dl class="inf-grid">
 <dt>Tela 服务</dt><dd id="inf-service">检测中…</dd>
 <dt>GPU / 显存</dt><dd id="inf-gpu">检测中…</dd>
@@ -17,7 +18,7 @@
 <dt>队列</dt><dd id="inf-queue">检测中…</dd>
 <dt>最近一次推理</dt><dd id="inf-last">检测中…</dd>
 <dt>最近错误</dt><dd id="inf-error">检测中…</dd>
-</dl></div>
+</dl></details></div>
 <div class="workspace">
 <section class="pane main-pane">
 <div id="novel">
@@ -58,6 +59,7 @@
 <div class="workflow"><ol id="steps" class="steps"><li>输入</li><li>分镜与提示词</li><li>关键帧</li><li>逐镜视频</li><li>成片</li></ol><div class="row actions"><button id="frames" hidden>确认提示词 · 生成关键帧</button><button id="clips" hidden>确认关键帧 · 生成逐镜视频</button><button id="export" hidden>确认镜头 · 剪辑导出</button></div></div>
 <div id="director"></div><div id="delivery"></div></div>
 <div id="edit" hidden>
+<div class="quick-jump"><a class="dl-btn" href="#edit-local-section">↓ 直达本地上传、画幅预设与字幕/停顿选段</a></div>
 <div class="crawl-stack" id="edit-crawler">
 <section class="crawl-card" id="edit-source-card">
 <div class="crawl-head"><div><p class="crawl-kicker">素材搜索 · 完整版电影与角色片段</p><h3>找到完整版电影，再按提示词定位角色片段</h3></div><span class="crawl-badge">yt-dlp · B站 · Internet Archive</span></div>
@@ -91,9 +93,17 @@
 <p class="crawl-note">“不配乐”会把所选电影片段/上传素材的原始声音按画面时间线对齐保留，不再叠加 BGM；选择配乐后会替换原声。汽水音乐完整搜索/整曲需在服务端配置 QISHUI_SIGNER_URL。</p>
 </section>
 </div>
-<div class="section-head"><span>01</span><div><h2>策划与素材</h2><p>按主题组装片段；参考片和真正参与剪辑的素材分开。</p></div></div>
-<label>视频主题<input id="topic" maxlength="100" placeholder="例如：雨后的山间瀑布"></label><label>上传可剪素材 <small>（与“电影片段”二选一；使用已选片段时会以片段为准）</small><input id="library" type="file" accept="video/*,image/*" multiple></label>
+<div class="section-head" id="edit-local-section"><span>01</span><div><h2>策划与素材</h2><p>按主题组装片段，或从字幕与语音停顿中精确挑段、手调入出点。</p></div></div>
+<label>视频主题<input id="topic" maxlength="100" placeholder="例如：雨后的山间瀑布"></label><label>上传可剪素材 <small>（支持视频、图片与同名 .srt/.vtt 字幕；与“电影片段”二选一）</small><input id="library" type="file" accept="video/*,image/*,.srt,.vtt" multiple></label>
 <div class="form-grid"><label>视觉路线<select id="edit-route"></select></label><label>规划方式<select id="planner"><option value="llm">AI 规划</option><option value="template">固定分段</option></select></label></div>
+<div class="form-grid"><label>输出画幅预设<select id="edit-aspect"><option value="9:16">9:16 竖屏 · 480×864</option><option value="16:9">16:9 横屏 · 864×480</option><option value="1:1">1:1 方形 · 640×640</option></select></label><div></div></div>
+<section class="seg-panel" id="seg-panel">
+<h3>字幕 / 停顿选段与入出点微调 <small style="font-weight:400;color:var(--muted)">可选 · 适合访谈、播客、长素材拆条</small></h3>
+<p class="hint" style="margin:0 0 8px">上传本地视频后点击“分析候选片段”，自动读取字幕或按语音停顿切分；勾选并微调入出点后直接按精确时间线导出。</p>
+<label style="margin:8px 0">粘贴 SRT/VTT 字幕 <small>可选，未填时自动读内嵌字幕或检测音频停顿</small><textarea id="edit-subtitle-text" rows="3" maxlength="200000" placeholder="1&#10;00:00:00,000 --> 00:00:03,200&#10;主持人：先看最关键的一段。"></textarea></label>
+<div class="inline-action" style="margin:8px 0"><button id="edit-analyze-segs" class="secondary" type="button">分析候选片段</button><button id="edit-clear-segs" class="secondary" type="button" hidden>清空选段（恢复自动规划）</button><span id="edit-seg-status" role="status"></span></div>
+<div id="edit-segments"></div>
+</section>
 <label class="check"><input id="own" type="checkbox"> 我有权使用这些上传素材</label><label class="check"><input id="commons" type="checkbox" checked> 补充 Wikimedia 素材</label>
 <button id="edit-start" class="primary">生成剪辑方案并导出 ↗</button><p id="edit-status" role="status"></p><div id="edit-output"></div></div>
 </section>

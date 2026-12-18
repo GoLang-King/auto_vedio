@@ -106,6 +106,13 @@ async def local_writes(request: Request, call_next):
     return await call_next(request)
 
 
+class MaterialSegment(BaseModel):
+    file: str = Field(min_length=1, max_length=180)
+    start: float = Field(ge=0)
+    end: float = Field(gt=0)
+    caption: str = Field(default="", max_length=120)
+
+
 class MaterialTask(BaseModel):
     topic: str = Field(min_length=1, max_length=100)
     library: str = Field(default="", max_length=2000)
@@ -120,6 +127,8 @@ class MaterialTask(BaseModel):
     audio_mode: Literal["auto", "track", "original"] = "auto"
     music_id: str = Field(default="", max_length=32)
     media_clip_ids: list[str] = Field(default_factory=list, max_length=12)
+    aspect: Literal["9:16", "16:9", "1:1"] = "9:16"
+    selected_segments: list[MaterialSegment] = Field(default_factory=list, max_length=12)
 
 
 def _run_material(task_id: str, body: MaterialTask) -> None:
@@ -163,6 +172,7 @@ def _run_material(task_id: str, body: MaterialTask) -> None:
                 height=int(rec.get("height") or 0), duration=float(rec.get("duration") or 0),
                 keywords=snippet[:500],
             ))
+        width, height = {"9:16": (480, 864), "16:9": (864, 480), "1:1": (640, 640)}[body.aspect]
         if extra_assets:
             # Downloaded movie clips selected in the UI become the edit source; each becomes one beat.
             available_media = [
@@ -172,8 +182,27 @@ def _run_material(task_id: str, body: MaterialTask) -> None:
             ]
             plan = make_brief(len(extra_assets), available_media)
             report = edit_material(
-                plan, wd, local=None, own=body.own, commons=False, reference_style=style,
+                plan, wd, local=None, own=body.own, commons=False, width=width, height=height, reference_style=style,
                 extra_assets=extra_assets, audio_mode=audio["audio_mode"], bgm_path=audio["bgm_path"],
+            )
+        elif body.selected_segments:
+            from storyvision.core.pipeline.material_edit import Beat, EditBrief
+            local = Path(body.library) if body.library else None
+            beats = [
+                Beat(
+                    query=(seg.caption or seg.file)[:120],
+                    caption=seg.caption[:120],
+                    seconds=max(0.8, min(30.0, round(seg.end - seg.start, 3))),
+                    source_file=Path(seg.file).name,
+                    start_s=seg.start,
+                    end_s=seg.end,
+                )
+                for seg in body.selected_segments
+            ]
+            plan = EditBrief(title=body.topic.strip(), beats=beats)
+            report = edit_material(
+                plan, wd, local=local, own=body.own, commons=False, width=width, height=height, reference_style=style,
+                audio_mode=audio["audio_mode"], bgm_path=audio["bgm_path"],
             )
         else:
             local = Path(body.library) if body.library else None
@@ -190,7 +219,7 @@ def _run_material(task_id: str, body: MaterialTask) -> None:
                                    for i, a in enumerate(assets, 1)]
             plan = make_brief(max_beats, available_media)
             report = edit_material(
-                plan, wd, local=local, own=body.own, commons=body.commons, reference_style=style,
+                plan, wd, local=local, own=body.own, commons=body.commons, width=width, height=height, reference_style=style,
                 audio_mode=audio["audio_mode"], bgm_path=audio["bgm_path"],
             )
     except Exception as e:
@@ -234,6 +263,12 @@ def create_material(body: MaterialTask) -> dict:
                 movie_source.resolve_clip(clip_id)
             except CrawlerError as exc:
                 raise HTTPException(exc.status_code, exc.message) from exc
+    if body.selected_segments:
+        if not body.media_bin and not body.library:
+            raise HTTPException(422, "按片段剪辑需要先上传本地素材")
+        for seg in body.selected_segments:
+            if seg.end <= seg.start + 0.45:
+                raise HTTPException(422, f"片段 {seg.file} 的出点必须大于入点至少 0.5 秒")
     if body.media_bin:
         from storyvision.api.material_bin import bin_path
         body.library = str(bin_path(body.media_bin).resolve())
@@ -430,6 +465,7 @@ def task_detail(task_id: str) -> dict:
         "stages": stages,
         "assets": {
             "characters": listing("characters", (".png",)),
+            "scenes": listing("scenes", (".png",)),
             "keyframes": listing("keyframes", (".png",)),
             "clips": listing("generated_clips", (".mp4",)),
             "final": listing("final", (".mp4",)),
@@ -515,8 +551,10 @@ def get_file(task_id: str, rel_path: str):
     relative = target.relative_to(wd)
     material_files = {"material-edit.mp4", "credits.txt", "subtitle.srt", "edl.json",
                       "manifest.json", "qc.json", "report.json"}
-    shown_dirs = {"characters", "scenes", "keyframes", "generated_clips", "final", "cover", "subtitles", "audio"}
+    shown_dirs = {"characters", "scenes", "keyframes", "generated_clips", "final", "cover", "subtitles", "audio", "takes"}
     shown_exts = {".mp4", ".png", ".jpg", ".webp", ".mp3", ".wav", ".srt", ".ass"}
+    if relative.parts and relative.parts[0] == "takes" and target.suffix.lower() not in {".png", ".mp4"}:
+        raise HTTPException(404, "产物不存在")
     if not (str(relative) in material_files or
             (relative.parts and relative.parts[0] in shown_dirs and target.suffix.lower() in shown_exts)):
         raise HTTPException(404, "产物不存在")

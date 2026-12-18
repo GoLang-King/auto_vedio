@@ -24,13 +24,16 @@ class Beat(BaseModel):
     query: str = Field(min_length=1, max_length=120)
     asset_id: str = Field(default="", max_length=16)
     caption: str = Field(default="", max_length=120)
-    seconds: float = Field(default=4, ge=2, le=10)
+    seconds: float = Field(default=4, ge=0.8, le=30)
     mood: str = "平静"
+    source_file: str = Field(default="", max_length=180)
+    start_s: float | None = Field(default=None, ge=0)
+    end_s: float | None = Field(default=None, ge=0)
 
 
 class EditBrief(BaseModel):
     title: str = Field(min_length=1, max_length=100)
-    beats: list[Beat] = Field(min_length=2, max_length=12)
+    beats: list[Beat] = Field(min_length=1, max_length=12)
 
 
 def plan_edit(topic: str, *, planner: str = "template", style: dict | None = None,
@@ -272,18 +275,24 @@ def edit_material(brief: EditBrief, workdir: Path, *, local: Path | None = None,
         contenders = []
         for kind in ("video", "image"):
             pool = [a for a in files if a.kind == kind]
-            if beat.asset_id:
+            if beat.source_file:
+                pool = [a for a in pool if a.path and a.path.name == beat.source_file]
+            elif beat.asset_id:
                 assigned = named_files.get(beat.asset_id)
                 pool = [assigned] if assigned and assigned.kind == kind else []
             key = (beat.query, kind)
-            if commons and key not in queries:
+            if commons and not beat.source_file and key not in queries:
                 try:
                     queries[key] = commons_search(beat.query, kind=kind)
                 except (ValueError, OSError, URLError) as e:
                     queries[key] = []
                     issues.append(f"{beat.query}: {e}")
-            pool += queries.get(key, [])
-            distinct = [a for a in pool if str(a.path or a.url) not in seen]
+            if not beat.source_file:
+                pool += queries.get(key, [])
+            if beat.source_file:
+                distinct = list(pool)
+            else:
+                distinct = [a for a in pool if str(a.path or a.url) not in seen]
             ordered = sorted(distinct, key=lambda a: _rank(a, beat, shape=width/height), reverse=True)
             contenders.extend({"title": a.title, "rank": _rank(a, beat, shape=width/height),
                                "source": a.page or str(a.path), "license": a.license}
@@ -296,10 +305,15 @@ def edit_material(brief: EditBrief, workdir: Path, *, local: Path | None = None,
                                and s.get("height", 0) >= 120 for s in ed.probe_streams(path)):
                         raise ValueError("不可解码或分辨率过低")
                     dur = ed.probe_duration(path)
-                    if kind == "video" and (not math.isfinite(dur) or dur < 1.5):
+                    if kind == "video" and (not math.isfinite(dur) or dur < 0.8):
                         raise ValueError("视频过短")
-                    used = min(dur, beat.seconds) if kind == "video" else beat.seconds
-                    start = _scene_start(path, duration=dur, wanted=used) if kind == "video" else 0.
+                    if kind == "video" and beat.start_s is not None:
+                        start = max(0.0, min(float(beat.start_s), max(0.0, dur - 0.5)))
+                        end_req = float(beat.end_s) if beat.end_s is not None else (start + beat.seconds)
+                        used = max(0.5, min(dur - start, max(0.5, end_req - start)))
+                    else:
+                        used = min(dur, beat.seconds) if kind == "video" else beat.seconds
+                        start = _scene_start(path, duration=dur, wanted=used) if kind == "video" else 0.
                     segment = media / f"{n:02}.mp4"
                     ed.normalize_clip(path, segment, duration=used, width=width, height=height,
                                       fps=24, is_image=kind == "image", start=start, grade="documentary",
@@ -309,14 +323,15 @@ def edit_material(brief: EditBrief, workdir: Path, *, local: Path | None = None,
                     row.pop("path")
                     row.update(index=n, query=beat.query, asset_id=beat.asset_id,
                                source_sha256=_content_hash(path),
-                               start_in_source=start, end_in_source=round(start + used, 3),
+                               start_in_source=round(start, 3), end_in_source=round(start + used, 3),
                                timeline_in=round(cursor, 3), timeline_out=round(cursor + seconds, 3),
-                               transform="裁切/竖屏重构/重编码/" + (
+                               transform=("手调入出点/重构/重编码/" if beat.start_s is not None else "裁切/重构/重编码/") + (
                                    "保留原声" if audio_mode == "original" else "替换原声"),
                                candidates=contenders,
                                local_name=asset.path.name if asset.path else None)
                     selected.append(row)
-                    seen.add(str(asset.path or asset.url))
+                    if not beat.source_file:
+                        seen.add(str(asset.path or asset.url))
                     playlist.append(segment)
                     audio_sources.append({"path": path, "kind": kind, "start": start, "seconds": seconds})
                     if beat.caption.strip() and not _template_caption(beat.caption):
