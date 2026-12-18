@@ -206,6 +206,11 @@ function paint(r){
     const a=link("下载 MP4",url);a.download="";
     const links=el("div");links.className="row";
     links.append(a);
+    if(r.report.edit_bundle){
+      const edit=link("下载剪辑工程包 (OTIO)", "/api/studio/"+task+"/edit-handoff");
+      edit.download="";
+      links.append("　",edit);
+    }
     for(const sub of (r.assets?.subtitles || [])){
       const ext=sub.split(".").pop().toUpperCase();
       const sa=link("下载字幕 "+ext, taskFile(task, sub, r.updated)); sa.download="";

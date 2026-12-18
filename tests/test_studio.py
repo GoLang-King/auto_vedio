@@ -4,6 +4,7 @@ import importlib
 import json
 import shutil
 import subprocess
+from zipfile import ZipFile
 
 import pytest
 
@@ -93,14 +94,18 @@ def test_reference_reads_local_color_and_keeps_visual_separate(tmp_path):
 
 
 @pytest.mark.skipif(not shutil.which("ffmpeg"), reason="需要 FFmpeg")
-def test_real_assembly_uses_approved_prompts_and_explicit_gates(monkeypatch, tmp_path):
+@pytest.mark.parametrize("handoff", ["cut", "mixed", "unavailable"])
+def test_real_assembly_uses_approved_prompts_and_explicit_gates(monkeypatch, tmp_path, handoff):
     """Fixture renderer; real FFmpeg. External model availability is not a test dependency."""
     from types import SimpleNamespace
     from storyvision.core.pipeline import production
 
     wd = tmp_path / "work"
     (wd / "input").mkdir(parents=True)
-    (wd / "input/approved.json").write_text(BIBLE.model_dump_json(), "utf-8")
+    bible = BIBLE.model_copy(deep=True)
+    if handoff == "mixed":
+        bible.shots[0].transition, bible.shots[1].transition = "dissolve", "fade"
+    (wd / "input/approved.json").write_text(bible.model_dump_json(), "utf-8")
     fixture = tmp_path / "moving.mp4"
     still = tmp_path / "still.png"
     subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=192x320:d=3:r=24",
@@ -141,7 +146,31 @@ def test_real_assembly_uses_approved_prompts_and_explicit_gates(monkeypatch, tmp
     assert len(clips.clips) == 3 and not clips.final
     assert called["clips"] == ["old direction"] * 3
     opts.stop_after = ""
+    if handoff == "unavailable":
+        def fail(*args, **kwargs):
+            raise OSError("test: ZIP write failed")
+        monkeypatch.setattr(production, "export_handoff", fail)
     final = production.produce(STORY, opts)
     assert final.final and final.final.is_file()
     assert len(called["clips"]) == 3  # Export reused the three approved takes.
     subprocess.run(["ffmpeg", "-v", "error", "-xerror", "-i", str(final.final), "-f", "null", "-"], check=True)
+    if handoff == "unavailable":
+        assert not final.edit_bundle and not (wd / "final/edit-handoff.zip").exists()
+        assert any("ZIP write failed" in e for e in final.errors)
+        return
+    assert final.edit_bundle
+    with ZipFile(wd / "final/edit-handoff.zip") as bundle:
+        assert bundle.testzip() is None
+        timeline = json.loads(bundle.read("timeline.otio"))
+        video, audio = timeline["tracks"]["children"]
+        assert [c["name"] for c in video["children"] if c["OTIO_SCHEMA"] == "Clip.1"] == [
+            "S01", "S02", "S03"]
+        if handoff == "mixed":
+            assert [t["name"] for t in video["children"] if t["OTIO_SCHEMA"] == "Transition.1"] == [
+                "dissolve", "fade"]
+        assert bundle.read("media/mix.wav") == final.mix_path.read_bytes()
+        assert bundle.read("subtitle.ass") == final.ass.read_bytes()
+        ff = subprocess.check_output(["ffprobe", "-v", "error", "-select_streams", "v:0",
+                                      "-show_entries", "stream=nb_frames", "-of", "csv=p=0",
+                                      str(final.final)], text=True)
+        assert audio["children"][0]["source_range"]["duration"]["value"] == int(ff)

@@ -276,6 +276,22 @@ def studio_detail(task_id: str):
             "clips": _read_json(wd / "logs/clip_sources.json") or {}}
 
 
+@router.get("/api/studio/{task_id}/edit-handoff")
+def download_edit_handoff(task_id: str):
+    from storyvision.api.app import _read_json
+    from storyvision.core.editors.handoff import BUNDLE_NAME
+
+    wd = _studio(task_id).resolve()
+    if _state(wd)["status"] not in {"done", "qc_failed"}:
+        raise HTTPException(409, "请先完成成片导出")
+    report = _read_json(wd / "logs/production_report.json") or {}
+    path = (wd / "final" / BUNDLE_NAME).resolve()
+    if report.get("edit_bundle") is not True or not path.is_relative_to(wd) or not path.is_file():
+        raise HTTPException(404, "此成片没有剪辑工程包")
+    return FileResponse(path, media_type="application/zip", filename=f"storyvision-{task_id}-edit.zip",
+                        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
+
+
 def _run_stage(wd: Path, stage: str, plan: dict, resume_state: str, take: dict | None = None):
     from storyvision.core.pipeline.production import ProductionOptions, produce
     from storyvision.core.taskstore import TaskStore

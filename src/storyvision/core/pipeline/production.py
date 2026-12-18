@@ -24,6 +24,7 @@ from storyvision.core.director.analyze import analyze_chapter
 from storyvision.core.director.bible import Character, Shot, StoryBible
 from storyvision.core.director.identity import IdentityRegistry
 from storyvision.core.editors import assemble as ed
+from storyvision.core.editors.handoff import export_handoff
 from storyvision.core.editors.subtitle import Cue, add_title_card, write_ass, write_srt
 from storyvision.core.events import bus
 from storyvision.core.postprocess import upscale as up
@@ -108,6 +109,7 @@ class ProductionReport:
     mix_report: dict | None = None
     identity: dict | None = None
     resolution: dict | None = None
+    edit_bundle: bool = False
     cost_totals: dict | None = None
     vram_peak_gib: float = 0.0
     clip_sources: dict = field(default_factory=dict)
@@ -129,6 +131,7 @@ class ProductionReport:
             "gpu_seconds": round(self.gpu_seconds, 1),
             "mix": str(self.mix_path) if self.mix_path else None,
             "resolution": self.resolution,
+            "edit_bundle": self.edit_bundle,
             "identity": self.identity,
             "cost_totals": self.cost_totals,
             "clip_sources": self.clip_sources,
@@ -921,8 +924,8 @@ def _run_stages(
         norm_clips.append(n)
 
     transitions = [s.transition for s in ordered[:-1]]
-    starts, overlaps, total_dur = ed.picture_timeline([ed.probe_duration(n) for n in norm_clips],
-                                                       transitions, opts.fps)
+    picture_durations = [ed.probe_duration(n) for n in norm_clips]
+    starts, overlaps, total_dur = ed.picture_timeline(picture_durations, transitions, opts.fps)
     video_path = ed.concat_with_transitions(
         norm_clips, transitions, dirs["tmp"] / "video_noaudio.mp4",
         fps=opts.fps, crf=18,
@@ -1119,6 +1122,19 @@ def _run_stages(
     if not qc.ok:
         rep.errors.extend(f"QC失败 {c.name}: {c.detail}" for c in qc.failed)
     rep.timings["qc"] = time.monotonic() - t0
+
+    # The editable handoff is optional: a ZIP/disk error must not invalidate the MP4.
+    try:
+        export_handoff(
+            opts.workdir, title=bible.title,
+            shots=[(shot.shot_id, path, max(2, round(d * opts.fps)))
+                   for shot, path, d in zip(ordered, norm_clips, picture_durations)],
+            transitions=transitions, overlaps=[round(o * opts.fps) for o in overlaps],
+            fps=opts.fps, audio=audio_path, srt=srt_path, ass=ass_path, qc_ok=rep.qc_ok,
+        )
+        rep.edit_bundle = True
+    except (OSError, ValueError) as exc:
+        rep.errors.append(f"剪辑工程包未生成：{exc}")
 
     # ---------- 10. 成本与性能报告 ----------
     try:
