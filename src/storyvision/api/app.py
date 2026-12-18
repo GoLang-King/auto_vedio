@@ -39,6 +39,17 @@ _lock = threading.Lock()
 _workers = ThreadPoolExecutor(max_workers=1, thread_name_prefix="storyvision")
 
 
+@app.on_event("startup")
+def _start_crawler_guard() -> None:
+    """Launch the startup anti-crawl policy monitor (non-blocking daemon)."""
+    try:
+        from storyvision.adapters.crawlers import guard
+
+        guard.start_guard()
+    except Exception:  # noqa: BLE001 - monitoring must never block the web UI
+        pass
+
+
 class CreateTask(BaseModel):
     title: str = ""
     story: str = Field(min_length=20, max_length=24000)
@@ -575,22 +586,26 @@ def classic_page():
 
 @app.get("/studio.js")
 def studio_script():
-    return FileResponse(STATIC / "studio.js", media_type="text/javascript")
+    return FileResponse(STATIC / "studio.js", media_type="text/javascript",
+                        headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/studio.css")
 def studio_css():
-    return FileResponse(STATIC / "studio.css", media_type="text/css")
+    return FileResponse(STATIC / "studio.css", media_type="text/css",
+                        headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/crawler.js")
 def crawler_script():
-    return FileResponse(STATIC / "crawler.js", media_type="text/javascript")
+    return FileResponse(STATIC / "crawler.js", media_type="text/javascript",
+                        headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/crawler.css")
 def crawler_css():
-    return FileResponse(STATIC / "crawler.css", media_type="text/css")
+    return FileResponse(STATIC / "crawler.css", media_type="text/css",
+                        headers={"Cache-Control": "no-cache"})
 
 
 from storyvision.adapters.crawlers.base import CrawlerError

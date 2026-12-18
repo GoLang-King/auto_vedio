@@ -5,6 +5,8 @@ const delay = ms => new Promise(r => setTimeout(r,ms));
 let task, references = [], refBusy = false, editBusy = false, mode = "novel";
 let inferenceReady = false, stageBusy = false;
 let historyCache = [], segBinId = "", segFilesKey = "", segItems = [];
+let detailUi = { task: "", openShots: {}, allShots: null, subOpen: {}, videos: new Map(), drafts: {} };
+let refSearchResults = [];
 const editMode = location.pathname === "/materials";
 const q = new URLSearchParams(location.search);
 $("edit").hidden = !editMode;
@@ -24,16 +26,102 @@ async function api(url, {method="GET",data,blob}={}) {
   if(!resp.ok) throw Error(typeof result.detail==="string" ? result.detail : JSON.stringify(result.detail || result.error));
   return result;
 }
-function figure(url, caption, video=false) {
+function figure(url, caption, video=false, videoKey="", poster="") {
   const fig=el("figure"), media=el(video ? "video" : "img");
   media.src=url;
-  if(video){media.controls=true;media.playsInline=true;media.preload="metadata";}
-  else {media.alt=caption;media.loading="lazy";}
+  if(video){
+    fig.className="media-fig";
+    media.controls=true;media.playsInline=true;media.preload="metadata";
+    media.dataset.videoKey=videoKey||url;
+    media.setAttribute("playsinline","");media.setAttribute("webkit-playsinline","");
+    if(poster) media.poster=poster;
+    const pop=el("button","放大预览"); pop.type="button"; pop.className="video-popout";
+    pop.addEventListener("click",event=>{event.preventDefault();event.stopPropagation();openVideoModal(url,caption,media.currentTime||0);});
+    const err=el("div"), msg=el("span","视频暂时无法播放，可重试或下载原文件。");
+    const retry=el("button","重试"); retry.type="button";
+    retry.addEventListener("click",()=>{err.hidden=true;media.src=url;media.load();});
+    const dl=el("a","下载视频"); dl.href=url; dl.download=""; dl.target="_blank"; dl.rel="noreferrer";
+    err.className="video-error"; err.hidden=true; err.append(msg,retry,dl);
+    media.addEventListener("error",()=>{err.hidden=false;});
+    media.addEventListener("loadeddata",()=>{err.hidden=true;});
+    fig.append(media,pop,err,el("figcaption",caption));
+    return fig;
+  }
+  media.alt=caption;media.loading="lazy";
   fig.append(media,el("figcaption",caption));return fig;
 }
+function openVideoModal(url, title="视频预览", startAt=0){
+  const modal=$("video-modal"), player=$("video-modal-player");
+  if(!modal||!player) return;
+  $("video-modal-title").textContent=title||"视频预览";
+  $("video-modal-download").href=url;
+  player.src=url; player.dataset.videoKey="modal:"+url;
+  modal.hidden=false;
+  const begin=()=>{try{if(startAt>0) player.currentTime=startAt;}catch(_){} const p=player.play();if(p&&p.catch)p.catch(()=>{});};
+  if(player.readyState>=1) begin(); else player.addEventListener("loadedmetadata",begin,{once:true});
+}
+function closeVideoModal(){
+  const modal=$("video-modal"), player=$("video-modal-player");
+  if(!modal||modal.hidden) return;
+  if(player){player.pause();player.removeAttribute("src");player.load();}
+  modal.hidden=true;
+}
+if($("video-modal")){
+  $("video-modal-close")?.addEventListener("click",closeVideoModal);
+  $("video-modal")?.addEventListener("click",event=>{if(event.target===$("video-modal")) closeVideoModal();});
+  document.addEventListener("keydown",event=>{if(event.key==="Escape") closeVideoModal();});
+}
+function resetDetailUi(tid=""){
+  detailUi={task:tid,openShots:{},allShots:null,subOpen:{},videos:new Map(),drafts:{}};
+}
+function captureDetailUi(){
+  const root=$("director"); if(!root) return;
+  for(const d of root.querySelectorAll("details.shot[data-shot-id]")) detailUi.openShots[d.dataset.shotId]=d.open;
+  for(const d of root.querySelectorAll("details[data-ui-key]")) detailUi.subOpen[d.dataset.uiKey]=d.open;
+  for(const v of root.querySelectorAll("video[data-video-key]")){
+    const key=v.dataset.videoKey; if(!key) continue;
+    detailUi.videos.set(key,{time:Number(v.currentTime)||0,paused:v.paused,volume:v.volume,muted:v.muted,rate:v.playbackRate||1});
+  }
+  for(const card of root.querySelectorAll("[data-shot]")){
+    for(const field of card.querySelectorAll("textarea")){
+      const key=card.dataset.shot+":"+field.name;
+      if(field.value!==field.dataset.original) detailUi.drafts[key]=field.value;
+      else delete detailUi.drafts[key];
+    }
+  }
+}
+function restoreDetailUi(){
+  const root=$("director"); if(!root) return;
+  for(const card of root.querySelectorAll("[data-shot]")){
+    for(const field of card.querySelectorAll("textarea")){
+      const draft=detailUi.drafts[card.dataset.shot+":"+field.name];
+      if(draft!==undefined && field.value===field.dataset.original) field.value=draft;
+    }
+  }
+  for(const [key,state] of detailUi.videos){
+    const video=[...root.querySelectorAll("video[data-video-key]")].find(node=>node.dataset.videoKey===key);
+    if(!video) continue;
+    const seek=()=>{try{if(state.time>0) video.currentTime=Math.min(state.time,video.duration||state.time);}catch(_){}};
+    if(video.readyState>=1) seek(); else video.addEventListener("loadedmetadata",seek,{once:true});
+    if(!state.paused){
+      video.volume=state.volume; video.muted=state.muted; video.playbackRate=state.rate;
+      const p=video.play(); if(p&&p.catch) p.catch(()=>{});
+    }
+  }
+}
+function syncExpandButton(){
+  const btn=$("director")?.querySelector("[data-expand-shots]"); if(!btn) return;
+  const nodes=[...$("director").querySelectorAll("details.shot")];
+  const allOpen=nodes.length>0 && nodes.every(node=>node.open);
+  btn.textContent=allOpen?"收起全部镜头":"展开全部镜头";
+}
 function link(text,url){const a=el("a",text);a.href=url;return a;}
-function details(title, rows) {
+function details(title, rows, uiKey="") {
   const d=el("details"), list=el("dl"); d.append(el("summary",title),list);
+  if(uiKey){
+    d.dataset.uiKey=uiKey; d.open=!!detailUi.subOpen[uiKey];
+    d.addEventListener("toggle",()=>{detailUi.subOpen[uiKey]=d.open;});
+  }
   Object.entries(rows).forEach(([name,val])=>{if(val)list.append(el("dt",name),el("dd",val));});
   return d;
 }
@@ -60,7 +148,12 @@ async function loadRef(rid, role="overall"){
   try {
     while(true){
       const state=await api("/api/references/"+rid);
-      if(state.status==="failed")throw Error(state.error);
+      if(state.status==="failed")throw Error(state.error||"参考片分析失败");
+      if(state.status==="running"||state.status==="queued"){
+        status("ref-status",state.message || ("正在分析参考片 "+rid+"…"));
+        await delay(1000);
+        continue;
+      }
       if(state.status==="done"){
         const a=state.analysis, box=el("div");box.className="ref-card";
         const usable=!!a.visual;
@@ -76,12 +169,18 @@ async function loadRef(rid, role="overall"){
         sel.value=role;sel.disabled=!usable;
         sel.onchange=()=>{const row=references.find(x=>x.id===rid);if(row){row.role=sel.value;saveRefs();}};
         const extras=details("查看提取的细节",{"色盘":Object.values(a.palette).join(" / "),
-          "估计切点":a.estimated_cuts, "典型镜长":a.median_shot_seconds||"—",...a.visual});
+          "估计切点":a.estimated_cuts, "典型镜长":a.median_shot_seconds||"—",...a.visual},"ref:"+rid+":details");
         box.append(bar,clips,sel,extras);
         $("ref-result").append(box);
         if(usable){
-          if(!references.some(x=>x.id===rid))references.push({id:rid,role});
-          saveRefs();
+          if(!references.some(x=>x.id===rid)){
+            if(references.length>=4){
+              status("ref-status","一次最多四段参考片；请先移除一段再添加",true);
+              break;
+            }
+            references.push({id:rid,role});
+            saveRefs();
+          }
         }
         status("ref-status",usable ? references.length+" 段参考已分析，可用于制作" :
           (a.vision_warning||"缺少视觉分析")+"（仅作预览，不会阻塞后续创作）",!usable);
@@ -105,33 +204,175 @@ $("ref-start").onclick=async()=>{
   }catch(err){status("ref-status",err.message,true);}
   finally{refBusy=false;$("ref-start").disabled=false;}
 };
+function setRefSearchStatus(text,kind=""){
+  const node=$("ref-search-status"); if(!node) return;
+  node.textContent=text||"";
+  node.classList.toggle("error",kind==="error");
+  node.classList.toggle("crawl-warning",kind==="warn");
+}
+function fmtRefDuration(sec){
+  sec=Math.max(0,Math.round(Number(sec)||0));
+  if(!sec) return "";
+  const m=Math.floor(sec/60), s=sec%60;
+  return `${m}:${String(s).padStart(2,"0")}`;
+}
+async function searchRefs(){
+  const button=$("ref-search-btn"), input=$("ref-search-q");
+  if(!button||!input) return;
+  const query=input.value.trim();
+  if(!query){setRefSearchStatus("请输入画面关键词，或直接粘贴抖音/B站视频链接。","error");input.focus();return;}
+  const sources=[...document.querySelectorAll("#ref-search-sources input:checked")].map(x=>x.value);
+  if(!sources.length){setRefSearchStatus("请至少勾选哔哩哔哩或抖音。","error");return;}
+  button.disabled=true;
+  setRefSearchStatus("正在搜索参考视频…（B站匿名可用；抖音关键词搜索需要登录 Cookie）");
+  $("ref-search-results").replaceChildren();
+  try{
+    const params=new URLSearchParams({q:query,limit:"10"});
+    sources.forEach(src=>params.append("sources",src));
+    const res=await api("/api/crawler/references/search?"+params.toString());
+    refSearchResults=res.results||[];
+    renderRefSearchResults(res);
+  }catch(err){setRefSearchStatus(err.message,"error");}
+  finally{button.disabled=false;}
+}
+function renderRefSearchResults(res){
+  const box=$("ref-search-results"); box.replaceChildren();
+  const providers=res.providers||[], warnings=res.warnings||[], rows=res.results||[];
+  const provText=providers.map(p=>`${p.label}${p.status==="ok"?" "+p.count:p.status==="needs_cookie"?" 需要Cookie":p.status==="blocked"?" 被拦截":p.status==="error"?" 失败":p.status==="empty"?" 无结果":""}`).join(" · ");
+  if(!rows.length){
+    setRefSearchStatus(`没有找到可用参考视频${provText?"（"+provText+"）":""}。可换个关键词，或直接粘贴视频链接。`,"warn");
+  }else{
+    setRefSearchStatus(`找到 ${rows.length} 条${provText?"（"+provText+"）":""}。点“采用为参考”后自动下载、抽帧并分析。`,warnings.length?"warn":"");
+  }
+  for(const warning of warnings){
+    const node=el("div","提示："+warning); node.className="crawl-status crawl-warning"; box.append(node);
+  }
+  for(const item of rows){
+    const row=el("div"); row.className="crawl-row";
+    if(item.cover){
+      const img=document.createElement("img"); img.className="crawl-cover"; img.src=item.cover;
+      img.alt=""; img.loading="lazy"; img.referrerPolicy="no-referrer"; img.onerror=()=>{img.style.display="none";};
+      row.append(img);
+    }
+    const main=el("div"); main.className="crawl-row-main";
+    const title=el("div",item.title||"未命名视频"); title.className="crawl-row-title"; main.append(title);
+    const bits=[item.source_label||item.source, item.duration_text||fmtRefDuration(item.duration), item.uploader].filter(Boolean).join(" · ");
+    const meta=el("div",bits); meta.className="crawl-row-meta"; main.append(meta);
+    if(item.description){const desc=el("div",item.description); desc.className="crawl-row-desc"; main.append(desc);}
+    row.append(main);
+    const actions=el("div"); actions.className="crawl-row-actions";
+    const use=el("button","采用为参考"); use.type="button"; use.className="crawl-primary";
+    use.addEventListener("click",()=>useSearchedRef(item,use));
+    actions.append(use); row.append(actions); box.append(row);
+  }
+}
+async function useSearchedRef(item, button){
+  if(refBusy){setRefSearchStatus("请等待当前参考片分析完成后再采用下一条。","warn");return;}
+  if(references.length>=4){setRefSearchStatus("一次最多四段参考片，请先移除一段后再采用。","error");return;}
+  const url=item.reference_url||item.webpage_url||item.url||"";
+  if(!url){setRefSearchStatus("该结果缺少可下载的视频链接。","error");return;}
+  const oldText=button.textContent;
+  button.disabled=true; button.textContent="下载并分析中…";
+  setRefSearchStatus(`正在下载参考视频：${item.title||url}`);
+  try{
+    const created=await api("/api/references/from-url",{method:"POST",data:{
+      url, source:item.source||item.provider||"", title:item.title||"", duration:Number(item.duration)||0,
+      vision:$("vision").checked,
+    }});
+    await loadRef(created.reference_id);
+    button.textContent=references.some(x=>x.id===created.reference_id)?"已采用":"已分析（缺视觉细节）";
+    setRefSearchStatus(references.some(x=>x.id===created.reference_id)?"参考视频已下载并分析，可用于创作。":"视频已分析，但缺少视觉模型细节；可换一条参考或检查视觉模型配置。",
+      references.some(x=>x.id===created.reference_id)?"":"warn");
+  }catch(err){
+    button.disabled=false; button.textContent=oldText;
+    setRefSearchStatus("采用参考失败："+err.message,"error");
+  }
+}
+if($("ref-search-btn")) $("ref-search-btn").addEventListener("click",searchRefs);
+if($("ref-search-q")) $("ref-search-q").addEventListener("keydown",event=>{
+  if(event.key==="Enter"){event.preventDefault();searchRefs();}
+});
 $("sample").onclick=()=>{
   $("title").value="灯塔来信";
   $("story").value="海雾吞没了最后一盏岸灯。守塔女孩把一只白纸船放在窗沿，压住船尾的铜钮扣。港外传来两短一长的汽笛，她凝视纸船，指尖发颤。她握住开关，把灯塔点亮。光束扫过漫雾海面，一艘正失去方向的船缓慢转回航道。";
   $("brief").value="悬疑竖屏短剧。首镜从黑暗中只有汽笛的处境切入，白纸船和铜钮扣始终是同一件道具。用动作和表情而不是旁白推进，亮灯才释放紧张感。";
+  updateStoryCount();
 };
+function updateStoryCount(){
+  const field=$("story"), label=$("story-count");
+  if(!field||!label) return;
+  label.textContent=`${field.value.trim().length} 字 · 支持整本长文，自动覆盖全文分镜`;
+}
+if($("story")) $("story").addEventListener("input",updateStoryCount);
 if($("new-project")) $("new-project").onclick=()=>{
   if(editMode){location.href="/";return;}
   task=undefined;
+  resetDetailUi();
   history.replaceState(null,"","/");
   for(const id of ["title","story","brief","prompt","notes"]) if($(id)) $(id).value="";
   $("director").replaceChildren(); $("delivery").replaceChildren();
   $("frames").hidden=$("clips").hidden=$("export").hidden=true;
   [...$("steps").children].forEach((n,i)=>n.classList.toggle("active",i===0));
   status("novel-status","已新建空白项目，输入小说或提示词即可开始。",false);
+  updateStoryCount();
   renderHistory();
 };
 function taskFile(tid,path,version=""){return "/api/tasks/"+tid+"/file/"+path.split("/").map(encodeURIComponent).join("/")+(version?"?v="+encodeURIComponent(version):"");}
+let historyNoteTimer=0;
+function setHistoryNote(text,error=false){
+  const node=$("history-note"); if(!node) return;
+  node.textContent=text||""; node.classList.toggle("crawl-warning",!!error);
+  clearTimeout(historyNoteTimer);
+  if(text) historyNoteTimer=setTimeout(()=>{if($("history-note")) $("history-note").textContent="";},4200);
+}
 function renderHistory(){
   const kw=($("history-filter")?.value || "").trim().toLowerCase();
   const rows=kw ? historyCache.filter(r=>(r.title+" "+r.task_id+" "+(ZH[r.status]||r.status)).toLowerCase().includes(kw)) : historyCache;
-  $("history").replaceChildren(...rows.map(r=>{
+  const box=$("history"); box.replaceChildren();
+  const count=$("history-count"); if(count) count.textContent=`历史项目 ${historyCache.length}`;
+  const currentTask=q.get("task");
+  for(const r of rows){
+    const row=el("div"); row.className="history-row";
     const a=link(r.title+" · "+(ZH[r.status] || r.status),"/?task="+r.task_id);
-    if(r.task_id===task) a.className="active";
-    return a;
-  }));
+    if(r.task_id===task || r.task_id===currentTask) a.className="active";
+    const del=el("button","×"); del.type="button"; del.className="history-del";
+    del.title="删除此历史项目"; del.setAttribute("aria-label",`删除历史项目 ${r.title}`);
+    del.addEventListener("click",event=>{event.preventDefault();event.stopPropagation();deleteHistoryProject(r);});
+    row.append(a,del); box.append(row);
+  }
+  if(!rows.length && historyCache.length) box.append(el("div","没有匹配的历史项目"));
 }
 if($("history-filter")) $("history-filter").addEventListener("input", renderHistory);
+async function deleteHistoryProject(row){
+  if(!confirm(`删除历史项目「${row.title}」？\n将删除本机该项目的全部产物，无法恢复。`)) return;
+  try{
+    await api("/api/studio/"+encodeURIComponent(row.task_id),{method:"DELETE"});
+    historyCache=historyCache.filter(item=>item.task_id!==row.task_id);
+    const currentTask=q.get("task");
+    if(currentTask===row.task_id){
+      location.href=editMode?"/materials":"/";
+      return;
+    }
+    renderHistory(); setHistoryNote(`已删除：${row.title}`);
+  }catch(err){setHistoryNote("删除失败："+err.message,true);}
+}
+if($("history-clear")) $("history-clear").addEventListener("click",async()=>{
+  if(!historyCache.length){setHistoryNote("暂无历史项目");return;}
+  if(!confirm(`清空全部 ${historyCache.length} 个历史项目？\n将删除本机所有已完成项目的文件（正在运行的项目会自动跳过），无法恢复。`)) return;
+  const button=$("history-clear"); button.disabled=true;
+  try{
+    const result=await api("/api/studio/clear-history",{method:"POST"});
+    const currentTask=q.get("task");
+    if(currentTask && (result.deleted||[]).includes(currentTask)){
+      location.href=editMode?"/materials":"/";
+      return;
+    }
+    await refreshHistory();
+    const skipped=(result.skipped||[]).length;
+    setHistoryNote(`已清空 ${result.deleted_count ?? (result.deleted||[]).length} 个历史项目${skipped?`，${skipped} 个正在运行已跳过`:""}`);
+  }catch(err){setHistoryNote("清空失败："+err.message,true);}
+  finally{button.disabled=false;}
+});
 async function refreshHistory(){
   try {
     historyCache=await api("/api/studio");
@@ -173,19 +414,22 @@ function buildTakesDrawer(r, kind, target, currentImg, currentVid){
   const list=(r.takes && r.takes[`${kind}-${target}`]) || [];
   if(!list.length) return null;
   const box=el("details"); box.className="takes-box";
+  const uiKey="takes:"+kind+":"+target;
+  box.dataset.uiKey=uiKey; box.open=!!detailUi.subOpen[uiKey];
+  box.addEventListener("toggle",()=>{detailUi.subOpen[uiKey]=box.open;});
   box.append(el("summary",`候选版本对照（已归档 ${list.length} 版 · 支持零 GPU 恢复）`));
   const grid=el("div"); grid.className="takes-grid";
   const cur=el("div"); cur.className="take-card current";
   cur.append(el("b","当前已确认版"));
   if(currentImg) cur.append(figure(taskFile(task,currentImg,r.updated),"当前画面"));
-  if(currentVid) cur.append(figure(taskFile(task,currentVid,r.updated),"当前视频",true));
+  if(currentVid) cur.append(figure(taskFile(task,currentVid,r.updated),"当前视频",true,`take-current:${kind}:${target}`));
   grid.append(cur);
   for(const t of list){
     const card=el("div"); card.className="take-card";
     card.append(el("b",`${t.reason || "历史版本"} · ${fmtTakeTime(t.created)}`));
     if(t.urls?.keyframe) card.append(figure(taskFile(task,t.urls.keyframe,t.take_id),"历史首帧"));
     if(t.urls?.image) card.append(figure(taskFile(task,t.urls.image,t.take_id),"历史定妆/场景"));
-    if(t.urls?.clip) card.append(figure(taskFile(task,t.urls.clip,t.take_id),"历史视频",true));
+    if(t.urls?.clip) card.append(figure(taskFile(task,t.urls.clip,t.take_id),"历史视频",true,`take:${t.take_id}`));
     if(["frames","clips","done","qc_failed"].includes(r.status)){
       const btn=action("恢复此版（零 GPU）",()=>restoreTake(kind, target, t.take_id));
       btn.type="button";
@@ -197,6 +441,7 @@ function buildTakesDrawer(r, kind, target, currentImg, currentVid){
   return box;
 }
 function paint(r){
+  if(detailUi.task!==task) resetDetailUi(task);
   const phase=r.phase && (ZH[r.phase] || r.phase);
   let liveCount="";
   if(r.status==="running" && r.plan?.bible?.shots?.length){
@@ -228,7 +473,7 @@ function paint(r){
   const jumpToShot=sid=>{
     const idx=bible.shots.findIndex(x=>x.shot_id===sid);
     const target=[...$("director").querySelectorAll(".shot")][idx];
-    if(target){target.open=true;target.scrollIntoView({block:"center"});}
+    if(target){target.open=true;detailUi.openShots[sid]=true;detailUi.allShots=null;syncExpandButton();target.scrollIntoView({block:"center"});}
   };
   if(impact.stale_shots?.length && ["frames","clips","done","qc_failed"].includes(r.status)){
     const banner=el("div"); banner.className="impact-banner";
@@ -288,23 +533,37 @@ function paint(r){
     }
     children.push(agrid);
   }
-  children.push(details("全片风格",bible.look || {"美术":bible.style}));
+  children.push(details("全片风格",bible.look || {"美术":bible.style},"global:look"));
   if(bible.shots.length>1){
     const bar=el("div"); bar.className="toolbar-row";
     bar.append(el("h3",`逐镜提示词与产物（共 ${bible.shots.length} 镜）`));
     const toggleBtn=action("展开全部镜头",()=>{
       const nodes=[...$("director").querySelectorAll(".shot")];
-      const shouldOpen=nodes.some(n=>!n.open);
-      nodes.forEach(n=>n.open=shouldOpen);
-      toggleBtn.textContent=shouldOpen?"收起全部镜头":"展开全部镜头";
+      if(!nodes.length) return;
+      const shouldOpen=!nodes.every(n=>n.open);
+      detailUi.allShots=shouldOpen;
+      nodes.forEach(n=>{n.open=shouldOpen;if(n.dataset.shotId) detailUi.openShots[n.dataset.shotId]=shouldOpen;});
+      syncExpandButton();
     });
     toggleBtn.type="button";
+    toggleBtn.dataset.expandShots="1";
     bar.append(toggleBtn);
     children.push(bar);
   }
   for(const [i,s] of bible.shots.entries()){
     const sImp=impact.shots?.[s.shot_id];
-    const d=el("details");d.className="shot"; d.open=i===0 || !!sImp?.stale;
+    const d=el("details");d.className="shot"; d.dataset.shotId=s.shot_id;
+    const hasStored=Object.prototype.hasOwnProperty.call(detailUi.openShots,s.shot_id);
+    d.open = detailUi.allShots===true ? true : detailUi.allShots===false ? false :
+      (hasStored ? !!detailUi.openShots[s.shot_id] : (i===0 || !!sImp?.stale));
+    d.addEventListener("toggle",()=>{
+      detailUi.openShots[s.shot_id]=d.open;
+      if(detailUi.allShots!==null){
+        const nodes=[...$("director").querySelectorAll("details.shot")];
+        if(nodes.length && nodes.every(n=>n.open)!==detailUi.allShots) detailUi.allShots=null;
+      }
+      syncExpandButton();
+    });
     d.append(el("summary",`${s.shot_id} · ${s.shot_size} · ${s.duration}s · ${s.visual}`+(sImp?.stale?" · ⚠ 依赖资产已更新":"")),el("blockquote",s.source_text));
     if(sImp && (sImp.characters.length || sImp.scene_id || sImp.stale)){
       const refRow=el("div"); refRow.className="chip-row";
@@ -314,7 +573,7 @@ function paint(r){
       d.append(refRow);
     }
     const art=design[s.shot_id] || {};
-    d.append(details("导演细节与连续性复核",Object.fromEntries(Object.entries(art).map(([k,v])=>[LABELS[k]||k,v]))));
+    d.append(details("导演细节与连续性复核",Object.fromEntries(Object.entries(art).map(([k,v])=>[LABELS[k]||k,v])),"shot:"+s.shot_id+":director"));
     const card=el("div");card.dataset.shot=s.shot_id;
     for(const [type,text] of [["image_prompt","图片提示词 · 首帧与美术"],["video_prompt","视频提示词 · 动作与运镜"]]){
       const label=el("label",text), field=el("textarea");field.rows=type==="image_prompt"?7:5;
@@ -327,7 +586,8 @@ function paint(r){
     const still="keyframes/"+s.shot_id+".png", clip="generated_clips/"+s.shot_id+".mp4";
     const hasStill=r.assets.keyframes.includes(still), hasClip=r.assets.clips.includes(clip);
     if(hasStill)wrap.append(figure(taskFile(task,still,r.updated),"关键帧"));
-    if(hasClip)wrap.append(figure(taskFile(task,clip,r.updated),r.clips[s.shot_id]?.mode || "视频",true));
+    if(hasClip)wrap.append(figure(taskFile(task,clip,r.updated),r.clips[s.shot_id]?.mode || "视频",true,
+      "shot:"+s.shot_id,hasStill?taskFile(task,still,r.updated):""));
     d.append(wrap);
     if(["frames","clips","done","qc_failed"].includes(r.status)){
       const redo=kind=>async()=>runStage("/shots/"+s.shot_id+"/redo",
@@ -346,8 +606,11 @@ function paint(r){
     children.push(d);
   }
   if(r.stages.length)children.push(details("查看各环节实际状态",Object.fromEntries(r.stages.map(s=>
-    [s.stage+" "+s.shot,`${s.status} · ${s.elapsed}s${s.error ? " · "+s.error:""}`]))));
+    [s.stage+" "+s.shot,`${s.status} · ${s.elapsed}s${s.error ? " · "+s.error:""}`])),"global:stages"));
+  captureDetailUi();
   $("director").replaceChildren(...children);
+  restoreDetailUi();
+  syncExpandButton();
   const final=r.report.final;
   $("delivery").replaceChildren();
   if(final && ["done","qc_failed"].includes(r.status)){
@@ -371,11 +634,12 @@ function paint(r){
     const backBtn=action("↑ 回到分镜与资产影响",()=>$("director").scrollIntoView({block:"start",behavior:"smooth"}));
     backBtn.type="button"; backBtn.className="dl-btn";
     links.append(backBtn);
-    $("delivery").append(el("h2","成片"),figure(url,`技术 QC：${r.report.qc}${resText}${gpuText} · 内容待审`,true),links);
+    $("delivery").append(el("h2","成片"),figure(url,`技术 QC：${r.report.qc}${resText}${gpuText} · 内容待审`,true,"final:"+path),links);
   }
 }
 async function watch(tid){
   task=tid;
+  if(detailUi.task!==tid) resetDetailUi(tid);
   let lastPhase;
   while(task===tid){
     const r=await api("/api/studio/"+tid);
@@ -427,6 +691,7 @@ if(!editMode && q.get("task")){
   (async()=>{
     const r=await api("/api/studio/"+q.get("task"));
     for (const k of ["story","prompt","title","brief","notes","quality","profile"]) if (r[k]) $(k).value=r[k];
+    updateStoryCount();
     if(r.style_route) $("route").value=r.style_route;
     if(window.StoryCrawler && r.audio) window.StoryCrawler.applyNovelAudio(r.audio);
     setMode(r.mode||"novel");
@@ -636,6 +901,47 @@ async function refreshInference(){
   }
 }
 refreshInference();
+
+let guardTimer=0;
+async function refreshGuard(){
+  const node=$("novel-guard-status");
+  if(!node) return;
+  try{
+    const g=await api("/api/crawler/guard/status");
+    const labels={ok:"正常",starting:"启动中",checking:"巡检中",remediating:"自动整改中",degraded:"部分书源异常，已自动切换"};
+    const stateName=g.checking?"checking":(g.status||"starting");
+    const sourceRows=Object.values(g.sources||{});
+    const okCount=sourceRows.filter(row=>row&&row.ok).length, total=sourceRows.length;
+    let text=`反爬巡检：${labels[stateName]||stateName}`;
+    if(g.last_check){
+      try{text+=` · 上次 ${new Date(g.last_check*1000).toLocaleTimeString("zh-CN",{hour12:false,hour:"2-digit",minute:"2-digit"})}`;}catch(_){}
+    }
+    if(total) text+=` · 探针 ${okCount}/${total} 正常`;
+    const rem=g.last_remediation;
+    if(rem&&rem.actions&&rem.actions.length) text+=` · 最近整改：${rem.actions[0]}`;
+    if(g.last_error) text+=` · ${g.last_error}`;
+    node.textContent=text;
+    node.classList.toggle("crawl-warning",stateName==="degraded"||!!g.last_error);
+    node.title=rem?("整改动作："+(rem.actions||[]).join("；")):"启动与每 30 分钟自动巡检小说书源与 go-novel-dl 版本；失效时自动升级/重启/隔离书源。";
+  }catch(err){
+    node.textContent="反爬巡检：状态接口暂不可用，将在稍后重试";
+  }
+  clearTimeout(guardTimer);
+  guardTimer=setTimeout(refreshGuard,30000);
+}
+if($("novel-guard-check")) $("novel-guard-check").addEventListener("click",async()=>{
+  const button=$("novel-guard-check"); if(!button) return;
+  button.disabled=true; const old=button.textContent; button.textContent="巡检中…";
+  try{
+    await api("/api/crawler/guard/check",{method:"POST",data:{}});
+    status("novel-guard-status","反爬巡检：正在检查书源策略与爬虫版本…");
+    clearTimeout(guardTimer); guardTimer=setTimeout(refreshGuard,1500);
+  }catch(err){
+    status("novel-guard-status","反爬巡检启动失败："+err.message,true);
+  }finally{setTimeout(()=>{button.disabled=false;button.textContent=old;},2500);}
+});
+refreshGuard();
+updateStoryCount();
 
 if (!(!editMode && q.get("task"))) {
   let old=[];

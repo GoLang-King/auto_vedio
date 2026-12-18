@@ -72,6 +72,10 @@ _EXCLUDE_FULL = (
     "zbrush", "雕刻", "雕塑", "手办", "游戏电影", "游戏剧情", "实况", "通关", "解压", "模拟器",
     "手游", "端游", "游戏录播", "游戏实况", "游戏解说", "你不知道", "细节", "觉悟", "密码",
     "治愈", "深度解读", "看懂", "剧情回顾", "原著", "读书", "朗读", "书评", "有声",
+    "点播", "推荐", "音轨", "原声", "ost", "电影原声", "原声音乐", "主题曲", "插曲", "片尾曲",
+    "电影解说", "影视解说", "reaction", "movie recap", "recap", "explained", "review",
+    "commentary", "teaser", "behind the scenes", "电视剧", "连续剧", "老港剧", "港剧",
+    "美剧", "韩剧", "日剧", "国产剧", "短剧", "综艺", "动漫", "番剧", "更新至", "电影片段",
 )
 _EXCLUDE_CLIP = (
     "解说", "解析", "一口气", "万字", "精讲", "拉片", "花絮", "预告", "trailer", "reaction",
@@ -157,6 +161,43 @@ def _matches_title(haystack: str, query: str) -> bool:
 def _has_any(text: str, words: tuple[str, ...]) -> bool:
     low = (text or "").lower()
     return any(word.lower() in low for word in words)
+
+
+def _lean_title(value: str) -> str:
+    """Normalize a title for exact-ish feature-film matching (keeps CJK/Latin)."""
+    text = html.unescape(re.sub(r"<[^>]+>", "", value or "")).lower()
+    text = re.sub(
+        r"(?:完整版|电影解说|影视解说|高清|超清|蓝光|中文字幕|中字|国语版|粤语版|普通话版|"
+        r"国语|粤语|普通话|终极版|导演剪辑版|加长版|修复版|重制版|原版|正片|full\s*movie|"
+        r"full\s*film|movie|film|hd|bd|4k|1080p|720p|480p)",
+        "",
+        text,
+        flags=re.I,
+    )
+    text = re.sub(r"\b(?:19|20)\d{2}\b", "", text)
+    return re.sub(r"[^0-9a-z\u3400-\u9fff]+", "", text)
+
+
+def _is_verified_full_title(title: str, desc: str, query: str) -> bool:
+    """Reject long commentary/reaction uploads that merely mention the film name.
+
+    A candidate passes only when its title is essentially the film title, or it
+    explicitly advertises a full feature (完整版/full movie/正片/中文字幕) while
+    containing the requested title.  Length alone is never treated as proof.
+    """
+    combined = f"{title or ''} {desc or ''}"
+    if _has_any(combined, _EXCLUDE_FULL):
+        return False
+    core = _lean_title(_core_query(query) or query)
+    title_key = _lean_title(title)
+    if not core or not title_key:
+        return False
+    if title_key == core:
+        return True
+    if not (title_key.startswith(core) or core in title_key):
+        return False
+    explicit = ("完整版", "full movie", "full film", "正片", "中文字幕", "高清电影", "电影完整版")
+    return _has_any((title or "").lower(), explicit)
 
 
 def _extract_prompt_chunks(prompt: str, movie_title: str) -> list[str]:
@@ -403,7 +444,7 @@ def _bili_full_movie_candidates(query: str, limit: int) -> tuple[list[dict], lis
             dur = _parse_duration(row.get("duration"))
             if dur < 2400 or dur > 16200:
                 continue
-            if _has_any(title + " " + desc, _EXCLUDE_FULL):
+            if not _is_verified_full_title(title, desc, q):
                 continue
             if not _matches_title(title + " " + desc, q):
                 continue
@@ -425,7 +466,7 @@ def _bili_full_movie_candidates(query: str, limit: int) -> tuple[list[dict], lis
             dur = int(view.get("duration") or 0)
             if dur < 2400 or dur > 16200:
                 continue
-            if _has_any(text, _EXCLUDE_FULL):
+            if not _is_verified_full_title(str(view.get("title") or ""), str(view.get("desc") or ""), q):
                 continue
             if not _matches_title(text, q):
                 continue
@@ -437,6 +478,8 @@ def _bili_full_movie_candidates(query: str, limit: int) -> tuple[list[dict], lis
                 + (2.0 if _core_query(q) and _core_query(q) in text_low else 0.0)
                 + math.log10(card["play"] + 10) / 2.0
                 + (1.0 if 4800 <= dur <= 9600 else 0.0), 3)
+            card["full_movie"] = True
+            card["match_note"] = "已校验单P正片（片名精确匹配，排除解说/合集/剧集）"
             verified.append(card)
         if verified:
             found.extend(verified)
@@ -729,6 +772,36 @@ def search_movies(query: str, limit: int = 8) -> dict[str, Any]:
     warnings: list[str] = []
     query_title = _display_query_title(query)
 
+    # 1) LibreTV-compatible Apple CMS collections first.  These expose real
+    # single-film ("正片") metadata and direct HLS streams; yt-dlp downloads
+    # them.  This replaces the old heuristic that presented long Bilibili
+    # commentary/reaction uploads as "complete movies".
+    from . import cms_movies
+
+    try:
+        cms = cms_movies.search_cms(query, limit=max(4, limit))
+        cms_rows = cms.get("results") or []
+        cms_errors = cms.get("errors") or []
+        if cms_rows:
+            for row in cms_rows:
+                row.setdefault("clip_title", query_title)
+            providers.append({
+                "key": "libretv", "label": "LibreTV 采集源",
+                "status": "ok", "count": len(cms_rows),
+                "message": "仅返回单集正片，已排除解说、剧集与预告",
+            })
+            return {
+                "query": query, "results": cms_rows[:limit],
+                "providers": providers, "warnings": cms_errors[:3],
+            }
+        providers.append({"key": "libretv", "label": "LibreTV 采集源", "status": "empty",
+                          "count": 0, "message": cms_errors[0] if cms_errors else "未找到单集正片"})
+        warnings.extend(cms_errors[:2])
+    except Exception as exc:  # noqa: BLE001 - fall back to Archive/Bilibili below
+        message = f"LibreTV 采集源检索失败：{str(exc)[:160]}"
+        providers.append({"key": "libretv", "label": "LibreTV 采集源", "status": "error", "message": message})
+        warnings.append(message)
+
     def run_bili() -> tuple[list[dict], list[str], str | None]:
         try:
             rows, errs = _bili_full_movie_candidates(query, max(4, limit - 2))
@@ -784,8 +857,8 @@ def search_movies(query: str, limit: int = 8) -> dict[str, Any]:
 # Movie download
 # --------------------------------------------------------------------------
 
-_SOURCE_LABELS = {"bilibili": "哔哩哔哩", "archive": "Internet Archive", "douyin": "抖音",
-                  "youtube": "YouTube", "url": "视频链接"}
+_SOURCE_LABELS = {"cms": "LibreTV 采集源", "bilibili": "哔哩哔哩", "archive": "Internet Archive",
+                  "douyin": "抖音", "youtube": "YouTube", "url": "视频链接"}
 
 
 def _has_cookie_file() -> bool:
@@ -1057,6 +1130,39 @@ def _run_movie_download(ctx, item: dict) -> dict:
         progress(92, note="下载 Internet Archive 字幕…")
         subtitle_name = _save_archive_subtitles(identifier, job_dir)
         page_url = f"https://archive.org/details/{identifier}"
+    elif source == "cms":
+        from . import cms_movies
+
+        candidates = cms_movies.raw_candidates(item)
+        if not candidates:
+            raise CrawlerError("缺少完整版播放地址，请重新搜索该电影", status_code=422)
+        failures: list[str] = []
+        downloaded: Path | None = None
+        page_url = str(item.get("url") or item.get("source_url") or "")
+        for index, row in enumerate(candidates[:4]):
+            label = str(row.get("label") or "正片")[:30]
+            try:
+                progress(2, note=f"正在解析 LibreTV 正片地址（{label}）…")
+                stream_url, headers = cms_movies.resolve_candidate(row)
+                progress(4, note=f"正在通过 yt-dlp 下载 LibreTV 完整版（{label}）…")
+                fmt = f"best[height<={max_height}]/best"
+                downloaded = _ytdlp_download(
+                    stream_url, job_dir, fmt=fmt, prefix="source", hook=hook, headers=headers
+                )
+                page_url = str(item.get("url") or row.get("url") or stream_url)
+                break
+            except CrawlerError as exc:
+                failures.append(str(exc)[:180])
+                # Remove failed partial output before trying the next collection/stream.
+                for stale in job_dir.glob("source.*"):
+                    if stale.suffix.lower() not in {".json", ".jpg", ".webp", ".png"}:
+                        stale.unlink(missing_ok=True)
+        if downloaded is None:
+            raise CrawlerError(
+                "完整版下载失败：" + ("；".join(failures[:2]) or "没有可用的正片播放地址"),
+                status_code=502,
+            )
+        movie_path = _to_mp4(downloaded, job_dir / "movie.mp4")
     else:
         url = str(item.get("url") or item.get("webpage_url") or "").strip()
         if not re.match(r"^https?://", url):
@@ -1077,6 +1183,17 @@ def _run_movie_download(ctx, item: dict) -> dict:
     probe = _probe_media(movie_path)
     if not probe["has_video"]:
         raise CrawlerError("下载的文件不含视频流", status_code=502)
+    try:
+        min_full_s = max(5.0, float(os.environ.get("STORYVISION_MOVIE_MIN_FULL_SECONDS", "60")))
+    except ValueError:
+        min_full_s = 60.0
+    if source == "cms" and probe["duration_s"] < min_full_s:
+        raise CrawlerError(
+            f"下载结果只有 {probe['duration_s']:.0f} 秒，疑似预告/片段而不是完整正片；"
+            f"已拒绝把它当作完整版保存（完整片下限 {min_full_s:.0f} 秒，可用 "
+            "STORYVISION_MOVIE_MIN_FULL_SECONDS 调整）。",
+            status_code=502,
+        )
     progress(96, note="校验成片并写入元数据…")
     meta = {
         "job_id": ctx.job_id, "movie_id": ctx.job_id,
@@ -1105,11 +1222,21 @@ def start_movie_download(item: dict[str, Any]) -> str:
         raise CrawlerError("哔哩哔哩视频 BV 号无效", status_code=422)
     if source == "archive" and not _ARCHIVE_ID.fullmatch(str(item.get("id") or "")):
         raise CrawlerError("Internet Archive 条目 ID 无效", status_code=422)
+    if source == "cms":
+        from . import cms_movies
+
+        if cms_movies.disabled():
+            raise CrawlerError("LibreTV 采集源已关闭", status_code=422)
+        if not cms_movies.raw_candidates(item):
+            raise CrawlerError("缺少完整版播放地址，请重新搜索该电影", status_code=422)
     if source in {"douyin", "youtube", "url"} and not re.match(r"^https?://", str(item.get("url") or "")):
         raise CrawlerError("该来源需要有效的视频链接", status_code=422)
     if not str(item.get("title") or "").strip():
         raise CrawlerError("缺少电影标题", status_code=422)
-    payload = {k: item.get(k) for k in ("source", "id", "title", "clip_title", "url", "duration", "uploader", "cover", "description")}
+    payload = {k: item.get(k) for k in (
+        "source", "id", "title", "clip_title", "url", "duration", "uploader", "cover", "description",
+        "stream_url", "play_url", "play_from", "direct", "stream_candidates", "source_name", "year",
+    )}
     return jobs.submit("movie_download", lambda ctx: _run_movie_download(ctx, payload),
                        meta={"title": item.get("title"), "source": source})
 

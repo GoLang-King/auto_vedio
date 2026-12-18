@@ -5,6 +5,8 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
+import time
 from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException, Request
@@ -72,6 +74,81 @@ def _analyze_ref(path: Path, vision: bool):
         _save(path / "state.json", {"status": "failed", "error": str(exc)[:500]})
 
 
+class ReferenceURLInput(BaseModel):
+    url: str = Field(min_length=8, max_length=2000)
+    source: str = Field(default="", max_length=40)
+    title: str = Field(default="", max_length=300)
+    duration: float = Field(default=0, ge=0, le=86400)
+    vision: bool = True
+
+
+def _analyze_ref_url(path: Path, body: "ReferenceURLInput"):
+    """Download a searched Bilibili/Douyin video with yt-dlp, then analyze it."""
+    from storyvision.adapters.crawlers.base import UA
+    from storyvision.adapters.crawlers.movies import _ytdlp_download
+    from storyvision.core.director.reference import analyze_reference
+
+    download_dir = path / "_download"
+    try:
+        _save(path / "state.json", {
+            "status": "running", "message": "正在用 yt-dlp 下载参考视频…", "progress": 1,
+            "source": body.source, "title": body.title, "url": body.url,
+        })
+        headers = {"User-Agent": UA}
+        if "bilibili.com" in body.url or body.source == "bilibili":
+            headers["Referer"] = "https://www.bilibili.com/"
+            fmt = "bv*[height<=720]+ba/b[height<=720]/bv*+ba/b"
+        else:
+            fmt = "best[height<=720]/best"
+        last = {"at": 0.0}
+
+        def hook(pct: int, done: int, total: int, speed: float) -> None:
+            now = time.time()
+            if now - last["at"] < 1.0 and pct < 100:
+                return
+            last["at"] = now
+            total_text = f" / {total / 1048576:.1f} MiB" if total else ""
+            _save(path / "state.json", {
+                "status": "running", "message": f"正在用 yt-dlp 下载参考视频 {min(100, int(pct))}% "
+                                                f"（{done / 1048576:.1f}{total_text}）…",
+                "progress": min(90, max(2, int(pct * 0.85))),
+                "source": body.source, "title": body.title, "url": body.url,
+            })
+
+        downloaded = _ytdlp_download(
+            body.url, download_dir, fmt=fmt, headers=headers, hook=hook, prefix="source"
+        )
+        target = path / "source.video"
+        if target.exists():
+            target.unlink()
+        downloaded.replace(target)
+        _save(path / "state.json", {
+            "status": "running", "message": "视频已下载，正在抽帧、测色与切点分析…", "progress": 92,
+            "source": body.source, "title": body.title, "url": body.url,
+        })
+        info = analyze_reference(target, path / "frames", use_vision=body.vision)
+        info["source_video"] = {
+            "provider": body.source, "title": body.title, "url": body.url,
+        }
+        _save(path / "analysis.json", info)
+        _save(path / "state.json", {
+            "status": "done", "message": "参考视频分析完成", "progress": 100,
+            "source": body.source, "title": body.title, "url": body.url,
+        })
+    except Exception as exc:  # noqa: BLE001
+        _save(path / "state.json", {
+            "status": "failed", "error": str(exc)[:500],
+            "source": body.source, "title": body.title, "url": body.url,
+        })
+    finally:
+        try:
+            import shutil as _shutil
+            if download_dir.exists():
+                _shutil.rmtree(download_dir, ignore_errors=True)
+        except Exception:
+            pass
+
+
 @router.post("/api/references", status_code=202)
 async def upload_reference(request: Request, vision: bool = False):
     from storyvision.api.app import _workers
@@ -102,6 +179,23 @@ async def upload_reference(request: Request, vision: bool = False):
     return {"reference_id": rid}
 
 
+@router.post("/api/references/from-url", status_code=202)
+def upload_reference_from_url(body: ReferenceURLInput):
+    from storyvision.api.app import _workers
+
+    if not re.match(r"^https?://", body.url.strip(), re.I):
+        raise HTTPException(422, "参考视频链接无效")
+    rid = "v" + uuid4().hex[:16]
+    path = _root() / "_references" / rid
+    path.mkdir(parents=True, mode=0o700)
+    _save(path / "state.json", {
+        "status": "queued", "message": "排队中", "progress": 0,
+        "source": body.source, "title": body.title, "url": body.url.strip(),
+    })
+    _workers.submit(_analyze_ref_url, path, body)
+    return {"reference_id": rid}
+
+
 @router.get("/api/references/{ref_id}")
 def reference_detail(ref_id: str):
     path = _ref(ref_id)
@@ -127,7 +221,7 @@ class PlanInput(BaseModel):
     style_route: str = "auto"
     references: list[dict] = Field(default_factory=list, max_length=4)
     title: str = Field(default="", max_length=100)
-    story: str = Field(default="", max_length=24000)
+    story: str = Field(default="", max_length=500000)
     brief: str = Field(default="", max_length=3500)
     notes: str = Field(default="", max_length=3500)
     reference_id: str = ""
@@ -243,6 +337,61 @@ def studio_history():
         if (wd / "studio_state.json").is_file():
             rows.append({"task_id": wd.name, "title": cfg["title"] or wd.name, **_state(wd)})
     return rows
+
+
+def _delete_studio_dir(task_id: str) -> tuple[dict | None, str]:
+    """Delete one completed studio project directory; reject active work."""
+    from storyvision.api.app import _jobs
+
+    wd = _studio(task_id).resolve()
+    root = _root().resolve()
+    if not wd.is_relative_to(root):
+        raise HTTPException(403, "非法的项目路径")
+    cfg = {}
+    try:
+        cfg = json.loads((wd / "input" / "studio.json").read_text("utf-8"))
+    except Exception:
+        cfg = {}
+    try:
+        state = _state(wd)
+    except Exception:
+        state = {}
+    if state.get("status") in {"planning", "running"} or _jobs.get(task_id, {}).get("status") in {"queued", "running"}:
+        return None, "项目正在处理中，请等待当前工序完成后再删除"
+    shutil.rmtree(wd, ignore_errors=False)
+    _jobs.pop(task_id, None)
+    return {"title": cfg.get("title") or task_id}, ""
+
+
+@router.delete("/api/studio/{task_id}")
+def delete_studio_task(task_id: str):
+    project, reason = _delete_studio_dir(task_id)
+    if project is None:
+        raise HTTPException(409, reason)
+    return {"deleted": task_id, "title": project.get("title") or task_id}
+
+
+@router.post("/api/studio/clear-history")
+def clear_studio_history():
+    deleted: list[str] = []
+    skipped: list[dict] = []
+    root = _root()
+    paths = sorted(root.glob("s*/input/studio.json"), key=lambda p: p.stat().st_mtime, reverse=True)
+    for path in paths:
+        task_id = path.parent.parent.name
+        try:
+            project, reason = _delete_studio_dir(task_id)
+        except HTTPException as exc:
+            skipped.append({"task_id": task_id, "reason": str(exc.detail)})
+            continue
+        except OSError as exc:
+            skipped.append({"task_id": task_id, "reason": str(exc)[:160]})
+            continue
+        if project is None:
+            skipped.append({"task_id": task_id, "reason": reason})
+        else:
+            deleted.append(task_id)
+    return {"deleted": deleted, "skipped": skipped, "deleted_count": len(deleted)}
 
 
 @router.get("/api/studio/{task_id}")

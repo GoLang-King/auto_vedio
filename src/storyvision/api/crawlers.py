@@ -49,6 +49,12 @@ class MovieDownloadBody(BaseModel):
     duration: float = Field(default=0, ge=0)
     uploader: str = Field(default="", max_length=300)
     stream_url: str = Field(default="", max_length=2000)
+    play_url: str = Field(default="", max_length=2000)
+    play_from: str = Field(default="", max_length=120)
+    direct: bool = False
+    source_name: str = Field(default="", max_length=120)
+    year: str = Field(default="", max_length=12)
+    stream_candidates: list[dict[str, Any]] = Field(default_factory=list, max_length=12)
 
 
 class ClipSearchBody(BaseModel):
@@ -70,6 +76,7 @@ def _sources(raw: list[str]) -> list[str]:
 @router.get("/status")
 def crawler_status() -> dict[str, Any]:
     from storyvision.adapters.crawlers.tools import tool_status
+    from storyvision.adapters.crawlers import guard
 
     can_movie = True
     try:
@@ -78,11 +85,45 @@ def crawler_status() -> dict[str, Any]:
     except Exception:
         can_movie = False
         ytdlp_version = ""
+    guard_state = guard.status()
     return {
         "music": {"providers": list(music_mod.SOURCE_LABELS.items()), "tools": tool_status().get("music")},
         "novels": {"tool": tool_status().get("novel")},
-        "movies": {"yt_dlp": ytdlp_version, "available": can_movie},
+        "movies": {"yt_dlp": ytdlp_version, "available": can_movie,
+                   "providers": ["libretv", "archive", "bilibili"]},
+        "guard": {
+            "status": guard_state.get("status"),
+            "last_check": guard_state.get("last_check"),
+            "last_error": guard_state.get("last_error"),
+        },
     }
+
+
+@router.get("/guard/status")
+def novel_guard_status() -> dict[str, Any]:
+    from storyvision.adapters.crawlers import guard
+
+    return guard.status()
+
+
+@router.post("/guard/check", status_code=202)
+def novel_guard_check() -> dict[str, Any]:
+    from storyvision.adapters.crawlers import guard
+
+    started = guard.trigger_check(manual=True)
+    return {"started": started, "status": guard.status()}
+
+
+# ------------------------------------------------------------ visual references
+
+
+@router.get("/references/search")
+def reference_search(request: Request, q: str = Query(min_length=1, max_length=160),
+                     limit: int = Query(default=10, ge=1, le=20)) -> dict:
+    from storyvision.adapters.crawlers import visual_refs
+
+    sources = _sources(request.query_params.getlist("sources"))
+    return visual_refs.search_visual_refs(q, sources=sources or None, limit=limit)
 
 
 # ------------------------------------------------------------------ music

@@ -62,6 +62,14 @@ class JobManager:
             time.sleep(0.05)
         return self.get(job_id)
 
+    def active_count(self, kinds: set[str] | None = None) -> int:
+        with self._lock:
+            return sum(
+                1 for job in self._jobs.values()
+                if job.get("status") in {"queued", "running"}
+                and (kinds is None or job.get("kind") in kinds)
+            )
+
 
 class JobContext:
     def __init__(self, job_id: str, manager: JobManager):

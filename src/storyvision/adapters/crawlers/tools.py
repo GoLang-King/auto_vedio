@@ -199,6 +199,98 @@ def tool_status() -> dict[str, dict[str, Any]]:
     return out
 
 
+def _listener_pids(port: int) -> list[int]:
+    """Find processes listening on a local TCP port without relying on lsof."""
+    inodes: set[str] = set()
+    for table in ("/proc/net/tcp", "/proc/net/tcp6"):
+        try:
+            lines = Path(table).read_text("ascii", errors="ignore").splitlines()[1:]
+        except OSError:
+            continue
+        for line in lines:
+            parts = line.split()
+            if len(parts) < 10 or parts[3] != "0A":
+                continue
+            try:
+                local_port = int(parts[1].rsplit(":", 1)[1], 16)
+            except (ValueError, IndexError):
+                continue
+            if local_port == port:
+                inodes.add(parts[9])
+    if not inodes:
+        return []
+    pids: list[int] = []
+    for proc in Path("/proc").iterdir():
+        if not proc.name.isdigit():
+            continue
+        try:
+            for fd in (proc / "fd").iterdir():
+                try:
+                    target = os.readlink(fd)
+                except OSError:
+                    continue
+                if target.startswith("socket:[") and target[8:-1] in inodes:
+                    pids.append(int(proc.name))
+                    break
+        except OSError:
+            continue
+    return pids
+
+
+def _terminate_pid(pid: int, timeout: float = 5.0) -> None:
+    try:
+        os.kill(pid, 15)
+    except ProcessLookupError:
+        return
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return
+        time.sleep(0.1)
+    try:
+        os.kill(pid, 9)
+    except ProcessLookupError:
+        pass
+
+
+def stop_tool(name: str) -> bool:
+    """Stop one helper process (managed or previously started externally)."""
+    spec = TOOLS[name]
+    stopped = False
+    with _lock:
+        proc = _procs.pop(name, None)
+        if proc is not None and proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=4)
+            except Exception:
+                proc.kill()
+            stopped = True
+        for pid in _listener_pids(tool_port(name)):
+            try:
+                cmdline = Path(f"/proc/{pid}/cmdline").read_bytes().replace(b"\x00", b" ").decode("utf-8", "ignore")
+            except OSError:
+                continue
+            # Never kill an unrelated service that happens to use the port.
+            if spec["binary"] in cmdline or spec["title"] in cmdline or "novel-dl" in cmdline or "music-dl" in cmdline:
+                _terminate_pid(pid)
+                stopped = True
+    return stopped
+
+
+def restart_tool(name: str) -> str:
+    """Restart the local helper with fresh cookies/sessions and return its base URL."""
+    stop_tool(name)
+    deadline = time.time() + 6
+    while time.time() < deadline:
+        if not _healthy(tool_base(name), timeout=0.5):
+            break
+        time.sleep(0.2)
+    return ensure_tool(name)
+
+
 def stop_tools() -> None:
     """Stop helper processes (used by tests)."""
     with _lock:

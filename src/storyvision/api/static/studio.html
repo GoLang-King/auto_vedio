@@ -1,9 +1,9 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>StoryVision · 创作工作台</title><link rel="stylesheet" href="/studio.css"><link rel="stylesheet" href="/crawler.css"><style>.inference-panel{margin:0 0 18px;padding:12px 16px;border:1px solid var(--edge);border-radius:13px;background:var(--panel)}.inf-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.inf-head b{font-size:13px;letter-spacing:.03em}.inf-summary{font-size:12px;color:var(--muted);flex:1;min-width:180px}.inf-badge{font-size:10px;font-weight:750;letter-spacing:.08em;padding:3px 9px;border-radius:20px;border:1px solid var(--edge);color:var(--muted)}.inf-badge.ok{color:#8fe1ac;border-color:#2d5a3d;background:#12251a}.inf-badge.bad{color:#ffaaa3;border-color:#5a2d2d;background:#251212}.inf-details{margin:8px 0 0}.inf-details summary{font-size:11px;color:var(--muted);cursor:pointer;user-select:none}.inf-grid{display:grid;grid-template-columns:118px minmax(0,1fr);gap:4px 12px;margin:10px 0 0;font-size:12px}.inf-grid dt{color:var(--muted);margin:0}.inf-grid dd{margin:0;overflow-wrap:anywhere}@media (max-width:640px){.inf-grid{grid-template-columns:1fr;gap:2px}.inf-grid dt{margin-top:4px;font-size:11px}}</style><script src="/crawler.js" defer></script><script src="/studio.js" defer></script></head>
+<title>StoryVision · 创作工作台</title><link rel="stylesheet" href="/studio.css?v=20261219a"><link rel="stylesheet" href="/crawler.css?v=20261219a"><style>.inference-panel{margin:0 0 18px;padding:12px 16px;border:1px solid var(--edge);border-radius:13px;background:var(--panel)}.inf-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.inf-head b{font-size:13px;letter-spacing:.03em}.inf-summary{font-size:12px;color:var(--muted);flex:1;min-width:180px}.inf-badge{font-size:10px;font-weight:750;letter-spacing:.08em;padding:3px 9px;border-radius:20px;border:1px solid var(--edge);color:var(--muted)}.inf-badge.ok{color:#8fe1ac;border-color:#2d5a3d;background:#12251a}.inf-badge.bad{color:#ffaaa3;border-color:#5a2d2d;background:#251212}.inf-details{margin:8px 0 0}.inf-details summary{font-size:11px;color:var(--muted);cursor:pointer;user-select:none}.inf-grid{display:grid;grid-template-columns:118px minmax(0,1fr);gap:4px 12px;margin:10px 0 0;font-size:12px}.inf-grid dt{color:var(--muted);margin:0}.inf-grid dd{margin:0;overflow-wrap:anywhere}@media (max-width:640px){.inf-grid{grid-template-columns:1fr;gap:2px}.inf-grid dt{margin-top:4px;font-size:11px}}</style><script src="/crawler.js?v=20261219a" defer></script><script src="/studio.js?v=20261219a" defer></script></head>
 <body>
 <header class="topbar"><a class="wordmark" href="/">STORY<span>VISION</span><small>LOCAL STUDIO</small></a><nav aria-label="工作区"><a id="novel-nav" href="/">小说生视频</a><a id="edit-nav" href="/materials">AI 自动剪辑</a></nav><div class="top-right"><span class="live-dot"></span>本地工作台<a href="https://javaking84.github.io/auto_vedio/" target="_blank" rel="noreferrer">快速上手教程 ↗</a></div></header>
-<main class="shell"><aside class="side"><div class="side-title">创作空间</div><a class="side-link" href="/">◈ &nbsp; 小说生视频</a><a class="side-link" href="/materials">▤ &nbsp; AI 自动剪辑</a><div class="side-title">灵感与项目</div><button id="new-project" class="side-action" type="button">＋ &nbsp;新建空白项目</button><button id="sample" class="side-action" type="button">✦ &nbsp;载入试拍小说</button><input id="history-filter" type="search" placeholder="筛选历史项目…" aria-label="筛选历史项目"><div id="history"></div><div class="side-bottom">所有生成保存在本机。<br><a href="/classic">查看旧版任务</a></div></aside>
+<main class="shell"><aside class="side"><div class="side-title">创作空间</div><a class="side-link" href="/">◈ &nbsp; 小说生视频</a><a class="side-link" href="/materials">▤ &nbsp; AI 自动剪辑</a><div class="side-title">灵感与项目</div><button id="new-project" class="side-action" type="button">＋ &nbsp;新建空白项目</button><button id="sample" class="side-action" type="button">✦ &nbsp;载入试拍小说</button><input id="history-filter" type="search" placeholder="筛选历史项目…" aria-label="筛选历史项目"><div class="history-tools"><span id="history-count">历史项目</span><button id="history-clear" type="button">清空历史</button></div><div id="history-note" class="side-note" role="status"></div><div id="history"></div><div class="side-bottom">所有生成保存在本机。<br><a href="/classic">查看旧版任务</a></div></aside>
 <div class="canvas"><div class="canvas-head"><p class="eyebrow">CREATE / STORYVISION</p><h1 id="heading"></h1><p id="subhead"></p></div>
 <div id="inference-panel" class="inference-panel" aria-live="polite">
 <div class="inf-head"><b>本地推理 · Tela + pi‑H3 1.5（RTX 4060）</b><span id="inf-summary" class="inf-summary">正在检测推理服务…</span><span id="inf-badge" class="inf-badge">检测中…</span></div>
@@ -27,6 +27,7 @@
 <div class="crawl-head"><div><p class="crawl-kicker">素材搜索 · 小说</p><h3>搜小说，下载指定章节或全部内容</h3></div><span class="crawl-badge">go-novel-dl · 起点 / QQ阅读 / 番茄 / 笔趣阁等</span></div>
 <div class="crawl-search-row"><input id="novel-q" type="search" maxlength="120" placeholder="输入书名或作者，例如：诡秘之主" autocomplete="off" aria-label="搜索小说"><button id="novel-search-btn" class="crawl-primary" type="button">搜索小说</button></div>
 <p id="novel-search-status" class="crawl-status" role="status"></p>
+<div class="guard-line"><span id="novel-guard-status" class="crawl-note">反爬巡检：启动中…</span><button id="novel-guard-check" class="guard-btn" type="button" title="立即检查抓取站点的反爬策略并在失效时自动整改">立即巡检</button></div>
 <div id="novel-results" class="crawl-results"></div>
 <div id="novel-detail" class="crawl-detail" hidden></div>
 <div id="novel-job" class="crawl-job" hidden></div>
@@ -51,7 +52,7 @@
 <div class="section-head"><span>01</span><div><h2>创作输入</h2><p>小说、完整分镜或现成提示词都可以开始。</p></div></div>
 <div class="mode-tabs"><button id="mode-novel" class="active" type="button">小说改编</button><button id="mode-prompt" type="button">直接粘贴提示词</button></div>
 <div class="form-grid"><label>片名<input id="title" maxlength="100" placeholder="给这段短片起个名字"></label><label>视觉路线<select id="route"></select></label></div>
-<div id="novel-fields"><label>小说正文<textarea id="story" rows="8" maxlength="24000" placeholder="粘贴一段有开端、变化和结果的故事。不要担心提示词怎么写。"></textarea></label><label>导演要求 <small>可选</small><textarea id="brief" rows="3" maxlength="3500" placeholder="例如：让选择与后果可见；用人物神态而非旁白解释。"></textarea></label></div>
+<div id="novel-fields"><label>小说正文 <small id="story-count">0 字 · 支持整本长文，自动覆盖全文分镜</small><textarea id="story" rows="8" maxlength="500000" placeholder="粘贴一段有开端、变化和结果的故事。长篇可一次粘贴多章，系统会按全文覆盖生成 8-12 个景别/机位不重复的镜头。"></textarea></label><label>导演要求 <small>可选</small><textarea id="brief" rows="3" maxlength="3500" placeholder="例如：让选择与后果可见；用人物神态而非旁白解释。"></textarea></label></div>
 <div id="prompt-fields" hidden><label>直接输入提示词<textarea id="prompt" rows="8" maxlength="12000" placeholder="描述画面主体、场景、动作、机位、光影和最终状态。系统会以此生成一镜视频，不强制经过小说改编模型。"></textarea></label></div>
 <div class="form-grid"><label>生成画幅<select id="quality"><option value="standard">标准 · 480×864（2-step DWD）</option><option value="detail">高画幅 · 544×960（2-step DWD）</option></select></label><label>交付分辨率<select id="profile"><option value="480p">原生生成尺寸</option><option value="720p">720p 放大</option><option value="1080p">1080p 放大</option></select></label></div>
 <div class="inline-action"><button id="plan" class="primary">创建分镜与提示词 <b>↗</b></button><span>先审镜头，再占用 GPU</span></div>
@@ -62,8 +63,8 @@
 <div class="quick-jump"><a class="dl-btn" href="#edit-local-section">↓ 直达本地上传、画幅预设与字幕/停顿选段</a></div>
 <div class="crawl-stack" id="edit-crawler">
 <section class="crawl-card" id="edit-source-card">
-<div class="crawl-head"><div><p class="crawl-kicker">素材搜索 · 完整版电影与角色片段</p><h3>找到完整版电影，再按提示词定位角色片段</h3></div><span class="crawl-badge">yt-dlp · B站 · Internet Archive</span></div>
-<div class="crawl-search-row"><input id="edit-movie-q" type="search" maxlength="160" placeholder="输入电影名或视频链接，例如：小丑 / His Girl Friday" autocomplete="off" aria-label="搜索完整版电影"><button id="edit-movie-search-btn" class="crawl-primary" type="button">搜索完整版电影</button></div>
+<div class="crawl-head"><div><p class="crawl-kicker">素材搜索 · 完整版电影与角色片段</p><h3>找到完整版电影，再按提示词定位角色片段</h3></div><span class="crawl-badge">LibreTV 采集源 · yt-dlp · 单集正片</span></div>
+<div class="crawl-search-row"><input id="edit-movie-q" type="search" maxlength="160" placeholder="输入电影名或视频链接，例如：东邪西毒 / His Girl Friday" autocomplete="off" aria-label="搜索完整版电影"><button id="edit-movie-search-btn" class="crawl-primary" type="button">搜索完整版电影</button></div>
 <p id="edit-movie-status" class="crawl-status" role="status"></p>
 <div id="edit-movie-results" class="crawl-results"></div>
 <div id="edit-movie-selected" class="crawl-selected" hidden></div>
@@ -75,7 +76,7 @@
 <div id="edit-clip-results" class="clip-grid"></div>
 <div id="edit-clip-selection" class="crawl-selection" hidden></div>
 </div>
-<p class="crawl-note">完整版来源：哔哩哔哩 + Internet Archive（公版/经典）；抖音、YouTube 链接下载需在服务端配置 STORYVISION_YTDLP_COOKIES 指向 cookies.txt。</p>
+<p class="crawl-note">完整版来源：LibreTV 聚合公开采集源（优先，只返回单集“正片”，自动排除解说/剧集/预告）+ Internet Archive（公版/经典）；下载由 yt-dlp 完成，长视频下载后可再按字幕/提示词切片。抖音、YouTube 链接需在服务端配置 STORYVISION_YTDLP_COOKIES 指向 cookies.txt。</p>
 </section>
 <section class="crawl-card" id="edit-music-card">
 <div class="crawl-head"><div><p class="crawl-kicker">配乐搜索 · AI 自动剪辑</p><h3>给成片配乐，或默认保留视频原声</h3></div><span class="crawl-badge">go-music-dl · 网易云 / QQ / 汽水 / B站</span></div>
@@ -109,10 +110,29 @@
 </section>
 <aside class="pane inspector"><div class="section-head"><span>02</span><div><h2>视觉参考</h2><p>可空白创作，也可同时分析 1–4 段。</p></div></div>
 <p class="hint">参考片会先抽帧、测色，再分析角色、光影、取景与剪辑。每段设置主要用途，生成时逐段写入导演上下文。</p>
+<div class="ref-search" id="ref-search">
+<label>搜索参考视频 <small>按关键词从 B站 / 抖音找画面参考</small></label>
+<div class="crawl-chip-row" id="ref-search-sources" aria-label="参考视频搜索平台">
+<label class="crawl-chip"><input type="checkbox" value="bilibili" checked><span>哔哩哔哩</span></label>
+<label class="crawl-chip"><input type="checkbox" value="douyin" checked><span>抖音</span></label>
+</div>
+<div class="crawl-search-row"><input id="ref-search-q" type="search" maxlength="160" placeholder="例如：雨夜霓虹 电影感 / 冷窗光 特写" autocomplete="off" aria-label="搜索参考视频"><button id="ref-search-btn" class="crawl-primary" type="button">搜索</button></div>
+<p id="ref-search-status" class="crawl-status" role="status"></p>
+<div id="ref-search-results" class="crawl-results ref-results"></div>
+<p class="crawl-note">选中后会用 yt-dlp 下载 10 分钟以内的视频并自动抽帧分析；抖音关键词搜索需配置登录 Cookie（STORYVISION_DOUYIN_COOKIE 或 cookies.txt），也可直接粘贴抖音视频链接。</p>
+</div>
 <label>视频参考（最多 4 段）<input id="ref-file" type="file" accept="video/*,.mkv" multiple></label>
 <label class="check"><input id="vision" type="checkbox" checked> 使用已配置的视觉模型读取细节</label>
 <button id="ref-start" class="secondary">分析参考片</button><p id="ref-status" role="status"></p><div id="ref-result"></div>
 <label>要借鉴或排除的细节<textarea id="notes" rows="4" maxlength="3500" placeholder="例如：借鉴冷窗光、景别节奏；人物身份由小说重新设计。"></textarea></label>
 <div class="inspector-note"><b>参考片 ≠ 成片素材</b><br>它只指导创作与色调；不会自动复刻原演员的脸，也不会将参照片段剪进成片。</div>
 </aside>
-</div></div></main></body></html>
+</div></div></main>
+<div id="video-modal" class="video-modal" hidden role="dialog" aria-modal="true" aria-label="视频预览">
+<div class="video-modal-card">
+<div class="video-modal-head"><b id="video-modal-title">视频预览</b><button id="video-modal-close" type="button">关闭</button></div>
+<video id="video-modal-player" controls playsinline preload="metadata"></video>
+<div class="video-modal-actions"><span class="hint" id="video-modal-hint">支持拖动进度条、全屏与音量调节；如仍无法播放可直接下载原文件。</span><a id="video-modal-download" class="dl-btn primary-dl" download>下载视频</a></div>
+</div>
+</div>
+</body></html>

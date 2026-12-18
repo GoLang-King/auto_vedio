@@ -297,6 +297,7 @@
     try {
       const res = await api("/api/crawler/novels/search?q=" + encodeURIComponent(q) + "&limit=10");
       state.novel.results = res.results || [];
+      state.novel.warnings = res.warnings || [];
       renderNovelResults();
     } catch (err) {
       setStatus("novel-search-status", err.message, "error");
@@ -314,6 +315,9 @@
       return;
     }
     setStatus("novel-search-status", `找到 ${rows.length} 部作品。选择书源后点击“查看章节”。`);
+    for (const warning of (state.novel.warnings || [])) {
+      box.append(make("div", "crawl-status crawl-warning", "部分书源提示：" + warning));
+    }
     for (const item of rows) {
       const row = make("div", "crawl-row");
       const main = make("div", "crawl-row-main");
@@ -332,7 +336,7 @@
         variants.forEach((variant, index) => {
           const option = document.createElement("option");
           option.value = String(index);
-          option.textContent = `${variant.source_label || variant.site} · ${variant.book_id}`;
+          option.textContent = `${variant.source_label || variant.site} · ${variant.book_id}${index === 0 ? " · 推荐完整源" : ""}`;
           select.append(option);
         });
         main.append(select);
@@ -360,6 +364,10 @@
       const detail = await api(`/api/crawler/novels/detail?site=${encodeURIComponent(ref.site)}&book_id=${encodeURIComponent(ref.book_id)}`);
       if (token !== state.novel.detailToken) return;
       state.novel.detail = detail;
+      // The backend may have switched to a same-title complete source; keep the
+      // selected ref aligned so chapter ids and the download request match.
+      state.novel.current = { ...ref, site: detail.site || ref.site, book_id: detail.book_id || ref.book_id,
+        source_label: detail.source_label || ref.source_label };
       renderNovelDetail(detail);
     } catch (err) {
       if (token !== state.novel.detailToken) return;
@@ -392,6 +400,18 @@
     const metaBits = [detail.author ? "作者：" + detail.author : "", detail.source_label, `${detail.total} 章（可下载 ${detail.chapters.filter((c) => !c.locked).length} 章）`].filter(Boolean).join(" · ");
     info.append(make("div", "crawl-detail-meta", metaBits));
     if (detail.description) info.append(make("div", "crawl-row-desc", detail.description));
+    if (detail.switched_from) {
+      info.append(make("div", "crawl-warning", `原书源（${detail.switched_from.site}）获取失败，已自动切换到 ${detail.source_label} 同名书源。`));
+    }
+    for (const warning of (detail.warnings || [])) info.append(make("div", "crawl-warning", warning));
+    if (detail.variants && detail.variants.length > 1) {
+      const recommended = detail.variants[0];
+      if (detail.site === recommended.site && detail.book_id === recommended.book_id) {
+        info.append(make("div", "crawl-note", `当前使用推荐的完整正文源：${recommended.source_label || recommended.site}；如该来源缺少章节，可在搜索结果中手动切换其他书源。`));
+      } else {
+        info.append(make("div", "crawl-note", `当前来源：${detail.source_label}；推荐完整正文源：${recommended.source_label || recommended.site}（若正文被截断可重新搜索并选择推荐源）。`));
+      }
+    }
     head.append(info);
     panel.append(head);
 
@@ -411,7 +431,7 @@
     fillAll.type = "button"; fillAll.id = "novel-download-all";
     actions.append(downloadSelected, fillAll);
     panel.append(actions);
-    panel.append(make("div", "crawl-note", "下载完成后会把内容填入小说正文框（最多 24000 字，超出部分请下载完整 TXT）；“下载全部”会跳过受限章节。"));
+    panel.append(make("div", "crawl-note", "下载完成后会把完整内容填入小说正文框（最多 500000 字，超出部分请下载完整 TXT）；“下载全部”会跳过受限章节，并自动检测、补全被书源截断的正文。"));
 
     const list = make("div", "crawl-chapters");
     detail.chapters.forEach((chapter, index) => {
@@ -478,13 +498,16 @@
       if (result.chapters_failed) summary += `，失败 ${result.chapters_failed} 章`;
       if (result.skipped_locked) summary += `，跳过受限 ${result.skipped_locked} 章`;
       ui.note.append(make("div", "", summary));
+      for (const warning of (result.warnings || [])) {
+        ui.note.append(make("div", "crawl-warning", warning));
+      }
       const link = make("a", "", `下载 TXT（${result.filename}）`);
       link.href = result.download_url; link.setAttribute("download", "");
       ui.note.append(link);
       if (allowFill) {
         fillNovelResult(result);
         const shown = result.fill_text ? result.fill_text.length : 0;
-        ui.note.append(make("div", "", result.truncated ? `正文框已填入前 ${shown} 字；完整 ${result.chars} 字请下载 TXT。` : "已填入小说正文框。"));
+        ui.note.append(make("div", "", result.truncated ? `正文框已填入前 ${shown} 字（上限 ${result.story_limit || 500000}）；完整 ${result.chars} 字请下载 TXT。` : `已把完整 ${shown} 字填入小说正文框。`));
       }
       if (result.errors && result.errors.length) {
         ui.note.append(make("div", "crawl-warning", "部分章节失败：" + result.errors.slice(0, 3).map((e) => `${e.title || e.id}（${e.error}）`).join("；")));
@@ -522,7 +545,7 @@
     const q = input.value.trim();
     if (!q) { setStatus("edit-movie-status", "请输入电影名或视频链接。", "error"); input.focus(); return; }
     button.disabled = true;
-    setStatus("edit-movie-status", "正在搜索完整版电影…（哔哩哔哩 + Internet Archive，通常 5–15 秒）");
+    setStatus("edit-movie-status", "正在搜索完整版正片…（LibreTV 采集源优先，通常 2–8 秒；下载由 yt-dlp 完成）");
     $("edit-movie-results").replaceChildren();
     try {
       const res = await api("/api/crawler/movies/search?q=" + encodeURIComponent(q) + "&limit=8");
@@ -545,7 +568,7 @@
       setStatus("edit-movie-status", `没有找到可用的完整版电影${providerText ? "（" + providerText + "）" : ""}。可尝试加上年份或英文原名。`, warnings.length ? "warn" : "");
       box.append(make("div", "crawl-empty", "未找到完整版电影"));
     } else {
-      setStatus("edit-movie-status", `找到 ${results.length} 个候选（${providerText}）。点击“下载完整版”，或“仅找片段”跳过全片下载。`, warnings.length ? "warn" : "");
+      setStatus("edit-movie-status", `找到 ${results.length} 个单集正片候选（${providerText}）。LibreTV 采集源已按片名/年份过滤并排除解说、剧集与预告；点击“下载完整版”，或“仅找片段”跳过全片下载。`, warnings.length ? "warn" : "");
     }
     for (const warning of warnings) box.append(make("div", "crawl-status crawl-warning", warning));
     results.forEach((item) => {
@@ -558,7 +581,7 @@
       }
       const main = make("div", "crawl-row-main");
       main.append(make("div", "crawl-row-title", item.title));
-      const bits = [item.source_label, item.duration ? fmtDuration(item.duration) : "", item.uploader, item.year || "", item.size_bytes ? fmtMB(item.size_bytes) : "", item.verified ? "完整版候选" : ""].filter(Boolean).join(" · ");
+      const bits = [item.source_label, item.year || "", item.quality || "", item.duration ? fmtDuration(item.duration) : (item.duration_text || ""), item.source === "cms" ? "" : item.uploader, item.size_bytes ? fmtMB(item.size_bytes) : "", item.full_movie ? "单集正片 · 下载后校验片长" : (item.verified ? "完整版候选" : ""), (item.also_on && item.also_on.length) ? `另见 ${item.also_on.length} 个采集源` : ""].filter(Boolean).join(" · ");
       main.append(make("div", "crawl-row-meta", bits));
       if (item.description) main.append(make("div", "crawl-row-desc", item.description));
       row.append(main);
@@ -630,6 +653,13 @@
         source: item.source, id: item.id, title: item.title, clip_title: item.clip_title || "",
         url: item.url || item.webpage_url || "",
         duration: item.duration || 0, uploader: item.uploader || "",
+        stream_url: item.stream_url || item.play_url || "",
+        play_url: item.play_url || item.stream_url || "",
+        play_from: item.play_from || "",
+        direct: !!item.direct,
+        source_name: item.source_name || "",
+        year: item.year || "",
+        stream_candidates: item.stream_candidates || [],
       } });
       const job = await waitJob(created.job_id, (j) => {
         if (!isCurrent()) return;

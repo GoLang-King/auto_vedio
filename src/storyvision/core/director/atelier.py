@@ -96,7 +96,7 @@ def make_plan(story: str, *, workdir: Path, title: str, brief: str,
     style = {"creative_brief": brief, "reference": reference or {}, "style_route": route or {}}
     progress("第一轮 · 改编、角色档案、场景和分镜")
     bible = analyze_chapter(story, **settings, before_call=before, after_call=after,
-                            director_context=style, strict_source=True, token_limit=12288)
+                            director_context=style, strict_source=True, token_limit=16384)
     if title.strip():
         bible.title = title.strip()
     if route and not reference:
@@ -136,6 +136,11 @@ def make_plan(story: str, *, workdir: Path, title: str, brief: str,
                     "Keep image prompt static; video prompt should not ask the renderer to paint text or cut. "
                     "Preserve character identity, costume and physical prop geometry across shots; "
                     "track a prop's position and state when a story beat changes it. "
+                    "Honor the planned shot_size, camera_angle, camera_movement and duration for every "
+                    "target shot. Vary framing, camera height, lens, gaze direction, blocking and lighting "
+                    "between adjacent shots: never flatten a sequence into repeated medium eye-level "
+                    "tripod compositions. Each optics field must restate the planned shot scale and angle; "
+                    "each video prompt must visibly change action or camera motion where planned. "
                     "For on-screen writing, reserve clean area and use the post-production subtitle layer. "
                     "A single named character must appear only once in the first frame. Never depict the same "
                     "character both as a foreground shoulder or reflection and as a second full body in depth. "
@@ -194,9 +199,15 @@ def make_plan(story: str, *, workdir: Path, title: str, brief: str,
                 row.image_prompt, f"Subject: {row.subject}", f"Performance: {row.performance}",
                 f"Set: {row.set_design}", f"Lighting: {row.light}", f"Optics: {row.optics}",
                 f"Rendering: {row.render}", f"Grade: {row.grade}",
+                f"Framing contract: {shot.shot_size}; camera angle: {shot.camera_angle}; "
+                f"camera movement: {shot.camera_movement}; duration: {shot.duration:.1f}s.",
                 reference_block,
             ])
-            shot.video_prompt = f"{row.video_prompt}\nContinuity: {row.continuity}" + (
+            shot.video_prompt = (
+                f"{row.video_prompt}\nFraming contract: {shot.shot_size}; camera angle: {shot.camera_angle}; "
+                f"camera movement: {shot.camera_movement}; duration: {shot.duration:.1f}s."
+                f"\nContinuity: {row.continuity}"
+            ) + (
                 "\n" + reference_block if reference_block else "")
             shot.continuity = row.continuity
             shot.motion = None
