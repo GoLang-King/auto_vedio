@@ -172,7 +172,10 @@ function saveWorkspaceNow(){
         notes: $("notes")?.value || "",
         route: $("route")?.value || "auto",
         quality: $("quality")?.value || "standard",
-        profile: $("profile")?.value || "480p",
+        profile: $("profile")?.value || "1080p",
+        aspect: $("novel-aspect")?.value || "16:9",
+        render_mode: $("render-mode")?.value || "hybrid",
+        keyframe_backend: $("keyframe-backend")?.value || "comfyui",
         workflow_preset: $("workflow-preset")?.value || "none",
         visual_patches: selectedVisualPatches(),
         target_duration_s: $("novel-target-dur")?.value || "",
@@ -1043,15 +1046,17 @@ $("plan").onclick=async()=>{
   try{
     const rawDur=$("novel-target-dur")?.value?.trim();
     const target_duration_s=rawDur ? Number(rawDur) : null;
-    if(target_duration_s!==null && (!Number.isFinite(target_duration_s) || target_duration_s<3 || target_duration_s>600)){
-      throw Error("目标成片时长需在 3–600 秒（最长 10 分钟）之间");
+    if(target_duration_s!==null && (!Number.isFinite(target_duration_s) || target_duration_s<3 || target_duration_s>1200)){
+      throw Error("目标成片时长需在 3–1200 秒（最长 20 分钟）之间");
     }
     const data={...Object.fromEntries(["title","story","brief","prompt","quality","profile","notes"].map(k=>[k,$(k).value])),
       mode,style_route:$("route").value,references:selectedReferences(),
       workflow_preset:$("workflow-preset")?.value || "none",
       visual_patches:selectedVisualPatches(),
       target_duration_s,
+      aspect:$("novel-aspect")?.value || "16:9",
       render_mode:$("render-mode")?.value || "hybrid",
+      keyframe_backend:$("keyframe-backend")?.value || "comfyui",
       ...(window.StoryCrawler ? window.StoryCrawler.novelAudio() : {})};
     status("novel-status","正在提交导演分析…");
     updateProgressUI("novel",{active:true,pct:6,elapsed_s:0,eta_s:55,detail:"已提交任务，正在启动导演分析…"},"生成分镜与提示词");
@@ -1077,6 +1082,9 @@ async function loadStudioTask(tid){
   }
   updateStoryCount();
   if(r.style_route && $("route")) $("route").value=r.style_route;
+  if(r.aspect && $("novel-aspect")) $("novel-aspect").value=r.aspect;
+  if(r.render_mode && $("render-mode")) $("render-mode").value=r.render_mode;
+  if(r.keyframe_backend && $("keyframe-backend")) $("keyframe-backend").value=r.keyframe_backend;
   if(r.workflow_preset && $("workflow-preset")) $("workflow-preset").value=r.workflow_preset;
   if(Array.isArray(r.visual_patches)) applyVisualPatches(r.visual_patches);
   if(window.StoryCrawler && r.audio) window.StoryCrawler.applyNovelAudio(r.audio);
@@ -1543,7 +1551,7 @@ api("/api/workflow/comfy").then(info=>{
 }).catch(()=>{});
 
 // 绑定跨页持久化监听（小说生视频 ↔ AI 自动剪辑无缝切换不丢草稿和进度）
-for(const id of ["title","prompt","notes","route","quality","profile","render-mode","topic","edit-route","planner","edit-aspect","edit-dewatermark","own","commons"]){
+for(const id of ["title","prompt","notes","route","quality","profile","novel-aspect","render-mode","keyframe-backend","topic","edit-route","planner","edit-aspect","edit-dewatermark","own","commons"]){
   if($(id)){
     $(id).addEventListener("input", scheduleSaveWorkspace);
     $(id).addEventListener("change", scheduleSaveWorkspace);
@@ -1571,6 +1579,9 @@ document.querySelectorAll("header nav a, aside.side a.side-link").forEach(a=>a.a
           if(saved.route && $("route")) $("route").value=saved.route;
           if(saved.quality && $("quality")) $("quality").value=saved.quality;
           if(saved.profile && $("profile")) $("profile").value=saved.profile;
+          if(saved.aspect && $("novel-aspect")) $("novel-aspect").value=saved.aspect;
+          if(saved.render_mode && $("render-mode")) $("render-mode").value=saved.render_mode;
+          if(saved.keyframe_backend && $("keyframe-backend")) $("keyframe-backend").value=saved.keyframe_backend;
           if(saved.workflow_preset && $("workflow-preset")) $("workflow-preset").value=saved.workflow_preset;
           if(Array.isArray(saved.visual_patches)) applyVisualPatches(saved.visual_patches);
           setMode(saved.mode||"novel");
@@ -1586,6 +1597,9 @@ document.querySelectorAll("header nav a, aside.side a.side-link").forEach(a=>a.a
       if(saved.route && $("route")) $("route").value=saved.route;
       if(saved.quality && $("quality")) $("quality").value=saved.quality;
       if(saved.profile && $("profile")) $("profile").value=saved.profile;
+      if(saved.aspect && $("novel-aspect")) $("novel-aspect").value=saved.aspect;
+      if(saved.render_mode && $("render-mode")) $("render-mode").value=saved.render_mode;
+      if(saved.keyframe_backend && $("keyframe-backend")) $("keyframe-backend").value=saved.keyframe_backend;
       if(saved.workflow_preset && $("workflow-preset")) $("workflow-preset").value=saved.workflow_preset;
       if(saved.target_duration_s && $("novel-target-dur")){$("novel-target-dur").value=saved.target_duration_s; syncDurChips("novel-target-dur");}
       if(Array.isArray(saved.visual_patches)) applyVisualPatches(saved.visual_patches);

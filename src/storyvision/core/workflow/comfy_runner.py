@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 DEFAULT_COMFY_URL = "http://127.0.0.1:8188"
+_PROBE_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
 
 
 def comfy_url() -> str:
@@ -47,9 +48,13 @@ def release_comfy_vram(base_url: str | None = None, timeout: float = 2.0) -> boo
         return False
 
 
-def probe_comfy_server(base_url: str | None = None, timeout: float = 2.0) -> dict[str, Any]:
+def probe_comfy_server(base_url: str | None = None, timeout: float = 2.0, *, use_cache: bool = False) -> dict[str, Any]:
     """Query live local ComfyUI server for installed checkpoints, LoRAs, and VAEs."""
     base = (base_url or comfy_url()).rstrip("/")
+    if use_cache and base in _PROBE_CACHE:
+        ts, cached = _PROBE_CACHE[base]
+        if time.monotonic() - ts < 120.0 and cached.get("reachable"):
+            return cached
     info: dict[str, Any] = {
         "url": base,
         "reachable": False,
@@ -76,6 +81,8 @@ def probe_comfy_server(base_url: str | None = None, timeout: float = 2.0) -> dic
         info["vaes"] = list(va_list) if isinstance(va_list, list) else []
     except Exception:
         pass
+    if info["reachable"]:
+        _PROBE_CACHE[base] = (time.monotonic(), info)
     return info
 
 
@@ -144,38 +151,53 @@ def render_keyframe_via_comfy(
     *,
     negative: str = "",
     seed: int = 1200,
-    width: int = 576,
-    height: int = 1024,
+    width: int = 1024,
+    height: int = 576,
     base_url: str | None = None,
     timeout_s: float = 300.0,
 ) -> Path:
-    """Render a keyframe via local ComfyUI HTTP API using the fastest installed checkpoint/LCM patch."""
+    """Render a crisp keyframe via local ComfyUI HTTP API.
+
+    Prefers SDXL Base 1.0 + LCM LoRA + sdxl_vae_fp16_fix (8 steps, cfg 1.8, ~6-8s/frame,
+    crisp 1024x576 native 16:9 or 576x1024 9:16 with faithful cel/ink/cinema aesthetics),
+    falling back to DreamShaper8_LCM or the first available checkpoint.
+    """
     base = (base_url or comfy_url()).rstrip("/")
-    status = probe_comfy_server(base, timeout=3.0)
+    status = probe_comfy_server(base, timeout=3.0, use_cache=True)
     if not status.get("reachable") or not status.get("checkpoints"):
         raise RuntimeError(f"本地 ComfyUI 服务不可用或无可用模型：{base}")
     ckpts = status["checkpoints"]
     loras = status["loras"]
     vaes = status["vaes"]
-    # Prefer fast LCM or DreamShaper8 + ink LoRA when applicable.
-    if "DreamShaper8_LCM.safetensors" in ckpts:
+
+    lora: str | None = None
+    lora_strength = 0.75
+    vae: str | None = None
+    if "sd_xl_base_1.0.safetensors" in ckpts and "lcm_lora_sdxl.safetensors" in loras:
+        ckpt, steps, cfg, sampler, sched = "sd_xl_base_1.0.safetensors", 8, 1.8, "lcm", "sgm_uniform"
+        lora, lora_strength = "lcm_lora_sdxl.safetensors", 0.95
+        if "sdxl_vae_fp16_fix.safetensors" in vaes:
+            vae = "sdxl_vae_fp16_fix.safetensors"
+    elif "DreamShaper8_LCM.safetensors" in ckpts:
         ckpt, steps, cfg, sampler, sched = "DreamShaper8_LCM.safetensors", 10, 2.0, "lcm", "sgm_uniform"
+        low = prompt.lower()
+        if any(k in low for k in ("ink wash", "watercolor", "cel-shaded", "chinese ink", "水墨")) and "ink_xiakexing.safetensors" in loras:
+            lora, lora_strength = "ink_xiakexing.safetensors", 0.65
     elif "dreamshaper_8.safetensors" in ckpts:
         ckpt, steps, cfg, sampler, sched = "dreamshaper_8.safetensors", 22, 6.8, "dpmpp_2m", "karras"
     else:
         ckpt, steps, cfg, sampler, sched = ckpts[0], 20, 6.5, "dpmpp_2m", "karras"
 
-    lora = None
-    low = prompt.lower()
-    if any(k in low for k in ("ink wash", "watercolor", "cel-shaded", "chinese ink", "水墨")) and "ink_xiakexing.safetensors" in loras:
-        lora = "ink_xiakexing.safetensors"
-    vae = "sdxl_vae_fp16_fix.safetensors" if ("xl" in ckpt.lower() and "sdxl_vae_fp16_fix.safetensors" in vaes) else None
-
+    default_neg = (
+        "3D render, CGI, photorealistic, unreal engine, plastic skin, modern clothing, western hat, "
+        "baseball cap, blurry, low quality, worst quality, watermark, text, subtitle, signature, logo, "
+        "deformed hands, extra fingers, bad anatomy, cropped head, split screen, collage"
+    )
     wf = build_keyframe_workflow(
         prompt,
-        negative or "3D render, photorealistic, blurry, low quality, worst quality, watermark, text, deformed hands",
+        negative or default_neg,
         seed=seed, width=width, height=height, steps=steps, cfg=cfg,
-        sampler=sampler, scheduler=sched, ckpt=ckpt, lora=lora, vae=vae,
+        sampler=sampler, scheduler=sched, ckpt=ckpt, lora=lora, lora_strength=lora_strength, vae=vae,
     )
     resp = _http_json(f"{base}/prompt", payload={"prompt": wf, "client_id": uuid.uuid4().hex}, timeout=30.0)
     if "error" in resp:

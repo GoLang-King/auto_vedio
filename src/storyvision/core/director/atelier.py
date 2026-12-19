@@ -98,22 +98,22 @@ def make_plan(story: str, *, workdir: Path, title: str, brief: str,
     max_allowed = 12
     if target_duration_s:
         want = float(target_duration_s)
-        # Keep each shot in the 3.5-5.5s sweet spot by scaling shot count for long videos
-        # (up to 60 shots for 10-minute videos) instead of stretching 12 shots to 12s each!
-        desired_shots = max(4, min(60, round(want / 4.8)))
-        max_allowed = max(12, min(60, desired_shots + 4))
+        # Keep each shot in the 4.5-7.5s narrative sweet spot by scaling shot count for long videos
+        # (up to 150 shots for 15-20 minute theater-length films).
+        desired_shots = max(4, min(150, round(want / 6.2)))
+        max_allowed = max(12, min(160, desired_shots + 8))
         style["target_duration_s"] = round(want, 1)
         extra_dur = (
-            f"用户设定目标成片总时长约 {round(want, 1)} 秒（约 {desired_shots} 个镜头，每镜 3.0–5.5 秒）。"
-            "严禁拉长单镜到 10–12 秒造成空白死寂；每镜必须配齐与本镜时长匹配的连贯中文旁白或对白（约 4 字/秒）。"
+            f"用户设定目标成片总时长约 {round(want, 1)} 秒（约 {desired_shots} 个镜头，每镜 4.0–7.5 秒）。"
+            "每镜必须配齐与本镜时长匹配的连贯生动中文旁白或对白（约 4 字/秒），杜绝大段沉默空白。"
         )
         style["creative_brief"] = f"{brief}\n{extra_dur}".strip() if brief else extra_dur
     progress("第一轮 · 改编、角色档案、场景和分镜")
     if desired_shots and desired_shots > 14 and len(story) >= 200:
-        # Multi-act chunked storyboarding for long-form videos (2–10 min):
+        # Multi-act chunked storyboarding for long-form videos (2–20 min):
         # keeps each LLM call crisp (~10-12 shots) while preserving shared cast & scenes.
         from storyvision.core.director.analyze import _coverage_segments
-        act_count = max(2, min(5, round(desired_shots / 11)))
+        act_count = max(2, min(12, round(desired_shots / 11)))
         act_segs = _coverage_segments(story, act_count)
         per_act = max(5, min(14, round(desired_shots / max(1, len(act_segs)))))
         merged_bible: StoryBible | None = None

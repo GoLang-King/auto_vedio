@@ -316,15 +316,20 @@ def test_ten_min_duration_eta_comfy_runner_and_crawler_persistence(monkeypatch, 
 
     monkeypatch.setattr(web_app, "ARTIFACTS", tmp_path)
 
-    # 1) PlanInput & MaterialTask 均放宽至 600s（10 分钟）并拒绝 601s
-    p_ok = studio_mod.PlanInput(mode="prompt", prompt="test prompt text", target_duration_s=600, render_mode="hybrid")
-    assert p_ok.target_duration_s == 600
+    # 1) PlanInput 放宽至 1200s（20 分钟，支持 15 分钟剧场版）并拒绝 1201s；MaterialTask 支持 600s
+    p_ok = studio_mod.PlanInput(
+        mode="prompt", prompt="test prompt text", target_duration_s=900,
+        render_mode="hybrid", aspect="16:9", keyframe_backend="comfyui",
+    )
+    assert p_ok.target_duration_s == 900
     assert p_ok.render_mode == "hybrid"
+    assert p_ok.aspect == "16:9"
+    assert p_ok.keyframe_backend == "comfyui"
     m_ok = web_app.MaterialTask(topic="大象席地而坐", target_duration_s=600, aspect="16:9-hd")
     assert m_ok.target_duration_s == 600
     assert m_ok.aspect == "16:9-hd"
     with pytest.raises(Exception):
-        studio_mod.PlanInput(mode="prompt", prompt="test", target_duration_s=601)
+        studio_mod.PlanInput(mode="prompt", prompt="test", target_duration_s=1201)
     with pytest.raises(Exception):
         web_app.MaterialTask(topic="test", target_duration_s=601)
 
@@ -347,13 +352,38 @@ def test_ten_min_duration_eta_comfy_runner_and_crawler_persistence(monkeypatch, 
     assert wf["2"]["inputs"]["lora_name"] == "ink_xiakexing.safetensors"
     assert wf["10"]["inputs"]["vae_name"] == "sdxl_vae_fp16_fix.safetensors"
 
-    # 4) 前端静态文件含 600s 时长按钮、防跳顶指纹、渲染加速模式与 AI 自动剪辑跨页持久化
+    # 4) 前端静态文件含 1200s(20分钟)/900s(15分钟) 时长按钮、16:9 画幅、ComfyUI 关键帧引擎、防跳顶与跨页持久化
     client = TestClient(web_app.app)
     html = client.get("/").text
-    assert 'max="600"' in html and 'data-dur="600"' in html and 'id="render-mode"' in html and 'value="16:9-hd"' in html
+    assert 'max="1200"' in html and 'data-dur="900"' in html and 'id="render-mode"' in html and 'value="16:9-hd"' in html
+    assert 'id="novel-aspect"' in html and 'id="keyframe-backend"' in html
     sjs = client.get("/studio.js").text
     assert "lastSig" in sjs and "savedScrollY" in sjs and "即将完成 · 正在收尾" in sjs
     cjs = client.get("/crawler.js").text
     assert "storyvision.crawler.edit.v1" in cjs and "watchMovieDownloadJob" in cjs and "movie_vlm" in cjs
+
+    # 5) 16:9 单行电影字幕切分与严格防重叠（杜绝 6 行叠字与声音重叠）
+    from storyvision.core.editors.subtitle import Cue, enforce_non_overlapping_cues, split_cue_to_lines, write_ass
+    split = split_cue_to_lines(
+        0.0, 7.2,
+        "陵阳有个书生叫朱尔旦，生性豪放不羁，可惜读书迟钝，苦学多年仍默默无闻。",
+        max_units=28,
+    )
+    assert len(split) >= 2
+    assert all(len(c.text) <= 18 for c in split)
+    overlap_fixed = enforce_non_overlapping_cues([
+        Cue(0.0, 5.0, "第一句台词"),
+        Cue(2.0, 6.0, "第二句重叠台词"),
+    ])
+    assert len(overlap_fixed) == 2
+    assert overlap_fixed[0].end <= overlap_fixed[1].start - 0.04
+    ass_land = write_ass(overlap_fixed, tmp_path / "land.ass", width=1920, height=1080)
+    ass_txt = ass_land.read_text("utf-8")
+    assert "PlayResX: 1920" in ass_txt and "PlayResY: 1080" in ass_txt
+
+    # 6) speech_origins 严格防跨镜语音重叠
+    from storyvision.core.editors.assemble import speech_origins
+    origins = speech_origins([0.0, 4.0], [(0.1, 4.6), (0.1, 3.0)], [False, False])
+    assert origins[1] + 0.1 >= origins[0] + 4.6 + 0.07
 
 

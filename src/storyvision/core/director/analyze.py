@@ -292,7 +292,7 @@ def analyze_chapter(
 
     settings = llm_settings(config_path, model=model, base_url=base_url, api_key=api_key)
 
-    eff_max = max(12, min(60, int(max_shots or 12)))
+    eff_max = max(12, min(180, int(max_shots or 12)))
     target = max(4, min(eff_max, int(target_shots_override))) if target_shots_override else _target_shots(text)
     _, coverage_brief = _coverage_brief(text, target, max_shots=eff_max)
     base_messages: list[dict[str, Any]] = [

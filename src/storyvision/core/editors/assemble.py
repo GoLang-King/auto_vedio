@@ -62,7 +62,8 @@ def picture_timeline(durations: list[float], transitions: list[str], fps: int) -
 
 def speech_origins(starts: list[float], regions: list[tuple[float, float] | None],
                    eligible: list[bool]) -> list[float]:
-    """Pull off-screen narration slightly ahead of a cut only into available silence."""
+    """Pull off-screen narration slightly ahead of a cut only into available silence,
+    and strictly prevent any speech track from overlapping the previous shot's voice."""
     result = starts.copy()
     last_end = 0.
     for i, region in enumerate(regions):
@@ -71,6 +72,10 @@ def speech_origins(starts: list[float], regions: list[tuple[float, float] | None
         first, last = region
         if i and eligible[i]:
             result[i] = min(starts[i], max(0., starts[i] - .42, last_end + .14 - first))
+        # Strict non-overlap guard: if previous speech spilled past starts[i] (e.g. across a crossfade),
+        # push this clip's audio origin forward so two voices never talk over each other!
+        if i and result[i] + first < last_end + 0.08:
+            result[i] = round(last_end + 0.08 - first, 3)
         last_end = result[i] + last
     return result
 
@@ -172,9 +177,15 @@ def normalize_clip(
             *vargs, "-an", str(dst),
         ]
     else:
-        vf = f"{vf_base},fps={fps},tpad=stop_mode=clone:stop=-1,format=yuv420p"
-        vargs = video_encode_args(crf=18, preset="fast", width=width, height=height)
-        # 视频短于目标时长则定格补足，长则裁切
+        # 避免把 4.8s 的真动态镜头尾部 2.3s 冻成死图：若源视频略短于目标时长（1.0–1.8×），
+        # 用平滑慢放 setpts 让画面自然运动铺满全镜，仅在极端不足时做极短尾帧缓冲。
+        src_dur = max(0.0, probe_duration(src) - start)
+        if 0.5 < src_dur < duration - 0.08 and (duration / src_dur) <= 1.85:
+            slow_ratio = min(1.85, (duration + 0.04) / src_dur)
+            vf = f"{vf_base},setpts={slow_ratio:.5f}*PTS,fps={fps},tpad=stop_mode=clone:stop=-1,format=yuv420p"
+        else:
+            vf = f"{vf_base},fps={fps},tpad=stop_mode=clone:stop=-1,format=yuv420p"
+        vargs = video_encode_args(crf=crf if False else 18, preset="fast", width=width, height=height)
         cmd = [
             "ffmpeg", "-y", "-ss", f"{start:.3f}", "-i", str(src),
             "-vf", vf + finish, "-t", f"{duration:.3f}", "-r", str(fps),
@@ -194,7 +205,7 @@ def normalize_clip(
     return dst
 
 
-def concat_with_transitions(
+def _concat_single_pass(
     clips: list[Path],
     transitions: list[str],
     out: Path,
@@ -202,11 +213,6 @@ def concat_with_transitions(
     fps: int,
     crf: int = 18,
 ) -> Path:
-    """Join normalized picture-only clips with genuine cuts or crossfades."""
-    out.parent.mkdir(parents=True, exist_ok=True)
-    if len(clips) == 1 and not transitions:
-        run(["ffmpeg", "-y", "-i", str(clips[0]), "-map", "0:v:0", "-c:v", "copy", "-an", str(out)])
-        return out
     starts, overlaps, total = picture_timeline([probe_duration(c) for c in clips], transitions, fps)
     parts = [f"[{i}:v]fps={fps},format=yuv444p,settb=1/{fps},setpts=N[v{i}]" for i in range(len(clips))]
     cur = "v0"
@@ -235,6 +241,55 @@ def concat_with_transitions(
         else:
             raise
     return out
+
+
+def concat_with_transitions(
+    clips: list[Path],
+    transitions: list[str],
+    out: Path,
+    *,
+    fps: int,
+    crf: int = 18,
+) -> Path:
+    """Join normalized picture-only clips with genuine cuts or crossfades.
+
+    For long-form timelines (>16 clips, e.g. 10-15 min films with 100+ shots),
+    uses chunked hierarchical concatenation to keep FFmpeg memory & file-descriptor
+    usage bounded while preserving exact transition frames across chunk boundaries.
+    """
+    out.parent.mkdir(parents=True, exist_ok=True)
+    if len(clips) == 1 and not transitions:
+        run(["ffmpeg", "-y", "-i", str(clips[0]), "-map", "0:v:0", "-c:v", "copy", "-an", str(out)])
+        return out
+    chunk_size = 14
+    if len(clips) <= chunk_size + 2:
+        return _concat_single_pass(clips, transitions, out, fps=fps, crf=crf)
+
+    chunk_dir = out.parent / f"_concat_chunks_{out.stem}"
+    chunk_dir.mkdir(parents=True, exist_ok=True)
+    chunk_paths: list[Path] = []
+    chunk_transitions: list[str] = []
+    idx = 0
+    batch_no = 0
+    while idx < len(clips):
+        end = min(len(clips), idx + chunk_size)
+        sub_clips = clips[idx:end]
+        sub_trans = transitions[idx:end - 1]
+        c_out = chunk_dir / f"chunk_{batch_no:03d}.mp4"
+        if len(sub_clips) == 1:
+            chunk_paths.append(sub_clips[0])
+        else:
+            _concat_single_pass(sub_clips, sub_trans, c_out, fps=fps, crf=max(15, crf - 1))
+            chunk_paths.append(c_out)
+        if end < len(clips):
+            chunk_transitions.append(transitions[end - 1])
+        idx = end
+        batch_no += 1
+    try:
+        return concat_with_transitions(chunk_paths, chunk_transitions, out, fps=fps, crf=crf)
+    finally:
+        import shutil
+        shutil.rmtree(chunk_dir, ignore_errors=True)
 
 
 @dataclass
@@ -297,7 +352,7 @@ def mix_shot_audio(shot: ShotAudio, out: Path, *, total_dur: float,
 
 
 def place_audio_tracks(tracks: list[tuple[Path, float]], out: Path, *, total_dur: float) -> Path:
-    """把每镜混好的音轨按全局起点拼成完整音轨。"""
+    """把每镜混好的音轨按全局起点拼成完整音轨（长片 >20 镜时自动分批混音避免爆句柄）。"""
     out.parent.mkdir(parents=True, exist_ok=True)
     if not tracks:
         run([
@@ -306,6 +361,22 @@ def place_audio_tracks(tracks: list[tuple[Path, float]], out: Path, *, total_dur
             "-c:a", "pcm_s16le", str(out),
         ])
         return out
+
+    batch_size = 20
+    if len(tracks) > batch_size:
+        batch_dir = out.parent / f"_audio_batches_{out.stem}"
+        batch_dir.mkdir(parents=True, exist_ok=True)
+        merged_batches: list[tuple[Path, float]] = []
+        try:
+            for bi in range(0, len(tracks), batch_size):
+                sub = tracks[bi:bi + batch_size]
+                b_out = batch_dir / f"batch_{bi:03d}.wav"
+                place_audio_tracks(sub, b_out, total_dur=total_dur)
+                merged_batches.append((b_out, 0.0))
+            return place_audio_tracks(merged_batches, out, total_dur=total_dur)
+        finally:
+            import shutil
+            shutil.rmtree(batch_dir, ignore_errors=True)
 
     inputs: list[str] = []
     chains: list[str] = []

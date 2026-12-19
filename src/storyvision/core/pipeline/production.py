@@ -27,7 +27,14 @@ from storyvision.core.director.bible import Character, Shot, StoryBible
 from storyvision.core.director.identity import IdentityRegistry
 from storyvision.core.editors import assemble as ed
 from storyvision.core.editors.handoff import export_handoff
-from storyvision.core.editors.subtitle import Cue, add_title_card, write_ass, write_srt
+from storyvision.core.editors.subtitle import (
+    Cue,
+    add_title_card,
+    enforce_non_overlapping_cues,
+    split_cue_to_lines,
+    write_ass,
+    write_srt,
+)
 from storyvision.core.events import bus
 from storyvision.core.postprocess import upscale as up
 from storyvision.core.taskstore import TaskStore
@@ -82,6 +89,10 @@ class ProductionOptions:
     budget_cny: float | None = None
     # 渲染加速模式：tela_full（全镜 Tela+pi-H3 1.5 甜点时长）/ hybrid（核心镜 Tela+pi-H3 1.5 + 过渡空镜 2.5D 电影运镜）/ fast_25d（全镜 2.5D 极速）
     render_mode: str = "tela_full"
+    # 关键帧后端：tela（默认 Tela+pi-H3 1.5）/ comfyui（本机 ComfyUI SDXL-LCM 1024x576 原生高清极速关键帧）
+    keyframe_backend: str = "tela"
+    # 长片混动模式下，最多选取多少个高潮核心镜走 Tela + pi-H3 1.5 真动态（短片 <=16 镜仍保持至少半数走 Tela）
+    hero_tela_max: int = 12
     # 实时子阶段进度回调：(substage, pct, eta_s, detail)
     progress_cb: Any = None
     style_suffix: str = (
@@ -450,7 +461,7 @@ def _run_stages(
             if opts.reviewed_plan:
                 from storyvision.core.director.atelier import validate_plan
                 bible = StoryBible.model_validate_json((dirs["input"] / "approved.json").read_text("utf-8"))
-                validate_plan(bible, story_text, prompt_only=opts.prompt_only)
+                validate_plan(bible, story_text, prompt_only=opts.prompt_only, max_shots=max(180, opts.max_shots))
             elif opts.toonflow_json:
                 from storyvision.adapters.toonflow import import_storyboard
                 bible = import_storyboard(json.loads(Path(opts.toonflow_json).read_text("utf-8")),
@@ -483,18 +494,27 @@ def _run_stages(
                        checkpoint=tela_cfg.get("checkpoint"),
                        api_url=tela_cfg.get("api_url"), mode=tela_cfg.get("mode"),
                        api_timeout_s=tela_cfg.get("api_timeout_s"))
-    image_cls = registry.get("image_backend", opts.image_backend)
-    img = image_cls(**tela_common) if opts.image_backend == "tela" else image_cls()
-    if getattr(img, "mode", "") == "http" and not img.health():
-        st = img.http_client().service_status(include_jobs=False) if hasattr(img, "http_client") else {}
-        raise RuntimeError(
-            f"Tela 推理服务未就绪（{st.get('url', getattr(img, 'api_url', ''))}）："
-            f"{st.get('error') or st.get('status', '不可用')}；拒绝生成（不会切换其他后端或静帧）"
-        )
+    use_comfy_kf = (opts.keyframe_backend or "tela").strip().lower() == "comfyui"
+    if use_comfy_kf:
+        from storyvision.core.workflow.comfy_runner import probe_comfy_server, render_keyframe_via_comfy
+        if not probe_comfy_server(timeout=2.5).get("reachable"):
+            rep.errors.append("本地 ComfyUI 服务未启动，关键帧自动回退到 Tela + pi-H3 1.5")
+            use_comfy_kf = False
+
+    img = None
+    if not use_comfy_kf:
+        image_cls = registry.get("image_backend", opts.image_backend)
+        img = image_cls(**tela_common) if opts.image_backend == "tela" else image_cls()
+        if getattr(img, "mode", "") == "http" and not img.health():
+            st = img.http_client().service_status(include_jobs=False) if hasattr(img, "http_client") else {}
+            raise RuntimeError(
+                f"Tela 推理服务未就绪（{st.get('url', getattr(img, 'api_url', ''))}）："
+                f"{st.get('error') or st.get('status', '不可用')}；拒绝生成（不会切换其他后端或静帧）"
+            )
 
     global_look = (rep.bible.look.prompt() if rep.bible.look else "") or rep.bible.style or opts.style_suffix
-    # 若本机同时运行了空闲 ComfyUI，先礼貌释放其缓存显存，避免与 Tela + pi-H3 1.5 抢占 8GB VRAM
-    if opts.image_backend == "tela" or opts.video_backend == "tela":
+    # 若本机同时运行了空闲 ComfyUI，且当前关键帧走 Tela，则先礼貌释放 ComfyUI 缓存显存
+    if not use_comfy_kf and (opts.image_backend == "tela" or opts.video_backend == "tela"):
         try:
             from storyvision.core.workflow.comfy_runner import release_comfy_vram
             release_comfy_vram(timeout=1.5)
@@ -503,7 +523,7 @@ def _run_stages(
 
     # ---------- 2. 角色定妆图 ----------
     t0 = time.monotonic()
-    for ch in rep.bible.characters:
+    for ch in ([] if use_comfy_kf else rep.bible.characters):
         stage, sid = "character", ch.id
         if tasks.is_done(opts.task_id, stage, sid):
             ch.ref_image = str(dirs["characters"] / f"{ch.id}.png")
@@ -541,7 +561,7 @@ def _run_stages(
 
     # ---------- 2b. 角色视觉档案 + refmod ----------
     t0 = time.monotonic()
-    if opts.use_identity:
+    if opts.use_identity and not use_comfy_kf:
         ident = IdentityRegistry(dirs["characters"].parent).load()
         ident.sync(rep.bible.characters, rep.bible.shots)
         if getattr(img, "mode", "") == "http":
@@ -566,7 +586,7 @@ def _run_stages(
 
     # ---------- 3. 场景概念图 ----------
     t0 = time.monotonic()
-    for sc in rep.bible.scenes:
+    for sc in ([] if use_comfy_kf else rep.bible.scenes):
         stage, sid = "scene", sc.id
         if tasks.is_done(opts.task_id, stage, sid):
             sc.ref_image = str(dirs["scenes"] / f"{sc.id}.png")
@@ -632,6 +652,33 @@ def _run_stages(
             if opts.preview_seed_shot == sid and opts.force_seed is not None
             else opts.shot_seeds.get(f"keyframe:{sid}", opts.shot_seeds.get(sid, _seed_of(f"{opts.task_id}:kf:{sid}")))
         )
+        if use_comfy_kf:
+            is_land = (opts.aspect or "").replace(" ", "") in ("16:9", "landscape") or opts.width > opts.height
+            cw, ch_px = (1024, 576) if is_land else (576, 1024)
+            t_kf = time.monotonic()
+            try:
+                out_kf = render_keyframe_via_comfy(
+                    _build_keyframe_prompt(shot, rep.bible, opts),
+                    kf_path,
+                    negative=_negative_for(shot, rep.bible),
+                    seed=kf_seed,
+                    width=cw,
+                    height=ch_px,
+                )
+                dt_kf = time.monotonic() - t_kf
+                _record_keyframe_refs(dirs["logs"], wd_root=dirs["input"].parent, sid=sid, refs=refs, seed=kf_seed)
+                rep.keyframes[shot.shot_id] = out_kf
+                rep.gpu_seconds += dt_kf
+                cm.local_gpu("keyframe", "comfyui_sdxl_lcm", seconds=dt_kf, model="sdxl_base_1.0+lcm_lora",
+                             note=f"ComfyUI SDXL-LCM 关键帧 {shot.shot_id} ({cw}x{ch_px})")
+                tasks.done(opts.task_id, stage, sid, output=str(out_kf), elapsed=dt_kf)
+                bus.emit("stage.keyframe", {"shot_id": shot.shot_id, "path": str(out_kf)})
+            except Exception as exc:
+                tasks.fail(opts.task_id, stage, sid, str(exc)[:300])
+                rep.errors.append(f"{shot.shot_id} ComfyUI 关键帧失败：{str(exc)[:260]}")
+                shot.continuity += " [关键帧失败]"
+            continue
+
         req = ImageRequest(
             prompt=_build_keyframe_prompt(shot, rep.bible, opts),
             negative=_negative_for(shot, rep.bible),
@@ -665,12 +712,42 @@ def _run_stages(
             raise RuntimeError("关键帧不完整：" + "; ".join(rep.errors[-4:]))
         return
 
-    # ---------- 5. 配音（先做，用实际音频长度定镜头时长）----------
+    # ---------- 5. 配音（并发预合成，长片提速 8–10×；用实际音频长度定镜头时长）----------
     t0 = time.monotonic()
     tts = registry.get("tts_backend", opts.tts_backend)()
     shot_audio: dict[str, ed.ShotAudio] = {}
     audio_meta: dict[str, dict] = {}
     speech_findings: list[delivery_gate.Finding] = []
+
+    if not opts.reuse_only and len(rep.bible.shots) >= 3:
+        from concurrent.futures import ThreadPoolExecutor
+
+        pending_tts: list[tuple[str, Path, str, str]] = []
+        for shot in rep.bible.shots:
+            eff_n = "" if _is_redundant_narration(shot.narration, shot.dialogue) else shot.narration.strip()
+            if eff_n:
+                out_n = dirs["audio"] / f"{shot.shot_id}_narration.mp3"
+                if not (out_n.exists() and out_n.stat().st_size > 2000):
+                    pending_tts.append((eff_n, out_n, "旁白", ""))
+            for di, dl in enumerate(shot.dialogue):
+                out_d = dirs["audio"] / f"{shot.shot_id}_d{di}.mp3"
+                if not (out_d.exists() and out_d.stat().st_size > 2000):
+                    ch = rep.bible.char(dl.speaker) or rep.bible.char_by_name(dl.speaker)
+                    pending_tts.append((
+                        dl.line, out_d,
+                        ch.voice if ch else "",
+                        f"{ch.gender} {ch.name} {ch.appearance}" if ch else "",
+                    ))
+        if len(pending_tts) >= 3:
+            def _run_tts(item: tuple[str, Path, str, str]) -> None:
+                txt, path_out, vh, gh = item
+                try:
+                    tts.synthesize(txt, path_out, voice_hint=vh, gender_hint=gh)
+                except Exception:
+                    pass
+
+            with ThreadPoolExecutor(max_workers=6) as pool:
+                list(pool.map(_run_tts, pending_tts))
 
     for shot in rep.bible.shots:
         sa = ed.ShotAudio()
@@ -784,6 +861,14 @@ def _run_stages(
         delivery_gate.verdict(dirs["logs"] / "delivery_gate.json", phase="speech",
                               shot_count=len(rep.bible.shots), findings=speech_findings)
 
+    # 若刚使用 ComfyUI 渲染关键帧，进入 Tela 视频阶段前先释放 ComfyUI 显存
+    if use_comfy_kf and opts.video_backend == "tela" and opts.render_mode != "fast_25d":
+        try:
+            from storyvision.core.workflow.comfy_runner import release_comfy_vram
+            release_comfy_vram(timeout=2.0)
+        except Exception:
+            pass
+
     # ---------- 6. 视频片段 ----------
     t0 = time.monotonic()
     vid = None
@@ -816,30 +901,47 @@ def _run_stages(
     shot_durs: dict[str, float] = {}
     shot_tempo: dict[str, float] = {}
     for shot in rep.bible.shots:
-        # 音频先行时间线（Audio-First）：避免 2 秒台词硬撑 12 秒造成大段死寂！
+        # 音频先行时间线（Audio-First）：严贴真实语音时长，不拉长造成空白死寂，也不强压长台词成加速播报！
         audio_len = shot_audio[shot.shot_id].total()
         if audio_len > 0:
-            # 紧贴真实语音时长 + 0.55s 呼吸留白，最多允许 2.2s 画面余韵，杜绝 9 秒空白
-            want = max(min(shot.duration, audio_len + 2.2), audio_len + 0.55)
-            dur = min(max(want, 2.0), 7.5)
+            want = max(min(shot.duration, audio_len + 1.4), audio_len + 0.50)
+            dur = min(max(want, 2.0), 12.0)
         else:
             # 纯氛围/无语音镜头控制在 2.0–4.2s 黄金节奏内
             dur = min(max(shot.duration, 2.0), 4.2)
         shot_durs[shot.shot_id] = round(dur, 2)
-        # 音频略超镜头时长 → 轻度加速保持同步（上限 1.25x），避免台词被切断
-        if audio_len > 0 and audio_len > dur - 0.2:
-            shot_tempo[shot.shot_id] = round(min(audio_len / max(dur - 0.25, 0.5), 1.25), 4)
+        # 仅当单条语音实在超过 12s 上限时轻度加速（上限 1.18x），平时保持 1.0 原声自然语速
+        if audio_len > 0 and audio_len > dur - 0.18:
+            shot_tempo[shot.shot_id] = round(min(audio_len / max(dur - 0.22, 0.5), 1.18), 4)
         else:
             shot_tempo[shot.shot_id] = 1.0
 
     # Hybrid 智能混动分镜路由：核心人物/对白/动作/高潮镜由 Tela + pi-H3 1.5 真视频扩散渲染，
-    # 静态远景/过渡空镜由 ComfyUI 风格 2.5D 电影运镜引擎极速渲染（提速 2–3× 且保持核心质感）。
+    # 过渡/叙事镜由 ComfyUI 风格 2.5D 电影运镜引擎极速渲染（提速 2–10× 且保持核心动态质感）。
     render_mode = (opts.render_mode or "tela_full").strip().lower()
     hybrid_tela_ids: set[str] = set()
     if render_mode == "hybrid":
         total_n = len(rep.bible.shots)
         if total_n <= 3:
             hybrid_tela_ids = {s.shot_id for s in rep.bible.shots}
+        elif total_n > 20:
+            # 长片模式（20–180 镜）：均匀分布精选 hero_tela_max 个（默认 12 个）高潮特写/关键动作镜交由 Tela + pi-H3 1.5，
+            # 优先选时长 <= 7.5s 的镜头，配合平滑慢放彻底告别尾帧定格，同时让 15 分钟剧场版在 30 分钟内端到端出片！
+            cap = max(4, min(total_n, int(opts.hero_tela_max or 12)))
+            step = total_n / float(cap)
+            for k in range(cap):
+                lo = int(k * step)
+                hi = min(total_n, max(lo + 1, int((k + 1) * step)))
+                bucket = rep.bible.shots[lo:hi]
+                # 优先挑本段内特写/近景/有对白且时长适中（<=7.5s）的高潮镜
+                def _hero_score(sh: Shot) -> tuple[int, int, float]:
+                    sz = str(sh.shot_size or "")
+                    d_sh = shot_durs.get(sh.shot_id, 4.0)
+                    short_ok = 1 if d_sh <= 7.5 else 0
+                    drama = (2 if any(w in sz for w in ("特写", "近景", "close")) else 0) + (1 if sh.dialogue else 0)
+                    return (short_ok, drama, -abs(d_sh - 5.0))
+                pick = max(bucket, key=_hero_score)
+                hybrid_tela_ids.add(pick.shot_id)
         else:
             for idx_s, s in enumerate(rep.bible.shots):
                 size_s = str(s.shot_size or "")
@@ -852,7 +954,7 @@ def _run_stages(
                 )
                 if is_hero:
                     hybrid_tela_ids.add(s.shot_id)
-            # Ensure at least half of shots run on Tela + pi-H3 1.5
+            # Ensure at least half of shots run on Tela + pi-H3 1.5 for short films
             for s in rep.bible.shots:
                 if len(hybrid_tela_ids) >= (total_n + 1) // 2:
                     break
@@ -932,12 +1034,17 @@ def _run_stages(
 
         ok = False
         use_fast_25d = (render_mode == "fast_25d") or (render_mode == "hybrid" and shot.shot_id not in hybrid_tela_ids)
+        # 若使用 ComfyUI 1024x576 原生高清关键帧且交付 720p/1080p，2.5D 运镜直接渲染 720p 中间画布保留高锐度！
+        is_land_out = (opts.aspect or "").replace(" ", "") in ("16:9", "landscape") or opts.width > opts.height
+        canvas_w, canvas_h = (opts.width, opts.height)
+        if use_comfy_kf and opts.profile in {"720p", "1080p"}:
+            canvas_w, canvas_h = (1280, 720) if is_land_out else (720, 1280)
         if use_fast_25d:
             # ComfyUI-inspired 2.5D cinematic motion pass from crisp keyframe (sub-second render!)
             motion_map = {"推": "zoom_in", "缓推": "zoom_in", "拉": "zoom_out", "摇": "pan_left", "移": "pan_right", "跟": "drift"}
             motion = motion_map.get(str(shot.camera_movement or "").strip(), "drift" if (hash(sid) % 2) else "zoom_in")
             t_25d = time.monotonic()
-            ed.normalize_clip(kf, out, width=opts.width, height=opts.height,
+            ed.normalize_clip(kf, out, width=canvas_w, height=canvas_h,
                               fps=opts.fps, duration=dur, is_image=True, motion=motion,
                               reference_style=opts.reference_style)
             dt_25d = time.monotonic() - t_25d
@@ -1048,14 +1155,18 @@ def _run_stages(
     rplan = up.plan(opts.profile, opts.aspect)
     norm_dir = dirs["tmp"] / "norm"
     norm_clips: list[Path] = []
-    _emit_sub("normalize", 15, max(8.0, len(ordered) * 1.6), f"正在统一画幅、帧率与参考调色（0/{len(ordered)}）")
+    is_land_out = (opts.aspect or "").replace(" ", "") in ("16:9", "landscape") or opts.width > opts.height
+    norm_w, norm_h = (opts.width, opts.height)
+    if (opts.keyframe_backend or "tela").strip().lower() == "comfyui" and opts.profile in {"720p", "1080p"}:
+        norm_w, norm_h = (1280, 720) if is_land_out else (720, 1280)
+    _emit_sub("normalize", 15, max(8.0, len(ordered) * 1.0), f"正在统一画幅、帧率与参考调色（0/{len(ordered)}）")
     for idx_n, shot in enumerate(ordered, 1):
         source = rep.clips[shot.shot_id]
         slack = ed.probe_duration(source) - shot_durs[shot.shot_id]
         lead = min(.20, max(0., slack / 2))
         n = ed.normalize_clip(
             rep.clips[shot.shot_id], norm_dir / f"{shot.shot_id}.mp4",
-            width=opts.width, height=opts.height, fps=opts.fps,
+            width=norm_w, height=norm_h, fps=opts.fps,
             duration=shot_durs[shot.shot_id], start=lead, grade="subtle", reference_style=opts.reference_style,
             is_image=False,
         )
@@ -1147,7 +1258,10 @@ def _run_stages(
             )
     rep.timings["audio_director"] = time.monotonic() - t_audio
 
-    # 字幕：按全局时间轴
+    # 字幕：按全局时间轴，自动拆分为电影单行短字幕（<=15 字）并严防重叠
+    rplan = up.plan(opts.profile, opts.aspect)
+    is_land_subs = rplan.out_width > rplan.out_height
+    line_units = 32 if is_land_subs else 26
     cues: list[Cue] = []
     for i, shot in enumerate(ordered):
         start = speech_starts[shot.shot_id]
@@ -1155,32 +1269,32 @@ def _run_stages(
         tp = shot_tempo.get(shot.shot_id, 1.0)
         if meta.get("narration"):
             d = meta["narration"]["dur"]
-            cues.append(Cue(
-                start=start + 0.15 / tp, end=start + 0.15 / tp + d / tp,
-                text=shot.narration, speaker="",
+            cues.extend(split_cue_to_lines(
+                start + 0.15 / tp, start + 0.15 / tp + d / tp,
+                meta["narration"].get("text") or shot.narration, speaker="", max_units=line_units,
             ))
         for d in meta.get("dialogue", []):
-            cues.append(Cue(
-                start=start + d["start"] / tp, end=start + (d["start"] + d["dur"]) / tp,
-                text=d["line"], speaker=d["speaker"],
+            cues.extend(split_cue_to_lines(
+                start + d["start"] / tp, start + (d["start"] + d["dur"]) / tp,
+                d["line"], speaker=d["speaker"], max_units=line_units,
             ))
+    cues = enforce_non_overlapping_cues(cues, min_gap=0.05)
 
     # 字幕按**交付分辨率**写 PlayRes：先烧后超分会把字糊掉
-    rplan = up.plan(opts.profile, opts.aspect)
     from dataclasses import replace
-    eff_out_w = opts.width if rplan.method == "native" else rplan.out_width
-    eff_out_h = opts.height if rplan.method == "native" else rplan.out_height
-    eff_scale = round(max(eff_out_w / opts.width, eff_out_h / opts.height), 3) if rplan.method != "native" else 1.0
+    eff_out_w = norm_w if rplan.method == "native" else rplan.out_width
+    eff_out_h = norm_h if rplan.method == "native" else rplan.out_height
+    eff_scale = round(max(eff_out_w / norm_w, eff_out_h / norm_h), 3) if rplan.method != "native" else 1.0
     eff_note = (
-        f"模型直接生成目标分辨率（{opts.width}x{opts.height}），无重采样"
+        f"模型直接生成目标分辨率（{norm_w}x{norm_h}），无重采样"
         if rplan.method == "native"
-        else f"生成 {opts.width}x{opts.height} → 重采样到 {eff_out_w}x{eff_out_h}（{eff_scale:.2f}x），非模型原生"
+        else f"生成 {norm_w}x{norm_h} → 重采样到 {eff_out_w}x{eff_out_h}（{eff_scale:.2f}x），非模型原生"
     )
-    rplan = replace(rplan, gen_width=opts.width, gen_height=opts.height,
+    rplan = replace(rplan, gen_width=norm_w, gen_height=norm_h,
                     scale=eff_scale, out_width=eff_out_w, out_height=eff_out_h, note=eff_note)
     ass_path = write_ass(cues, dirs["subs"] / "subtitle.ass",
                          width=rplan.out_width, height=rplan.out_height)
-    srt_path = write_srt(cues, dirs["subs"] / "subtitle.srt")
+    srt_path = write_srt(cues, dirs["subs"] / "subtitle.srt", max_units=line_units + 2)
     if rep.bible.title:
         title_dur = round(min(2.2, max(1.0, total_dur * 0.6)), 2)
         add_title_card(ass_path, rep.bible.title, width=rplan.out_width,

@@ -402,8 +402,10 @@ class PlanInput(BaseModel):
     music_id: str = Field(default="", max_length=32)
     workflow_preset: str = Field(default="none", max_length=40)
     visual_patches: list[str] = Field(default_factory=list, max_length=8)
-    target_duration_s: float | None = Field(default=None, ge=3, le=600)
+    target_duration_s: float | None = Field(default=None, ge=3, le=1200)
     render_mode: Literal["hybrid", "tela_full", "fast_25d"] = "hybrid"
+    aspect: Literal["9:16", "16:9"] = "9:16"
+    keyframe_backend: Literal["tela", "comfyui"] = "tela"
 
 
 class PromptEdit(BaseModel):
@@ -413,7 +415,7 @@ class PromptEdit(BaseModel):
 
 class StageInput(BaseModel):
     stage: Literal["keyframes", "clips", "export"]
-    prompts: dict[str, PromptEdit] = Field(default_factory=dict, max_length=60)
+    prompts: dict[str, PromptEdit] = Field(default_factory=dict, max_length=180)
     audio_mode: Literal["auto", "track", "original", "mix"] | None = None
     music_id: str = Field(default="", max_length=32)
 
@@ -640,7 +642,7 @@ def clear_studio_history():
     return {"deleted": deleted, "skipped": skipped, "deleted_count": len(deleted)}
 
 
-def _studio_progress(state: dict, plan: dict | None, detail: dict) -> dict:
+def _studio_progress(state: dict, plan: dict | None, detail: dict, cfg: dict | None = None) -> dict:
     """计算实时进度百分比、已耗时、预计剩余秒数（ETA）与心跳存活态。"""
     now = time.time()
     status = str(state.get("status") or "")
@@ -693,18 +695,27 @@ def _studio_progress(state: dict, plan: dict | None, detail: dict) -> dict:
         }
 
     if phase == "keyframes":
-        total_items = max(1, len(chars) + len(scenes) + len(shots))
-        done_items = len(assets.get("characters") or []) + len(assets.get("scenes") or []) + len(assets.get("keyframes") or [])
-        done_items = min(done_items, total_items)
-        done_elapseds = [float(s["elapsed"]) for s in stages if s.get("stage") in {"character", "scene", "keyframe"} and s.get("status") == "done" and float(s.get("elapsed") or 0) > 1.0]
-        per_item = (sum(done_elapseds[-6:]) / len(done_elapseds[-6:])) if done_elapseds else 26.0
+        use_comfy = str((cfg or {}).get("keyframe_backend") or "tela").lower() == "comfyui"
+        if use_comfy:
+            total_items = max(1, len(shots))
+            done_items = min(total_items, len(assets.get("keyframes") or []))
+            done_elapseds = [float(s["elapsed"]) for s in stages if s.get("stage") == "keyframe" and s.get("status") == "done" and float(s.get("elapsed") or 0) > 0.5]
+            per_item = (sum(done_elapseds[-6:]) / len(done_elapseds[-6:])) if done_elapseds else 8.0
+            label_kf = "ComfyUI SDXL-LCM 关键帧"
+        else:
+            total_items = max(1, len(chars) + len(scenes) + len(shots))
+            done_items = len(assets.get("characters") or []) + len(assets.get("scenes") or []) + len(assets.get("keyframes") or [])
+            done_items = min(done_items, total_items)
+            done_elapseds = [float(s["elapsed"]) for s in stages if s.get("stage") in {"character", "scene", "keyframe"} and s.get("status") == "done" and float(s.get("elapsed") or 0) > 1.0]
+            per_item = (sum(done_elapseds[-6:]) / len(done_elapseds[-6:])) if done_elapseds else 26.0
+            label_kf = "定妆/场景/关键帧"
         rem = max(0, total_items - done_items)
         pct = min(96, max(5, int(round(done_items / total_items * 95))))
         eta_s = int(round(rem * per_item)) if rem > 0 else -1
         return {
             "active": True, "pct": pct, "elapsed_s": elapsed_s, "eta_s": eta_s,
             "heartbeat_age_s": hb_age, "alive": alive,
-            "detail": f"定妆/场景/关键帧 {done_items}/{total_items}（实测约 {round(per_item)}s/张）",
+            "detail": f"{label_kf} {done_items}/{total_items}（实测约 {round(per_item, 1)}s/张）",
         }
 
     if phase == "clips":
@@ -776,6 +787,9 @@ def studio_detail(task_id: str):
             "title": cfg.get("title"),
             "brief": cfg.get("brief"), "notes": cfg.get("notes"),
             "quality": cfg.get("quality"), "profile": cfg.get("profile"),
+            "aspect": cfg.get("aspect", "9:16"),
+            "render_mode": cfg.get("render_mode", "hybrid"),
+            "keyframe_backend": cfg.get("keyframe_backend", "tela"),
             "target_duration_s": cfg.get("target_duration_s"),
             "workflow_preset": cfg.get("workflow_preset", "none"),
             "visual_patches": cfg.get("visual_patches", []),
@@ -788,7 +802,7 @@ def studio_detail(task_id: str):
                               if state["status"] not in {"planning", "running"} else None),
             "takes": all_takes(wd),
             "impact": asset_impact(wd, plan.get("bible") if plan else None),
-            "progress": _studio_progress(state, plan, detail),
+            "progress": _studio_progress(state, plan, detail, cfg),
             "reference_trace": build_reference_trace((plan or {}).get("reference"))}
 
 
@@ -892,9 +906,16 @@ def _run_stage(wd: Path, stage: str, plan: dict, resume_state: str, take: dict |
                 "sub_detail": detail_msg, "sub_updated_at": now_ts,
             })
 
+        aspect = str(cfg.get("aspect") or "9:16").strip()
+        if aspect == "16:9":
+            gen_w, gen_h = (960, 544) if detail else (864, 480)
+        else:
+            aspect = "9:16"
+            gen_w, gen_h = (544, 960) if detail else (480, 864)
         opts = ProductionOptions(workdir=wd, task_id=wd.name, reviewed_plan=True,
                                  profile=cfg["profile"], budget_cny=cfg["budget_cny"],
-                                 width=544 if detail else 480, height=960 if detail else 864,
+                                 aspect=aspect,
+                                 width=gen_w, height=gen_h,
                                  image_steps=9 if detail else 6, video_steps=None,
                                  shot_seeds=shot_seeds,
                                  stop_after=stage if stage != "export" else "", reference_style=plan["reference"],
@@ -903,6 +924,7 @@ def _run_stage(wd: Path, stage: str, plan: dict, resume_state: str, take: dict |
                                  bgm_path=audio_cfg["bgm_path"],
                                  allow_synth_music=audio_mode not in {"track", "mix"},
                                  render_mode=str(cfg.get("render_mode") or "hybrid"),
+                                 keyframe_backend=str(cfg.get("keyframe_backend") or "tela"),
                                  progress_cb=_stage_progress)
         if take:
             sid = take["shot"]
@@ -961,7 +983,7 @@ def advance(task_id: str, body: StageInput):
             cfg["audio_mode"], cfg["music_id"] = audio["audio_mode"], audio["music_id"]
             _save(wd / "input/studio.json", cfg)
         validate_plan(bible, (wd / "input/story.txt").read_text("utf-8"),
-                      prompt_only=cfg.get("mode") == "prompt")
+                      prompt_only=cfg.get("mode") == "prompt", max_shots=180)
         plan["bible"] = bible.model_dump()
         now = time.time()
         _save(wd / "studio_state.json", {
