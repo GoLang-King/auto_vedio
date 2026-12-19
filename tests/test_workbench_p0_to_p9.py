@@ -229,3 +229,80 @@ def test_default_srt_from_references_and_ui_elements():
         assert marker in html, f"missing {marker}"
     css = client.get("/crawler.css").text
     assert ".crawl-results>*{flex-shrink:0}" in css
+
+
+def test_reference_video_playback_duration_progress_and_trace(monkeypatch, tmp_path):
+    """验证参考视频流式播放、自定义目标时长（多镜拆解）、实时进度 ETA 与参考生效溯源。"""
+    from fastapi.testclient import TestClient
+    import storyvision.api.app as web_app
+    import storyvision.api.studio as studio
+
+    monkeypatch.setattr(web_app, "ARTIFACTS", tmp_path)
+    rid = "v0011223344556677"
+    rdir = tmp_path / "_references" / rid
+    rdir.mkdir(parents=True)
+    (rdir / "source.video").write_bytes(b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom")
+    studio._save(rdir / "state.json", {"status": "done"})
+    studio._save(rdir / "analysis.json", {
+        "mode": "measured+vision",
+        "frames_analyzed": 10,
+        "palette": {"shadows": "#12151c", "midtones": "#4a5360", "highlights": "#dce2ea"},
+        "luma_10_50_90": [0.12, 0.48, 0.86],
+        "chroma": 0.22,
+        "median_shot_seconds": 3.5,
+        "visual": {
+            "medium": "手绘二维国风动画",
+            "character_design": "清瘦古典人物",
+            "sets": "昏暗木质书斋",
+            "lighting": "暖黄灯笼侧光",
+            "lens_and_framing": "中近景交替",
+            "grade_and_texture": "泛黄纸纹低饱和",
+            "expression": "克制沉静微表情",
+            "pacing_and_cuts": "稳健中速切换",
+            "frame_observations": "第1帧见暖光纸窗；第5帧见近景侧脸。",
+        },
+    })
+    client = TestClient(web_app.app)
+    # 1) 参考视频直接可播放
+    vresp = client.get(f"/api/references/{rid}/video")
+    assert vresp.status_code == 200
+    assert "video/mp4" in vresp.headers["content-type"]
+
+    # 2) 直接提示词模式设定 30s 目标总时长 → 拆成多镜总长约 30s，且带 reference_trace 与 progress
+    resp = client.post("/api/studio", json={
+        "mode": "prompt",
+        "title": "30秒自定义时长实测",
+        "prompt": "雨夜江南木质茶室里青瓷茶壶缓缓斟茶，水汽氤氲，暖黄灯笼映照竹影，电影质感。",
+        "references": [{"id": rid, "role": "overall"}],
+        "target_duration_s": 30,
+    })
+    assert resp.status_code == 202
+    tid = resp.json()["task_id"]
+    # 等待后台 prompt 规划快速结束
+    detail = None
+    for _ in range(30):
+        detail = client.get(f"/api/studio/{tid}").json()
+        if detail["status"] == "prompts":
+            break
+    assert detail and detail["status"] == "prompts"
+    assert detail["target_duration_s"] == 30.0
+    shots = detail["plan"]["bible"]["shots"]
+    assert len(shots) >= 4
+    total_dur = sum(float(s["duration"]) for s in shots)
+    assert 24.0 <= total_dur <= 36.0
+    # 3) 参考生效溯源透明呈现
+    trace = detail["reference_trace"]
+    assert trace["active"] is True
+    assert trace["references"][0]["frames_analyzed"] == 10
+    assert "eq=" in trace["ffmpeg_filter"]
+    assert "Reference 1" in trace["prompt_block"]
+    assert "progress" in detail
+
+    # 4) 前端 HTML/JS 关键控件校验（独立参考配额、时长按钮、进度条）
+    html = client.get("/").text
+    for marker in ('id="novel-target-dur"', 'id="edit-target-dur"', 'id="novel-progress"', 'id="edit-progress"', 'id="ref-quota-badge"'):
+        assert marker in html
+    js = client.get("/studio.js").text
+    assert 'storyvision.references.materials.v1' in js
+    assert 'storyvision.references.novel.v1' in js
+

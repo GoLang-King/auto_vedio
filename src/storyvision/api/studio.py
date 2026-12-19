@@ -261,6 +261,18 @@ def reference_frame(ref_id: str, name: str):
     return FileResponse(path, media_type="image/jpeg", headers={"X-Content-Type-Options": "nosniff"})
 
 
+@router.get("/api/references/{ref_id}/video")
+def reference_video(ref_id: str):
+    """直接流式播放已下载/上传的参考片原视频（支持 HTTP Range 拖动进度条）。"""
+    path = _ref(ref_id) / "source.video"
+    if not path.is_file():
+        raise HTTPException(404, "参考视频源文件不存在")
+    return FileResponse(
+        path, media_type="video/mp4",
+        headers={"Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff"},
+    )
+
+
 def _reanalyze_ref_vision(path: Path):
     from storyvision.core.director.reference import _read_visual, analyze_reference
 
@@ -371,6 +383,7 @@ class PlanInput(BaseModel):
     music_id: str = Field(default="", max_length=32)
     workflow_preset: str = Field(default="none", max_length=40)
     visual_patches: list[str] = Field(default_factory=list, max_length=8)
+    target_duration_s: float | None = Field(default=None, ge=3, le=300)
 
 
 class PromptEdit(BaseModel):
@@ -413,10 +426,36 @@ def _state(path: Path) -> dict:
     return state
 
 
-def _run_plan(wd: Path, body: PlanInput, ref: dict | None):
+def _run_plan(wd: Path, body: PlanInput, ref: dict | None, refs: list[dict] | None = None):
     from storyvision.core.director.atelier import make_plan
     from storyvision.core.director.routes import route_context
+    started_at = time.time()
     try:
+        # 若用户留空导演要求但选了参考片，在后台自动生成并回写 studio.json（不阻塞 POST 返回）
+        if body.mode == "novel" and not body.brief.strip() and refs:
+            _save(wd / "studio_state.json", {
+                "status": "planning", "phase": "按视觉参考自动生成导演要求",
+                "owner": os.getpid(), "started_at": started_at, "updated_at": time.time(),
+            })
+            from storyvision.core.director.reference import generate_director_brief
+            gathered = []
+            for item in refs:
+                rid = str(item.get("id") or "")
+                apath = _ref(rid) / "analysis.json"
+                if apath.is_file():
+                    gathered.append((rid, json.loads(apath.read_text("utf-8")), str(item.get("role") or "overall")))
+            if gathered:
+                auto = generate_director_brief(
+                    gathered, title=body.title, story=body.story[:1200], notes=body.notes, style_route=body.style_route,
+                )
+                if auto.get("brief"):
+                    body.brief = auto["brief"]
+                    cfg_path = wd / "input/studio.json"
+                    if cfg_path.is_file():
+                        cfg = json.loads(cfg_path.read_text("utf-8"))
+                        cfg["brief"] = body.brief
+                        _save(cfg_path, cfg)
+
         if body.mode == "prompt":
             from storyvision.core.director.bible import Shot, StoryBible
             image = body.prompt.strip()
@@ -426,23 +465,48 @@ def _run_plan(wd: Path, body: PlanInput, ref: dict | None):
             ref_block = prompt_reference_block(ref)
             guidance = "\n".join(part for part in (("Visual route: " + suffix) if suffix else "",
                                                      ref_block) if part)
-            bible = StoryBible(title=body.title or "提示词试拍", style=suffix,
-                               shots=[Shot(shot_id="S01", shot_size="中景", source_text=body.prompt[:120],
-                                           visual="直接提示词试拍",
-                                           image_prompt=image + ("\n" + guidance if guidance else ""),
-                                           video_prompt=image + ("\n" + guidance if guidance else "") +
-                                           "\nOne continuous motion, preserve subject and prop geometry.",
-                                           duration=3.0)])
+            want_dur = float(body.target_duration_s) if body.target_duration_s else 3.0
+            if want_dur <= 14.0:
+                shots = [Shot(shot_id="S01", shot_size="中景", source_text=body.prompt[:120],
+                              visual="直接提示词试拍",
+                              image_prompt=image + ("\n" + guidance if guidance else ""),
+                              video_prompt=image + ("\n" + guidance if guidance else "") +
+                              "\nOne continuous motion, preserve subject and prop geometry.",
+                              duration=round(max(3.0, want_dur), 2))]
+            else:
+                count = max(2, min(12, round(want_dur / 5.0)))
+                per_dur = round(max(2.5, min(12.0, want_dur / count)), 2)
+                sizes = ("远景", "全景", "中景", "近景", "特写")
+                beats = ("开场定调与空间展开", "主体细节推进", "核心动作延续", "情绪氛围强化", "尾声收束定格")
+                shots = [
+                    Shot(
+                        shot_id=f"S{i:02d}",
+                        shot_size=sizes[(i - 1) % len(sizes)],
+                        source_text=body.prompt[:120],
+                        visual=f"直接提示词 · 第 {i}/{count} 镜（{beats[min(i - 1, len(beats) - 1)]}）",
+                        image_prompt=f"{image}\nShot {i}/{count}: {beats[min(i - 1, len(beats) - 1)]}." + ("\n" + guidance if guidance else ""),
+                        video_prompt=f"{image}\nShot {i}/{count}: continuous evolution, preserve subject and prop geometry." + ("\n" + guidance if guidance else ""),
+                        duration=per_dur,
+                    )
+                    for i in range(1, count + 1)
+                ]
+            bible = StoryBible(title=body.title or "提示词试拍", style=suffix, shots=shots)
             plan = {"bible": bible.model_dump(), "design": {}, "usage": [], "warnings": [],
                     "requested_model": "直达提示词（无导演 LLM）", "reference": ref}
         else:
-            plan = make_plan(body.story, workdir=wd, title=body.title, brief=body.brief,
-                             reference=ref, budget=body.budget_cny, route=route_context(body.style_route),
-                             progress=lambda phase: _save(wd / "studio_state.json", {"status": "planning", "phase": phase, "owner": os.getpid()}))
+            plan = make_plan(
+                body.story, workdir=wd, title=body.title, brief=body.brief,
+                reference=ref, budget=body.budget_cny, route=route_context(body.style_route),
+                target_duration_s=body.target_duration_s,
+                progress=lambda phase: _save(wd / "studio_state.json", {
+                    "status": "planning", "phase": phase, "owner": os.getpid(),
+                    "started_at": started_at, "updated_at": time.time(),
+                }),
+            )
         _save(wd / "input" / "plan.json", plan)
-        _save(wd / "studio_state.json", {"status": "prompts"})
+        _save(wd / "studio_state.json", {"status": "prompts", "updated_at": time.time()})
     except Exception as exc:
-        _save(wd / "studio_state.json", {"status": "draft_failed", "error": str(exc)[:1000]})
+        _save(wd / "studio_state.json", {"status": "draft_failed", "error": str(exc)[:1000], "updated_at": time.time()})
 
 
 @router.post("/api/studio", status_code=202)
@@ -474,28 +538,18 @@ def create_plan(body: PlanInput):
         if patch_prompt:
             prev_notes = str(ref.get("user_style_notes") or "").strip()
             ref["user_style_notes"] = f"{prev_notes}\nWorkflow visual patch: {patch_prompt}".strip() if prev_notes else f"Workflow visual patch: {patch_prompt}"
-    if body.mode == "novel" and not body.brief.strip() and refs:
-        from storyvision.core.director.reference import generate_director_brief
-        gathered = []
-        for item in refs:
-            rid = str(item.get("id") or "")
-            apath = _ref(rid) / "analysis.json"
-            if apath.is_file():
-                gathered.append((rid, json.loads(apath.read_text("utf-8")), str(item.get("role") or "overall")))
-        if gathered:
-            auto = generate_director_brief(
-                gathered, title=body.title, story=body.story[:1200], notes=body.notes, style_route=body.style_route,
-            )
-            if auto.get("brief"):
-                body.brief = auto["brief"]
     audio = _resolve_audio(body.audio_mode, body.music_id)
     body.audio_mode, body.music_id = audio["audio_mode"], audio["music_id"]
     tid = "s" + uuid4().hex[:16]
     wd = _workdir(tid)
+    now = time.time()
     _save(wd / "input" / "studio.json", body.model_dump(exclude={"story", "prompt"}))
     (wd / "input" / "story.txt").write_text(body.story if body.mode == "novel" else body.prompt, "utf-8")
-    _save(wd / "studio_state.json", {"status": "planning", "phase": "排队", "owner": os.getpid()})
-    _workers.submit(_run_plan, wd, body, ref)
+    _save(wd / "studio_state.json", {
+        "status": "planning", "phase": "排队", "owner": os.getpid(),
+        "started_at": now, "updated_at": now,
+    })
+    _workers.submit(_run_plan, wd, body, ref, refs)
     return {"task_id": tid}
 
 
@@ -566,9 +620,93 @@ def clear_studio_history():
     return {"deleted": deleted, "skipped": skipped, "deleted_count": len(deleted)}
 
 
+def _studio_progress(state: dict, plan: dict | None, detail: dict) -> dict:
+    """计算实时进度百分比、已耗时、预计剩余秒数（ETA）与心跳存活态。"""
+    now = time.time()
+    status = str(state.get("status") or "")
+    phase = str(state.get("phase") or "")
+    started_at = float(state.get("started_at") or state.get("updated_at") or now)
+    updated_at = float(state.get("updated_at") or started_at)
+    elapsed_s = max(0.0, round(now - started_at, 1)) if status in {"planning", "running"} else 0.0
+    hb_age = max(0.0, round(now - updated_at, 1))
+    alive = status in {"planning", "running"} and state.get("owner") in (None, os.getpid())
+
+    if status not in {"planning", "running"}:
+        pct = 100 if status in {"done", "qc_failed"} else (0 if status == "draft_failed" else 100)
+        return {
+            "active": False, "pct": pct, "elapsed_s": 0.0, "eta_s": 0,
+            "heartbeat_age_s": hb_age, "alive": False, "detail": "",
+        }
+
+    shots = ((plan or {}).get("bible") or {}).get("shots") or []
+    chars = ((plan or {}).get("bible") or {}).get("characters") or []
+    scenes = ((plan or {}).get("bible") or {}).get("scenes") or []
+    assets = detail.get("assets") or {}
+    stages = detail.get("stages") or []
+
+    if status == "planning":
+        # 导演分析通常 35–75s，依据 phase 文本动态推算百分比与 ETA
+        if "导演要求" in phase:
+            pct, est_total = 15, 55.0
+        elif "第一轮" in phase:
+            pct, est_total = 32, 65.0
+        elif "第二轮" in phase or "摄影" in phase or "美术" in phase or "镜头" in phase:
+            pct, est_total = 62, 75.0
+        elif "复核" in phase or "校验" in phase:
+            pct, est_total = 86, 80.0
+        else:
+            pct, est_total = 10, 55.0
+        pct = min(94, max(pct, int(min(92, elapsed_s / max(15.0, est_total) * 90))))
+        eta_s = max(3, int(round(max(est_total - elapsed_s, est_total * (100 - pct) / 100))))
+        return {
+            "active": True, "pct": pct, "elapsed_s": elapsed_s, "eta_s": eta_s,
+            "heartbeat_age_s": hb_age, "alive": alive, "detail": phase or "正在分析剧本并编写分镜提示词",
+        }
+
+    if phase == "keyframes":
+        total_items = max(1, len(chars) + len(scenes) + len(shots))
+        done_items = len(assets.get("characters") or []) + len(assets.get("scenes") or []) + len(assets.get("keyframes") or [])
+        done_items = min(done_items, total_items)
+        # 用已完成张数的实测均速或本机 RTX 4060 实测基准 24s/张 估算 ETA
+        done_elapseds = [float(s["elapsed"]) for s in stages if s.get("stage") in {"character", "scene", "keyframe"} and s.get("status") == "done" and float(s.get("elapsed") or 0) > 1.0]
+        per_item = (sum(done_elapseds) / len(done_elapseds)) if done_elapseds else 24.0
+        rem = max(0, total_items - done_items)
+        pct = min(96, max(5, int(round(done_items / total_items * 95))))
+        eta_s = max(3, int(round(rem * per_item))) if rem else 4
+        return {
+            "active": True, "pct": pct, "elapsed_s": elapsed_s, "eta_s": eta_s,
+            "heartbeat_age_s": hb_age, "alive": alive,
+            "detail": f"定妆/场景/关键帧 {done_items}/{total_items}（约 {round(per_item)}s/张）",
+        }
+
+    if phase == "clips":
+        total_clips = max(1, len(shots))
+        done_clips = min(total_clips, len(assets.get("clips") or []))
+        done_elapseds = [float(s["elapsed"]) for s in stages if s.get("stage") == "clip" and s.get("status") == "done" and float(s.get("elapsed") or 0) > 2.0]
+        per_clip = (sum(done_elapseds) / len(done_elapseds)) if done_elapseds else 32.0
+        rem = max(0, total_clips - done_clips)
+        pct = min(96, max(6, int(round(done_clips / total_clips * 95))))
+        eta_s = max(4, int(round(rem * per_clip))) if rem else 5
+        return {
+            "active": True, "pct": pct, "elapsed_s": elapsed_s, "eta_s": eta_s,
+            "heartbeat_age_s": hb_age, "alive": alive,
+            "detail": f"Tela + pi-H3 1.5 逐镜视频 {done_clips}/{total_clips}（约 {round(per_clip)}s/镜）",
+        }
+
+    # export 阶段：通常 6–25s
+    est_export = max(10.0, 4.0 * max(1, len(shots)))
+    pct = min(95, max(12, int(round(min(92, elapsed_s / est_export * 92)))))
+    eta_s = max(2, int(round(max(2.0, est_export - elapsed_s))))
+    return {
+        "active": True, "pct": pct, "elapsed_s": elapsed_s, "eta_s": eta_s,
+        "heartbeat_age_s": hb_age, "alive": alive, "detail": "正在剪辑拼接、字幕混音、质检与打包 OTIO",
+    }
+
+
 @router.get("/api/studio/{task_id}")
 def studio_detail(task_id: str):
     from storyvision.api.app import _read_json, task_detail
+    from storyvision.core.director.reference import build_reference_trace
     wd = _studio(task_id)
     plan = _read_json(wd / "input/plan.json")
     if plan and (approval := _read_json(wd / "input/approved.json")):
@@ -586,12 +724,14 @@ def studio_detail(task_id: str):
             music = None
     from storyvision.core.pipeline.takes import all_takes, asset_impact
 
-    return {**_state(wd), "plan": plan, "assets": detail["assets"], "stages": detail["stages"],
+    state = _state(wd)
+    return {**state, "plan": plan, "assets": detail["assets"], "stages": detail["stages"],
             "report": detail["report"], "reference_id": cfg.get("reference_id"), "references": cfg.get("references", []),
             "mode": cfg.get("mode", "novel"), "style_route": cfg.get("style_route", "auto"),
             "title": cfg.get("title"),
             "brief": cfg.get("brief"), "notes": cfg.get("notes"),
             "quality": cfg.get("quality"), "profile": cfg.get("profile"),
+            "target_duration_s": cfg.get("target_duration_s"),
             "workflow_preset": cfg.get("workflow_preset", "none"),
             "visual_patches": cfg.get("visual_patches", []),
             "audio": {"audio_mode": cfg.get("audio_mode", "auto"), "music_id": cfg.get("music_id", ""),
@@ -600,7 +740,9 @@ def studio_detail(task_id: str):
             "prompt": (wd / "input/story.txt").read_text("utf-8") if cfg.get("mode") == "prompt" else "",
             "clips": _read_json(wd / "logs/clip_sources.json") or {},
             "takes": all_takes(wd),
-            "impact": asset_impact(wd, plan.get("bible") if plan else None)}
+            "impact": asset_impact(wd, plan.get("bible") if plan else None),
+            "progress": _studio_progress(state, plan, detail),
+            "reference_trace": build_reference_trace((plan or {}).get("reference"))}
 
 
 @router.get("/api/studio/{task_id}/edit-handoff")
@@ -759,7 +901,11 @@ def advance(task_id: str, body: StageInput):
         validate_plan(bible, (wd / "input/story.txt").read_text("utf-8"),
                       prompt_only=cfg.get("mode") == "prompt")
         plan["bible"] = bible.model_dump()
-        _save(wd / "studio_state.json", {"status": "running", "phase": body.stage, "owner": os.getpid(), "resume": state})
+        now = time.time()
+        _save(wd / "studio_state.json", {
+            "status": "running", "phase": body.stage, "owner": os.getpid(),
+            "resume": state, "started_at": now, "updated_at": now,
+        })
         _workers.submit(_run_stage, wd, body.stage, plan, state)
     return {"status": "running"}
 
@@ -791,8 +937,9 @@ def redo(task_id: str, shot_id: str, body: TakeInput):
             raise HTTPException(409, "先生成整组片段，再单独重做视频")
         cur = _state(wd)["status"]
         stage = "keyframes" if body.kind == "keyframe" else "clips"
+        now = time.time()
         _save(wd / "studio_state.json", {"status": "running", "phase": stage, "owner": os.getpid(),
-                                                 "resume": cur})
+                                                 "resume": cur, "started_at": now, "updated_at": now})
         _workers.submit(_run_stage, wd, stage, plan, cur,
                         {"shot": shot_id, "kind": body.kind, "seed": body.seed})
     return {"status": "running"}
@@ -844,8 +991,10 @@ def redo_asset(task_id: str, kind: Literal["character", "scene"], asset_id: str,
         rows = impact["characters"] if kind == "character" else impact["scenes"]
         affected = next((r["shots"] for r in rows if r["id"] == asset_id), [])
         cascade_shots = affected if body.cascade else []
+        now = time.time()
         _save(wd / "studio_state.json", {
-            "status": "running", "phase": "keyframes", "owner": os.getpid(), "resume": cur,
+            "status": "running", "phase": "keyframes", "owner": os.getpid(),
+            "resume": cur, "started_at": now, "updated_at": now,
         })
         _workers.submit(_run_stage, wd, "keyframes", plan, cur, None,
                         {"kind": kind, "id": asset_id, "seed": body.seed}, cascade_shots or None)
@@ -869,8 +1018,10 @@ def rerender_impacted(task_id: str, body: ImpactRerenderInput):
         targets = [sid for sid in (body.shot_ids or impact["stale_shots"]) if sid in valid_ids]
         if not targets:
             raise HTTPException(409, "当前没有需要重绘的受影响镜头")
+        now = time.time()
         _save(wd / "studio_state.json", {
-            "status": "running", "phase": "keyframes", "owner": os.getpid(), "resume": cur,
+            "status": "running", "phase": "keyframes", "owner": os.getpid(),
+            "resume": cur, "started_at": now, "updated_at": now,
         })
         _workers.submit(_run_stage, wd, "keyframes", plan, cur, None, None, targets)
     return {"status": "running", "shots": targets}

@@ -141,6 +141,7 @@ class MaterialTask(BaseModel):
     aspect: Literal["9:16", "16:9", "1:1"] = "9:16"
     selected_segments: list[MaterialSegment] = Field(default_factory=list, max_length=12)
     dewatermark: bool = True
+    target_duration_s: float | None = Field(default=None, ge=3, le=300)
 
 
 def _run_material(task_id: str, body: MaterialTask) -> None:
@@ -149,8 +150,9 @@ def _run_material(task_id: str, body: MaterialTask) -> None:
     from storyvision.adapters.crawlers.music import audio_selection
     from storyvision.core.pipeline.material_edit import edit_material, plan_edit
     wd = _workdir(task_id)
+    now = time.time()
     with _lock:
-        _jobs[task_id]["status"] = "running"
+        _jobs[task_id].update(status="running", started_at=now, updated_at=now, phase="正在准备素材与规划时间线…", progress_pct=15)
     try:
         from storyvision.api.studio import read_references
         from storyvision.core.director.routes import route_context
@@ -160,17 +162,34 @@ def _run_material(task_id: str, body: MaterialTask) -> None:
             style = {**(style or {}), "style_route": route_context(body.style_route)}
         audio = audio_selection(body.audio_mode, body.music_id)
 
+        def _scale_plan_duration(plan_obj):
+            if not body.target_duration_s or not plan_obj.beats:
+                return plan_obj
+            want = float(body.target_duration_s)
+            cur = sum(float(b.seconds) for b in plan_obj.beats)
+            if cur <= 0:
+                return plan_obj
+            ratio = want / cur
+            for b in plan_obj.beats:
+                new_sec = round(max(1.2, min(30.0, float(b.seconds) * ratio)), 2)
+                b.seconds = new_sec
+                if b.start_s is not None:
+                    b.end_s = round(b.start_s + new_sec, 2)
+            return plan_obj
+
         def make_brief(max_beats: int | None, available_media: list[dict]):
             try:
-                return plan_edit(body.topic, planner=body.planner, style=style,
-                                 max_beats=max_beats, available_media=available_media)
+                p = plan_edit(body.topic, planner=body.planner, style=style,
+                              max_beats=max_beats, available_media=available_media)
+                return _scale_plan_duration(p)
             except Exception as exc:  # noqa: BLE001 - an unreachable LLM relay must not kill the edit
                 if body.planner != "llm":
                     raise
                 (wd / "planner_fallback.txt").write_text(
                     f"LLM 规划不可用，已回退为固定分段：{str(exc)[:500]}", "utf-8")
-                return plan_edit(body.topic, planner="template", style=style,
-                                 max_beats=max_beats, available_media=available_media)
+                p = plan_edit(body.topic, planner="template", style=style,
+                              max_beats=max_beats, available_media=available_media)
+                return _scale_plan_duration(p)
 
         extra_assets: list[Asset] = []
         for clip_id in body.media_clip_ids:
@@ -212,7 +231,9 @@ def _run_material(task_id: str, body: MaterialTask) -> None:
                 )
                 for seg in body.selected_segments
             ]
-            plan = EditBrief(title=body.topic.strip(), beats=beats)
+            plan = _scale_plan_duration(EditBrief(title=body.topic.strip(), beats=beats))
+            with _lock:
+                _jobs[task_id].update(phase="正在去水印、调色拼接、配乐与质检…", progress_pct=55, updated_at=time.time())
             report = edit_material(
                 plan, wd, local=local, own=body.own, commons=False, width=width, height=height, reference_style=style,
                 audio_mode=audio["audio_mode"], bgm_path=audio["bgm_path"],
@@ -293,22 +314,34 @@ def create_material(body: MaterialTask) -> dict:
     wd.mkdir(parents=True, exist_ok=False)
     (wd / "material_request.json").write_text(body.model_dump_json(), "utf-8")
     with _lock:
-        _jobs[task_id] = {"status": "queued", "title": body.topic}
+        _jobs[task_id] = {"status": "queued", "title": body.topic, "started_at": time.time(), "updated_at": time.time(), "phase": "排队中", "progress_pct": 5}
     _workers.submit(_run_material, task_id, body)
     return {"task_id": task_id}
 
 
 @app.get("/api/materials/{task_id}")
 def material_detail(task_id: str) -> dict:
+    from storyvision.core.director.reference import build_reference_trace
     wd = _workdir(task_id)
     if not (wd / "material_request.json").is_file():
         raise HTTPException(404, "素材任务不存在")
     report = _read_json(wd / "report.json")
+    edl = _read_json(wd / "edl.json")
     raw_req = _read_json(wd / "material_request.json") or {}
     with _lock:
         info = dict(_jobs.get(task_id, {}))
-    info.setdefault("status", ("done" if report["qc"] == "PASS" else "qc_failed") if report else "interrupted")
-    return {**info, "report": report, "edl": _read_json(wd / "edl.json"),
+    status = info.setdefault("status", ("done" if report["qc"] == "PASS" else "qc_failed") if report else "interrupted")
+    now = time.time()
+    started_at = float(info.get("started_at") or now)
+    elapsed_s = max(0.0, round(now - started_at, 1)) if status in {"queued", "running"} else 0.0
+    est = max(12.0, 4.0 * max(2, len(raw_req.get("selected_segments") or []) or 3))
+    pct = 100 if report else (min(92, max(int(info.get("progress_pct") or 10), int(elapsed_s / est * 90))) if status in {"queued", "running"} else 0)
+    eta_s = max(2, int(round(max(2.0, est - elapsed_s)))) if status in {"queued", "running"} else 0
+    return {**info, "report": report, "edl": edl,
+            "target_duration_s": raw_req.get("target_duration_s"),
+            "progress": {"active": status in {"queued", "running"}, "pct": pct, "elapsed_s": elapsed_s, "eta_s": eta_s,
+                         "detail": info.get("phase") or ("剪辑导出中" if status == "running" else "")},
+            "reference_trace": build_reference_trace((edl or {}).get("reference_style")),
             "audio": {"audio_mode": raw_req.get("audio_mode", "auto"),
                       "music_id": raw_req.get("music_id", ""),
                       "media_clip_ids": raw_req.get("media_clip_ids", [])}}

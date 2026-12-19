@@ -57,7 +57,7 @@ def validate_plan(bible: StoryBible, story: str, *, prompt_only: bool = False) -
 
 def make_plan(story: str, *, workdir: Path, title: str, brief: str,
               reference: dict | None, budget: float | None = None, progress=lambda _: None,
-              route: dict | None = None) -> dict:
+              route: dict | None = None, target_duration_s: float | None = None) -> dict:
     wd = workdir
     settings = llm.llm_settings()
     cfg = load_config()
@@ -94,9 +94,21 @@ def make_plan(story: str, *, workdir: Path, title: str, brief: str,
         cm.write(ledger, ledger.with_name("COST_REPORT.md"))
 
     style = {"creative_brief": brief, "reference": reference or {}, "style_route": route or {}}
+    if target_duration_s:
+        style["target_duration_s"] = round(float(target_duration_s), 1)
+        extra_dur = f"用户设定目标成片总时长约 {round(float(target_duration_s), 1)} 秒，请合理规划镜头数量与各镜时长（单镜 2.5–10 秒）使全片总时长接近该目标。"
+        style["creative_brief"] = f"{brief}\n{extra_dur}".strip() if brief else extra_dur
     progress("第一轮 · 改编、角色档案、场景和分镜")
     bible = analyze_chapter(story, **settings, before_call=before, after_call=after,
                             director_context=style, strict_source=True, token_limit=16384)
+    if target_duration_s and bible.shots:
+        want = float(target_duration_s)
+        cur_total = sum(max(1.5, float(s.duration or 3.0)) for s in bible.shots)
+        if cur_total > 0:
+            ratio = want / cur_total
+            for s in bible.shots:
+                scaled = round(max(2.0, min(12.0, float(s.duration or 3.0) * ratio)), 2)
+                s.duration = scaled
     if title.strip():
         bible.title = title.strip()
     if route and not reference:
