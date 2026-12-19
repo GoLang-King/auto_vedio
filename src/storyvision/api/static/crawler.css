@@ -13,6 +13,7 @@
 .crawl-status.error{color:#ffaaa3!important}
 .crawl-note{margin:9px 0 0;color:#80879a;font-size:11px;line-height:1.5}
 .crawl-results{margin-top:10px;display:flex;flex-direction:column;gap:7px;max-height:310px;overflow:auto;padding-right:2px}
+.crawl-results>*{flex-shrink:0}
 .crawl-results:empty{display:none}
 .crawl-row{display:flex;gap:10px;align-items:center;border:1px solid #262c3b;background:#151923;border-radius:9px;padding:9px 10px;min-width:0}
 .crawl-row:hover{border-color:#3d4560}

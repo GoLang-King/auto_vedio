@@ -79,13 +79,121 @@ async def add_media(bin_id: str, request: Request, name: str):
 
 class SegmentIndexInput(BaseModel):
     subtitle_text: str = Field(default="", max_length=200000)
+    reference_ids: list[str] = Field(default_factory=list, max_length=4)
+    topic: str = Field(default="", max_length=100)
+
+
+def _reference_analyses(ref_ids: list[str]) -> list[dict]:
+    import json
+    from storyvision.api.studio import _root
+
+    out: list[dict] = []
+    for rid in ref_ids[:4]:
+        if not re.fullmatch(r"v[a-f0-9]{16}", str(rid)):
+            continue
+        p = _root() / "_references" / rid / "analysis.json"
+        if p.is_file():
+            try:
+                out.append(json.loads(p.read_text("utf-8")))
+            except Exception:
+                pass
+    return out
 
 
 @router.post("/api/media-bins/{bin_id}/segments")
 def media_bin_segments(bin_id: str, body: SegmentIndexInput | None = None):
-    """提取上传视频的字幕或声音停顿候选片段，供勾选与手调入出点。"""
-    from storyvision.core.pipeline.transcript_index import index_media_segments
+    """提取上传视频的字幕或声音停顿候选片段，结合参考片节奏自动返回默认入出点与 SRT 文本。"""
+    import statistics
+    from storyvision.core.pipeline.transcript_index import index_media_segments, segments_to_srt
 
     path = bin_path(bin_id)
     text = body.subtitle_text if body else ""
-    return {"bin_id": bin_id, "items": index_media_segments(path, subtitle_text=text)}
+    topic = body.topic if body else ""
+    analyses = _reference_analyses(body.reference_ids if body else [])
+    cuts = [float(a["median_shot_seconds"]) for a in analyses if a.get("median_shot_seconds")]
+    target_shot_s = round(statistics.median(cuts), 2) if cuts else None
+    items = index_media_segments(path, subtitle_text=text, target_shot_s=target_shot_s, topic=topic)
+    return {
+        "bin_id": bin_id,
+        "items": items,
+        "default_srt": segments_to_srt(items),
+        "reference_step_s": target_shot_s,
+    }
+
+
+class DefaultRefSegmentsInput(BaseModel):
+    reference_ids: list[str] = Field(default_factory=list, max_length=4)
+    topic: str = Field(default="", max_length=100)
+
+
+@router.post("/api/material-sources/default-segments")
+def default_segments_for_refs(body: DefaultRefSegmentsInput):
+    """当用户先选了视觉参考片尚未上传素材时，依据参考片节奏自动生成默认 SRT 时间线建议。"""
+    from storyvision.core.pipeline.transcript_index import default_srt_from_references
+
+    analyses = _reference_analyses(body.reference_ids)
+    if not analyses:
+        raise HTTPException(422, "请先分析至少 1 段参考视频")
+    return default_srt_from_references(analyses, topic=body.topic)
+
+
+@router.get("/api/material-sources/platform-search")
+def platform_edit_search(q: str, sources: str = "bilibili,douyin", limit: int = 10):
+    """搜索抖音、B站等平台上别人已剪辑好的视频，用于去水印拆镜与二次拼装。"""
+    from storyvision.core.pipeline.shot_splitter import search_platform_edits
+
+    src_list = [s.strip() for s in (sources or "").split(",") if s.strip()]
+    return search_platform_edits(q, sources=src_list, limit=limit)
+
+
+class PlatformImportInput(BaseModel):
+    url: str = Field(min_length=8, max_length=2000)
+    source: str = Field(default="", max_length=40)
+    title: str = Field(default="", max_length=200)
+    bin_id: str = Field(default="", max_length=32)
+    dewatermark: bool = True
+    max_shots: int = Field(default=6, ge=2, le=12)
+
+
+@router.post("/api/material-sources/platform-import")
+def platform_edit_import(body: PlatformImportInput):
+    """下载平台他人剪辑视频 → 强制去水印 → 自动拆镜写入 media_bin → 返回独立镜头清单与默认选段。"""
+    from storyvision.api.studio import _root
+    from storyvision.core.pipeline.shot_splitter import import_platform_video_and_split
+    from storyvision.core.pipeline.transcript_index import index_media_segments, segments_to_srt
+
+    if body.bin_id:
+        bdir = bin_path(body.bin_id)
+        bid = body.bin_id
+    else:
+        bid = "b" + uuid4().hex[:16]
+        bdir = _root() / "_uploads" / bid
+        bdir.mkdir(parents=True, mode=0o700)
+    try:
+        split_res = import_platform_video_and_split(
+            body.url, bdir, source=body.source, title=body.title,
+            dewatermark=body.dewatermark, max_shots=body.max_shots,
+        )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    items = index_media_segments(bdir, topic=body.title[:40])
+    return {
+        "bin_id": bid,
+        **split_res,
+        "segment_items": items,
+        "default_srt": segments_to_srt(items),
+    }
+
+
+@router.get("/api/media-bins/{bin_id}/thumb/{name}")
+def media_bin_thumb(bin_id: str, name: str):
+    """安全访问拆镜生成的单镜缩略图。"""
+    from fastapi.responses import FileResponse
+
+    if not re.fullmatch(r"[A-Za-z0-9\u4e00-\u9fff._-]{1,160}\.jpg", name):
+        raise HTTPException(404, "缩略图不存在")
+    bdir = bin_path(bin_id).resolve()
+    target = (bdir / "_thumbs" / name).resolve()
+    if not target.is_relative_to(bdir) or not target.is_file():
+        raise HTTPException(404, "缩略图不存在")
+    return FileResponse(target, media_type="image/jpeg", headers={"X-Content-Type-Options": "nosniff"})

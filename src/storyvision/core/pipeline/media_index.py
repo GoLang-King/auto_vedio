@@ -56,8 +56,10 @@ def _frames(path: Path, folder: Path) -> list[Path]:
 
 
 def _caption(path: Path) -> MediaCaption:
+    from storyvision.core.director.reference import vlm_settings
     from storyvision.core.models.llm import _chat, _extract_json
-    base, model = os.getenv("STORYVISION_VLM_BASE_URL", ""), os.getenv("STORYVISION_VLM_MODEL", "")
+    cfg = vlm_settings()
+    base, model, api_key = cfg["base_url"], cfg["model"], cfg["api_key"]
     if urlsplit(base).hostname not in {"127.0.0.1", "localhost", "::1"} or not model:
         raise ValueError("自动素材语义索引使用本机视觉模型；未配置本机视觉端点")
     with TemporaryDirectory(prefix="storyvision-index-") as folder:
@@ -73,7 +75,7 @@ def _caption(path: Path) -> MediaCaption:
         content.extend({"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," +
                         base64.b64encode(frame.read_bytes()).decode()}} for frame in frames)
         raw = _chat([{"role": "user", "content": content}], model=model, base_url=base,
-                    api_key=os.getenv("STORYVISION_VLM_API_KEY", ""),
+                    api_key=api_key,
                     max_tokens=600, temperature=.1, json_mode=False)
         return MediaCaption.model_validate(_extract_json(raw))
 

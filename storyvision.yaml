@@ -10,6 +10,12 @@ llm:
 
 video:
   default_backend: tela
+
+vlm:
+  # 视觉参考与本地素材画面理解默认复用本机多模态 qwen4-35b-a3b（STORYVISION_VLM_* 环境变量优先）
+  base_url: http://127.0.0.1:8899/v1
+  model: qwen4-35b-a3b
+  api_key: local-relay
   fallback_backend: ""  # opt in only when Wan workflow is configured
   size: 480p
   aspect: 9:16

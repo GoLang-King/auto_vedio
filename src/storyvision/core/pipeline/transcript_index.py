@@ -89,7 +89,7 @@ def extract_embedded_subtitles(video: Path) -> list[dict]:
 
 def detect_speech_segments(
     video: Path, *, duration: float, noise_db: float = -34.0, min_silence: float = 0.45,
-    min_segment: float = 1.2, max_segments: int = 24,
+    min_segment: float = 1.2, max_segments: int = 24, target_step: float | None = None,
 ) -> tuple[str, list[dict]]:
     """用 FFmpeg silencedetect 按真实声音停顿边界切分候选片段。"""
     if duration <= 0.2:
@@ -147,8 +147,11 @@ def detect_speech_segments(
             if rows:
                 return "silence", rows
 
-    # 兜底：无停顿或无音轨时按均匀时间窗切分，仍允许用户勾选与手调入出点
-    step = 4.0 if duration <= 20 else 6.0
+    # 兜底：无停顿或无音轨时按参考片节奏或均匀时间窗切分，仍允许用户勾选与手调入出点
+    if target_step and 1.8 <= target_step <= 8.0:
+        step = round(float(target_step), 2)
+    else:
+        step = 4.0 if duration <= 20 else 6.0
     rows = []
     cur = 0.0
     idx = 1
@@ -159,27 +162,72 @@ def detect_speech_segments(
             "end": round(end, 2),
             "duration": round(end - cur, 2),
             "speaker": "",
-            "text": f"时间片段 {idx}（{cur:.1f}s–{end:.1f}s）",
+            "text": f"镜头片段 {idx}（{cur:.1f}s–{end:.1f}s）",
         })
         cur = end
         idx += 1
     return "window", rows
 
 
-def index_media_segments(media_dir: Path, *, subtitle_text: str = "") -> list[dict]:
+def _fmt_srt_time(seconds: float) -> str:
+    ms = max(0, int(round(seconds * 1000)))
+    h, rem = divmod(ms, 3600_000)
+    m, rem = divmod(rem, 60_000)
+    s, ms = divmod(rem, 1000)
+    return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
+
+
+def segments_to_srt(items: list[dict]) -> str:
+    """将识别出的片段列表汇总为标准 SRT 文本，自动作为字幕框默认值。"""
+    blocks: list[str] = []
+    cursor = 0.0
+    idx = 1
+    for item in items:
+        for seg in item.get("segments") or []:
+            dur = max(0.6, float(seg.get("end", 0)) - float(seg.get("start", 0)))
+            prefix = f"{seg['speaker']}：" if seg.get("speaker") else ""
+            text = (seg.get("text") or f"片段 {idx}").strip()
+            blocks.append(f"{idx}\n{_fmt_srt_time(cursor)} --> {_fmt_srt_time(cursor + dur)}\n{prefix}{text}")
+            cursor += dur
+            idx += 1
+    return "\n\n".join(blocks)
+
+
+def default_srt_from_references(analyses: list[dict], *, topic: str = "") -> dict:
+    """仅有视觉参考尚未上传素材时，依据参考片实测节奏与视觉细节生成默认参考 SRT 模板。"""
+    import statistics
+
+    cuts = [float(a["median_shot_seconds"]) for a in analyses if a.get("median_shot_seconds")]
+    step = round(min(6.0, max(2.2, statistics.median(cuts))), 1) if cuts else 3.5
+    title = (topic or "主题故事").strip()
+    vis = next((a.get("visual") for a in analyses if a.get("visual")), None) or {}
+    opening = (vis.get("sets") or vis.get("medium") or f"{title}开场氛围镜头")[:22]
+    middle = (vis.get("expression") or vis.get("character_design") or f"{title}核心细节推进")[:22]
+    ending = (vis.get("lighting") or vis.get("grade_and_texture") or f"{title}情绪收束定格")[:22]
+    beats = [
+        {"start": 0.0, "end": step, "text": opening},
+        {"start": step, "end": round(step * 2, 1), "text": middle},
+        {"start": round(step * 2, 1), "end": round(step * 3, 1), "text": ending},
+    ]
+    srt = segments_to_srt([{"segments": beats}])
+    return {"step_seconds": step, "default_srt": srt, "beats": beats}
+
+
+def index_media_segments(
+    media_dir: Path, *, subtitle_text: str = "", target_shot_s: float | None = None, topic: str = "",
+) -> list[dict]:
     """为素材目录中的全部视频生成可勾选、可手调入出点的片段索引。"""
     root = media_dir.resolve()
     pasted = parse_subtitles(subtitle_text) if subtitle_text.strip() else []
     subs_by_stem: dict[str, Path] = {}
     for p in sorted(root.iterdir()):
         if p.is_file() and p.suffix.lower() in {".srt", ".vtt"}:
-            # 兼容 media_bin 添加的 8 位随机前缀（如 a1b2c3d4-clip.srt）
             clean_stem = re.sub(r"^[a-f0-9]{8}-", "", p.stem)
             subs_by_stem[p.stem] = p
             subs_by_stem[clean_stem] = p
 
     out: list[dict] = []
-    videos = [p for p in sorted(root.iterdir()) if p.is_file() and p.suffix.lower() in VIDEO]
+    videos = [p for p in sorted(root.iterdir()) if p.is_file() and p.suffix.lower() in VIDEO and not p.name.startswith("_")]
     for vid in videos:
         try:
             dur = round(ed.probe_duration(vid), 3)
@@ -205,15 +253,17 @@ def index_media_segments(media_dir: Path, *, subtitle_text: str = "") -> list[di
             if segs:
                 source = "embedded"
         if not segs:
-            source, segs = detect_speech_segments(vid, duration=dur)
+            source, segs = detect_speech_segments(vid, duration=dur, target_step=target_shot_s)
 
-        # 裁剪超出视频实际时长的字幕时间戳
         clamped: list[dict] = []
         for i, seg in enumerate(segs[:40], 1):
             st = max(0.0, min(float(seg["start"]), max(0.0, dur - 0.5)))
             en = max(st + 0.5, min(float(seg["end"]), dur))
             if en - st < 0.5:
                 continue
+            txt = seg.get("text", "")
+            if topic.strip() and txt.startswith(("镜头片段", "语音/声音段落")):
+                txt = f"{topic.strip()[:16]} · 第 {i} 段"
             clamped.append({
                 "id": f"{vid.name}#{i}",
                 "file": vid.name,
@@ -221,7 +271,7 @@ def index_media_segments(media_dir: Path, *, subtitle_text: str = "") -> list[di
                 "end": round(en, 2),
                 "duration": round(en - st, 2),
                 "speaker": seg.get("speaker", ""),
-                "text": seg.get("text", ""),
+                "text": txt,
             })
         out.append({
             "file": vid.name,

@@ -43,6 +43,8 @@ _FULL_SOURCE_ORDER = (
 )
 _OFFICIAL_PREVIEW_SITES = {"qidian", "qqreader", "fanqienovel"}
 _RELIABLE_SITES = ["shuhaige", "qidian", "qqreader", "fanqienovel", "ixdzs8", "biquge345"]
+_UNHEALTHY_DEFAULT_SITES = {"alicesw", "novalpie", "novelpia"}
+_runtime_skip_sites: dict[str, float] = {}
 _TERMINAL_CHARS = "。！？!?…“”’」』）)】》.~—"
 
 
@@ -211,8 +213,21 @@ def _normalize_warnings(raw: Any) -> list[str]:
     return out
 
 
+def _record_unhealthy_from_warnings(raw: Any) -> None:
+    now = time.time()
+    for item in raw or []:
+        if not isinstance(item, dict):
+            continue
+        site = str(item.get("site") or item.get("site_key") or "").strip().lower()
+        msg = str(item.get("error") or item.get("message") or "").lower()
+        if site and any(k in msg for k in ("404", "403", "cloudflare", "attention required", "no such host", "connection refused")):
+            _runtime_skip_sites[site] = now + 1800
+
+
 def _search_sites() -> list[str]:
-    blocked = _quarantined_sites()
+    now = time.time()
+    runtime_blocked = {s for s, exp in list(_runtime_skip_sites.items()) if exp > now}
+    blocked = _quarantined_sites() | _UNHEALTHY_DEFAULT_SITES | runtime_blocked
     defaults = [site for site in _default_site_keys() if site not in blocked]
     reliable = [site for site in _RELIABLE_SITES if site not in blocked]
     sites = defaults or reliable
@@ -262,6 +277,7 @@ def search_novels(query: str, *, limit: int = 10) -> dict[str, Any]:
             if index == len(attempts) - 1:
                 break
             continue
+        _record_unhealthy_from_warnings(response.get("warnings"))
         warnings = _normalize_warnings(response.get("warnings"))
         for warning in warnings:
             if warning not in all_warnings:
@@ -333,10 +349,13 @@ def search_novels(query: str, *, limit: int = 10) -> dict[str, Any]:
         })
         if len(rows) >= limit:
             break
+    # 已成功从健康书源拿到可用作品时，不再把个别失效备用源的 404/403 噪音抛给用户；留作 skipped_sources 供巡检记录。
+    user_warnings = [] if rows else all_warnings[:4]
     result = {
         "query": query, "results": rows,
         "sources": [str(s) for s in (ack.get("sites") or [])],
-        "warnings": all_warnings[:6],
+        "warnings": user_warnings,
+        "skipped_sources": all_warnings[:6],
         "cache_used": False,
         "attempts": len(attempts),
     }

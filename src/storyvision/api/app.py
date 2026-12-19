@@ -140,6 +140,7 @@ class MaterialTask(BaseModel):
     media_clip_ids: list[str] = Field(default_factory=list, max_length=12)
     aspect: Literal["9:16", "16:9", "1:1"] = "9:16"
     selected_segments: list[MaterialSegment] = Field(default_factory=list, max_length=12)
+    dewatermark: bool = True
 
 
 def _run_material(task_id: str, body: MaterialTask) -> None:
@@ -195,6 +196,7 @@ def _run_material(task_id: str, body: MaterialTask) -> None:
             report = edit_material(
                 plan, wd, local=None, own=body.own, commons=False, width=width, height=height, reference_style=style,
                 extra_assets=extra_assets, audio_mode=audio["audio_mode"], bgm_path=audio["bgm_path"],
+                dewatermark=True,
             )
         elif body.selected_segments:
             from storyvision.core.pipeline.material_edit import Beat, EditBrief
@@ -214,6 +216,7 @@ def _run_material(task_id: str, body: MaterialTask) -> None:
             report = edit_material(
                 plan, wd, local=local, own=body.own, commons=False, width=width, height=height, reference_style=style,
                 audio_mode=audio["audio_mode"], bgm_path=audio["bgm_path"],
+                dewatermark=body.dewatermark,
             )
         else:
             local = Path(body.library) if body.library else None
@@ -232,6 +235,7 @@ def _run_material(task_id: str, body: MaterialTask) -> None:
             report = edit_material(
                 plan, wd, local=local, own=body.own, commons=body.commons, width=width, height=height, reference_style=style,
                 audio_mode=audio["audio_mode"], bgm_path=audio["bgm_path"],
+                dewatermark=body.dewatermark,
             )
     except Exception as e:
         with _lock:

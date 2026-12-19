@@ -215,6 +215,99 @@ def reference_frame(ref_id: str, name: str):
     return FileResponse(path, media_type="image/jpeg", headers={"X-Content-Type-Options": "nosniff"})
 
 
+def _reanalyze_ref_vision(path: Path):
+    from storyvision.core.director.reference import _read_visual, analyze_reference
+
+    try:
+        analysis_path = path / "analysis.json"
+        if analysis_path.is_file() and (path / "frames").is_dir():
+            info = json.loads(analysis_path.read_text("utf-8"))
+            frames = info.get("frames") or []
+            if frames:
+                info["visual"], info["vision_usage"] = _read_visual(path / "frames", frames)
+                info["mode"] = "measured+vision"
+                info["vision_warning"] = ""
+                _save(analysis_path, info)
+                _save(path / "state.json", {"status": "done", "message": "视觉模型细节补全完成"})
+                return
+        if (path / "source.video").is_file():
+            info = analyze_reference(path / "source.video", path / "frames", use_vision=True)
+            _save(analysis_path, info)
+            _save(path / "state.json", {"status": "done", "message": "参考视频重新分析完成"})
+            return
+        raise ValueError("参考片源文件缺失，请重新上传或搜索")
+    except Exception as exc:  # noqa: BLE001
+        _save(path / "state.json", {"status": "failed", "error": str(exc)[:500]})
+
+
+@router.post("/api/references/{ref_id}/reanalyze", status_code=202)
+def reanalyze_reference(ref_id: str):
+    """对历史缺少视觉分析的参考片补跑多模态 VLM 视觉分析（复用已抽帧，无需重新下载）。"""
+    from storyvision.api.app import _workers
+
+    path = _ref(ref_id)
+    _save(path / "state.json", {"status": "running", "message": "正在用视觉模型补充分析细节…"})
+    _workers.submit(_reanalyze_ref_vision, path)
+    return {"reference_id": ref_id, "status": "running"}
+
+
+class DirectorBriefInput(BaseModel):
+    references: list[dict] = Field(default_factory=list, max_length=4)
+    title: str = Field(default="", max_length=100)
+    story: str = Field(default="", max_length=2000)
+    notes: str = Field(default="", max_length=3500)
+    style_route: str = "auto"
+
+
+@router.post("/api/references/director-brief")
+def auto_director_brief(body: DirectorBriefInput):
+    """根据已分析的视觉参考片，由 AI 生成默认中文「导演要求」。"""
+    from storyvision.core.director.reference import generate_director_brief
+
+    if not body.references:
+        raise HTTPException(422, "请先分析至少 1 段参考视频")
+    gathered = []
+    for ref in body.references:
+        rid = str(ref.get("id") or "")
+        role = str(ref.get("role") or "overall")
+        wd = _ref(rid)
+        apath = wd / "analysis.json"
+        if not apath.is_file():
+            raise HTTPException(409, f"{rid} 尚未分析完成")
+        gathered.append((rid, json.loads(apath.read_text("utf-8")), role))
+    return generate_director_brief(
+        gathered, title=body.title, story=body.story, notes=body.notes, style_route=body.style_route,
+    )
+
+
+@router.get("/api/workflow/comfy")
+def comfy_workflow_catalog():
+    """返回 ComfyUI 桥接状态、内建工作流预设与视觉增强补丁目录。"""
+    from storyvision.core.workflow.visual_patches import probe_comfyui_bridge
+
+    return probe_comfyui_bridge()
+
+
+@router.post("/api/workflow/import")
+def import_comfy_workflow(payload: dict):
+    """导入 StoryVision/ComfyUI 工作流 JSON，返回可复用的表单配置。"""
+    from storyvision.core.workflow.comfy_graph import parse_imported_workflow
+
+    try:
+        return parse_imported_workflow(payload)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@router.get("/api/studio/{task_id}/workflow")
+def export_studio_workflow(task_id: str):
+    """导出 ComfyUI 兼容结构化工作流 JSON（节点图、种子、视觉补丁与复用参数）。"""
+    from storyvision.core.workflow.comfy_graph import export_workflow_graph
+
+    wd = _studio(task_id)
+    return export_workflow_graph(wd)
+
+
 class PlanInput(BaseModel):
     mode: Literal["novel", "prompt"] = "novel"
     prompt: str = Field(default="", max_length=12000)
@@ -230,6 +323,8 @@ class PlanInput(BaseModel):
     budget_cny: float | None = Field(default=None, ge=0)
     audio_mode: Literal["auto", "track", "original"] = "auto"
     music_id: str = Field(default="", max_length=32)
+    workflow_preset: str = Field(default="none", max_length=40)
+    visual_patches: list[str] = Field(default_factory=list, max_length=8)
 
 
 class PromptEdit(BaseModel):
@@ -316,6 +411,37 @@ def create_plan(body: PlanInput):
         raise HTTPException(422, "风格路线无效")
     refs = body.references or ([{"id": body.reference_id, "role": "overall"}] if body.reference_id else [])
     ref = read_references(refs, body.notes)
+    from storyvision.core.workflow.visual_patches import (
+        compile_patch_ffmpeg_filter,
+        compile_patch_prompt,
+        normalize_patches,
+        normalize_preset,
+    )
+    body.workflow_preset = normalize_preset(body.workflow_preset)
+    body.visual_patches = normalize_patches(body.visual_patches)
+    patch_prompt = compile_patch_prompt(body.workflow_preset, body.visual_patches)
+    patch_vf = compile_patch_ffmpeg_filter(body.workflow_preset, body.visual_patches)
+    if patch_prompt or patch_vf:
+        ref = dict(ref or {})
+        if patch_vf:
+            ref["patch_filter"] = patch_vf
+        if patch_prompt:
+            prev_notes = str(ref.get("user_style_notes") or "").strip()
+            ref["user_style_notes"] = f"{prev_notes}\nWorkflow visual patch: {patch_prompt}".strip() if prev_notes else f"Workflow visual patch: {patch_prompt}"
+    if body.mode == "novel" and not body.brief.strip() and refs:
+        from storyvision.core.director.reference import generate_director_brief
+        gathered = []
+        for item in refs:
+            rid = str(item.get("id") or "")
+            apath = _ref(rid) / "analysis.json"
+            if apath.is_file():
+                gathered.append((rid, json.loads(apath.read_text("utf-8")), str(item.get("role") or "overall")))
+        if gathered:
+            auto = generate_director_brief(
+                gathered, title=body.title, story=body.story[:1200], notes=body.notes, style_route=body.style_route,
+            )
+            if auto.get("brief"):
+                body.brief = auto["brief"]
     audio = _resolve_audio(body.audio_mode, body.music_id)
     body.audio_mode, body.music_id = audio["audio_mode"], audio["music_id"]
     tid = "s" + uuid4().hex[:16]
@@ -420,6 +546,8 @@ def studio_detail(task_id: str):
             "title": cfg.get("title"),
             "brief": cfg.get("brief"), "notes": cfg.get("notes"),
             "quality": cfg.get("quality"), "profile": cfg.get("profile"),
+            "workflow_preset": cfg.get("workflow_preset", "none"),
+            "visual_patches": cfg.get("visual_patches", []),
             "audio": {"audio_mode": cfg.get("audio_mode", "auto"), "music_id": cfg.get("music_id", ""),
                       "music": music},
             "story": (wd / "input/story.txt").read_text("utf-8") if cfg.get("mode") != "prompt" else "",

@@ -249,7 +249,8 @@ def edit_material(brief: EditBrief, workdir: Path, *, local: Path | None = None,
                   own: bool = False, commons: bool = True, width: int = 480, height: int = 864,
                   voice: bool = False, reference_style: dict | None = None,
                   extra_assets: list[Asset] | None = None,
-                  audio_mode: str = "auto", bgm_path: str = "") -> dict:
+                  audio_mode: str = "auto", bgm_path: str = "",
+                  dewatermark: bool = True) -> dict:
     audio_mode = (audio_mode or "auto").strip().lower()
     if audio_mode not in {"auto", "track", "original"}:
         raise ValueError("audio_mode 应为 auto / track / original")
@@ -314,18 +315,34 @@ def edit_material(brief: EditBrief, workdir: Path, *, local: Path | None = None,
                     else:
                         used = min(dur, beat.seconds) if kind == "video" else beat.seconds
                         start = _scene_start(path, duration=dur, wanted=used) if kind == "video" else 0.
+                    src_for_norm = path
+                    dw_report = {"applied": False, "regions": [], "edge_crop": False, "reason": "skipped"}
+                    # 所有搜到/获取的外部视频素材必须先去水印再使用；开启 dewatermark 时本地视频亦自动检测静态角标水印
+                    is_external_source = asset.provider != "local"
+                    if kind == "video" and (dewatermark or is_external_source):
+                        from storyvision.core.editors.dewatermark import dewatermark_video
+                        dw_cache = workdir / "dewatermarked" / f"{n:02}_{path.stem[:32]}.mp4"
+                        dw_report = dewatermark_video(
+                            path, dw_cache,
+                            platform=f"{asset.provider} {asset.page or ''}",
+                            force_edge_clean=is_external_source,
+                        )
+                        if dw_cache.is_file():
+                            src_for_norm = dw_cache
                     segment = media / f"{n:02}.mp4"
-                    ed.normalize_clip(path, segment, duration=used, width=width, height=height,
+                    ed.normalize_clip(src_for_norm, segment, duration=used, width=width, height=height,
                                       fps=24, is_image=kind == "image", start=start, grade="documentary",
                                       reference_style=reference_style)
                     seconds = ed.probe_duration(segment)
                     row = asdict(asset)
                     row.pop("path")
+                    dw_prefix = "已去水印/" if dw_report.get("applied") else ""
                     row.update(index=n, query=beat.query, asset_id=beat.asset_id,
                                source_sha256=_content_hash(path),
+                               dewatermark=dw_report,
                                start_in_source=round(start, 3), end_in_source=round(start + used, 3),
                                timeline_in=round(cursor, 3), timeline_out=round(cursor + seconds, 3),
-                               transform=("手调入出点/重构/重编码/" if beat.start_s is not None else "裁切/重构/重编码/") + (
+                               transform=dw_prefix + ("手调入出点/重构/重编码/" if beat.start_s is not None else "裁切/重构/重编码/") + (
                                    "保留原声" if audio_mode == "original" else "替换原声"),
                                candidates=contenders,
                                local_name=asset.path.name if asset.path else None)
