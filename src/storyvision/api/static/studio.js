@@ -361,7 +361,7 @@ async function searchRefs(){
   const sources=[...document.querySelectorAll("#ref-search-sources input:checked")].map(x=>x.value);
   if(!sources.length){setRefSearchStatus("请至少勾选哔哩哔哩或抖音。","error");return;}
   button.disabled=true;
-  setRefSearchStatus("正在搜索参考视频…（B站匿名可用；抖音关键词搜索需要登录 Cookie）");
+  setRefSearchStatus("正在搜索参考视频…（B站 WBI 签名 + 抖音 H5 免登录通道，自动重试反爬）");
   $("ref-search-results").replaceChildren();
   try{
     const params=new URLSearchParams({q:query,limit:"10"});
@@ -375,7 +375,7 @@ async function searchRefs(){
 function renderRefSearchResults(res){
   const box=$("ref-search-results"); box.replaceChildren();
   const providers=res.providers||[], warnings=res.warnings||[], rows=res.results||[];
-  const provText=providers.map(p=>`${p.label}${p.status==="ok"?" "+p.count:p.status==="needs_cookie"?" 需要Cookie":p.status==="blocked"?" 被拦截":p.status==="error"?" 失败":p.status==="empty"?" 无结果":""}`).join(" · ");
+  const provText=providers.map(p=>`${p.label}${p.status==="ok"?" "+p.count:p.status==="needs_cookie"?" 需登录":p.status==="blocked"?" 自动重试中":p.status==="error"?" 失败":p.status==="empty"?" 无结果":""}`).join(" · ");
   if(!rows.length){
     setRefSearchStatus(`没有找到可用参考视频${provText?"（"+provText+"）":""}。可换个关键词，或直接粘贴视频链接。`,"warn");
   }else{
@@ -415,6 +415,7 @@ async function useSearchedRef(item, button){
     const created=await api("/api/references/from-url",{method:"POST",data:{
       url, source:item.source||item.provider||"", title:item.title||"", duration:Number(item.duration)||0,
       vision:$("vision").checked,
+      stream_url:item.stream_url||"", stream_urls:Array.isArray(item.stream_urls)?item.stream_urls:[],
     }});
     await loadRef(created.reference_id);
     button.textContent=references.some(x=>x.id===created.reference_id)?"已采用":"已分析（缺视觉细节）";
@@ -981,13 +982,13 @@ async function searchPlatformEdits(){
   const sources=[...document.querySelectorAll("#edit-platform-sources input:checked")].map(x=>x.value);
   if(!sources.length){status("edit-platform-status","请至少勾选一个搜索平台。",true);return;}
   btn.disabled=true;
-  status("edit-platform-status","正在搜索他人剪辑视频…（B站匿名可用，抖音支持 Cookie 或直链）",false);
+  status("edit-platform-status","正在搜索他人剪辑视频…（B站 WBI 签名 + 抖音 H5 免登录通道）",false);
   $("edit-platform-results").replaceChildren();
   try{
     const qs=new URLSearchParams({q:query,sources:sources.join(","),limit:"10"});
     const res=await api("/api/material-sources/platform-search?"+qs.toString());
     const rows=res.results||[], provs=res.providers||[], warns=res.warnings||[];
-    const ptext=provs.map(p=>`${p.label}${p.status==="ok"?" "+p.count:p.status==="needs_cookie"?" 需Cookie":""}`).join(" · ");
+    const ptext=provs.map(p=>`${p.label}${p.status==="ok"?" "+p.count:p.status==="blocked"?" 风控重试":p.status==="needs_cookie"?" 需登录":p.status==="error"?" 失败":""}`).join(" · ");
     status("edit-platform-status",rows.length ? `找到 ${rows.length} 条可拆镜视频（${ptext}）。点“下载、去水印并拆镜”自动拆出独立单镜。` : `未找到视频（${ptext}），可换关键词或直接粘贴视频链接。`,!rows.length);
     const box=$("edit-platform-results");
     for(const w of warns){const n=el("div","提示："+w); n.className="crawl-status crawl-warning"; box.append(n);}

@@ -103,8 +103,9 @@ OpenTimelineIO 的编辑器中打开 `timeline.otio`；若编辑器要求重定�
 ### 视觉参考搜索（B站 / 抖音）
 
 - 右侧「视觉参考」面板新增搜索框：输入画面关键词（如「雨夜 电影感」「冷窗光 特写」）可同时搜索哔哩哔哩与抖音的短视频作为参考；也支持直接粘贴视频链接。
-- B 站使用公开搜索接口匿名检索，会自动过滤音乐/壁纸/教程/解说/长视频，只保留 10 分钟以内、与关键词相关的视频。抖音关键词搜索依赖登录 Cookie：配置 `STORYVISION_DOUYIN_COOKIE`，或用浏览器导出 `cookies.txt` 后设置 `STORYVISION_YTDLP_COOKIES`；否则界面会明确标注“需要 Cookie”，B 站结果仍可正常使用。
-- 点「采用为参考」后，后端用 yt-dlp 下载（B 站自动选 ≤720p 的视频+音频轨），再走原有抽帧、调色盘、切点与可选视觉模型分析流程；分析进度和失败原因会直接显示在参考片面板。
+- **B 站**使用 WBI 签名搜索 + curl_cffi 浏览器 TLS/HTTP2 指纹 + buvid cookie 预热，遇到 412/429/空响应自动换会话与 WBI/旧接口双路重试；会过滤音乐/壁纸/教程/解说/长视频，只保留 10 分钟以内、与关键词相关的视频。
+- **抖音**使用 `so.douyin.com` 的移动 H5 匿名搜索接口：自动通过公开的 ttwid 联合注册获取匿名会话，**无需登录账号、无需 Cookie、无需人机验证**；每次查询换新匿名会话，命中 `verify_check/antispam_check` 自动重试，失败可走 `STORYVISION_PROXY_POOL` 代理池。结果自带无水印直链与 `aweme.snssdk.com/aweme/v1/play/` 回退直链，抖音官方 web 搜索的“登录后才能搜索”限制不再影响本项目。
+- 点「采用为参考」后：抖音直链用 curl_cffi 流式下载（直链过期会自动从公开分享页重新解析），B 站用 yt-dlp 下载 ≤720p 视频+音频轨；随后走原有抽帧、调色盘、切点与可选视觉模型分析流程。分析进度和失败原因会直接显示在参考片面板。
 
 ## AI 自动剪辑
 
@@ -123,7 +124,8 @@ OpenTimelineIO 的编辑器中打开 `timeline.otio`；若编辑器要求重定�
 
 - **[go-music-dl](https://github.com/guohuiyuan/go-music-dl)**（7.5k+ stars）：网易云、QQ、汽水、B站、酷狗、酷我、咪咕等聚合搜索/下载，本地 Web 服务（`/music`）。QQ 搜索在上游接口报错时由内置的 QQ 公开搜索/vkey 适配器兜底（会员曲目自动匹配 B 站同曲）；汽水音乐整曲需在服务端配置 `QISHUI_SIGNER_URL`（及可选 `QISHUI_SIGNER_TOKEN`）签名服务。
 - **[go-novel-dl](https://github.com/guohuiyuan/go-novel-dl)**（v1.0.24）：聚合起点、QQ阅读、番茄小说、笔趣阁等书源，支持搜索、目录、正文抓取；本项目的并行下载器只负责章节选择、并发抓取与导出 TXT。
-- **[yt-dlp](https://github.com/yt-dlp/yt-dlp)**（216k stars）：B 站 / Internet Archive / 抖音 / YouTube 等媒体下载（B 站 480p 匿名可下；抖音、YouTube 需要登录 Cookie）。
+- **[yt-dlp](https://github.com/yt-dlp/yt-dlp)**（216k stars）：B 站 / Internet Archive / YouTube / LibreTV HLS 等媒体下载（B 站 480p 匿名可下；YouTube 需要登录 Cookie；抖音默认改走无需 Cookie 的直链通道）。
+- **[curl_cffi](https://github.com/lexiforest/curl_cffi)**（高星浏览器指纹库）：C 扩展 libcurl 浏览器 TLS/HTTP2 指纹模拟（Chrome/Edge/Safari）。B 站 WBI 搜索、抖音 H5 会话、直链下载、代理池与重试全部经它发送，取代原先固定 OpenSSL 指纹的 requests。
 - **[LibreTV](https://github.com/LibreSpark/LibreTV)**（25k+ stars）：兼容 Apple CMS 采集源的聚合规范与公开源订阅格式。服务端直接读取 LibreTV-SourceList 订阅（`STORYVISION_MOVIE_CMS_SUBSCRIPTION`，或 `STORYVISION_MOVIE_CMS_SOURCES` 传入自定义源），并发检索后按片名/年份/“正片”组过滤，排除解说、剧集、预告与多集条目；同一影片合并多个采集源的直链候选，播放地址交给 yt-dlp 下载，下载完成后校验实际片长（<60 秒视为预告/片段并拒绝保存，可用 `STORYVISION_MOVIE_MIN_FULL_SECONDS` 调整；短片/动画完整正片也可正常保存）。
 - **B 站公开搜索 + view API**（协议参考 [bilibili-API-collect](https://github.com/SocialSisterYi/bilibili-API-collect)，20k stars）：仅在 LibreTV 与 Internet Archive 都无结果时作为兜底，使用“片名精确匹配或明确完整版标识 + 单 P + 40–240 分钟 + 解说/音轨/剧集排除”的严格过滤，不再把长解说/Reaction 当完整片；也用于角色片段与视觉参考检索。**Internet Archive** advancedsearch + metadata 提供公版/经典全片和 `.asr.srt` 字幕。
 - **FFmpeg**：字幕关键词匹配（无 LLM/VLM 时的离线启发式）、场景切点对齐与片段切割。
@@ -133,7 +135,7 @@ OpenTimelineIO 的编辑器中打开 `timeline.otio`；若编辑器要求重定�
 ```bash
 # 下载固定版本的 go-music-dl / go-novel-dl 二进制到 var/tools（校验 SHA-256）
 .venv/bin/python scripts/install_crawler_tools.py
-# Python 依赖（yt-dlp / requests）
+# Python 依赖（yt-dlp / curl_cffi / requests 等）
 .venv/bin/pip install -e '.[web,crawl]'
 ```
 
@@ -142,13 +144,27 @@ OpenTimelineIO 的编辑器中打开 `timeline.otio`；若编辑器要求重定�
 - `STORYVISION_MUSIC_DL_PORT`、`STORYVISION_NOVEL_DL_PORT`
 - `STORYVISION_MUSIC_DL_BIN`、`STORYVISION_NOVEL_DL_BIN`（自定义二进制路径）
 - `STORYVISION_YTDLP_COOKIES`（cookies.txt 路径，供抖音/YouTube 下载）
-- `STORYVISION_DOUYIN_COOKIE`（抖音搜索 Cookie 字符串；也可复用上面的 cookies.txt）
+- `STORYVISION_PROXY_POOL`（代理池：逗号/换行分隔的 HTTP/SOCKS 代理 URL；每次新建匿名会话轮换一个，用于极端 IP 风控场景）
 - `STORYVISION_MOVIE_MAX_HEIGHT`（完整片下载高度上限，默认 480）
 - `STORYVISION_MOVIE_MIN_FULL_SECONDS`（完整片最短时长校验，默认 60 秒；小于该值判定为预告/片段）
 - `STORYVISION_MOVIE_CMS_SOURCES` / `STORYVISION_MOVIE_CMS_SUBSCRIPTION`（自定义 LibreTV 兼容采集源或订阅地址；`STORYVISION_MOVIE_CMS_DISABLE=1` 可关闭该来源）
 - `STORYVISION_MAX_STORY_CHARS`（小说正文框一次可填入的最大字数，默认 500000）
 - `STORYVISION_CRAWLER_MONITOR_INTERVAL`（反爬巡检周期秒数，默认 1800）、`STORYVISION_CRAWLER_MONITOR_DELAY`（启动后首次巡检延迟，默认 3 秒）、`STORYVISION_DISABLE_CRAWLER_MONITOR=1`（关闭巡检，测试用）
 - `QISHUI_SIGNER_URL` / `QISHUI_SIGNER_TOKEN`（汽水音乐签名器，可选）
+
+### 爬虫反拦截升级（B 站 / 抖音 / 播放直链）
+
+针对“抖音、B 站老是被拦截/报错/无结果”，爬虫层已拆成共享传输层 + 平台专用客户端，不再各处手写脆弱的 `requests` 调用：
+
+| 模块 | 作用 |
+| --- | --- |
+| `adapters/crawlers/net.py` | 统一 curl_cffi 浏览器指纹会话、代理池轮换、403/408/412/425/429/5xx 指数退避+抖动重试、验证页/空响应识别、Netscape/env Cookie 解析、流式直链下载与完整性校验。 |
+| `adapters/crawlers/bilibili.py` | B 站 WBI 签名（`w_rid`/`wts`，密钥缓存 6h）、buvid3/buvid4 cookie 预热、串行节流、412/429/-352/-412/-799/-509 自动换会话并回退旧接口；view 结果缓存。 |
+| `adapters/crawlers/douyin.py` | 公共 `ttwid` 联合注册 → H5 msite 搜索（无登录/Cookie/验证码）→ 解析 `douyin.doctype_aweme_video` 卡片；处理 `verify_check`/`antispam_check`/`service_empty`；收集无水印 `play_addr`、`play_addr_h264` 与 `snssdk/v1/play` 直链；解析 `v.douyin.com` 短链与 `iesdouyin` 分享页。 |
+| `movies.py` / `visual_refs.py` | 电影、片段、视觉参考搜索统一经新客户端；抖音 URL 走公开分享页解析与直链下载，不再报 “Fresh cookies are needed”。 |
+| `core/pipeline/shot_splitter.py` | 平台混剪搜索与拆镜导入同样走新通道，抖音视频无需登录即可下载、去水印并拆成单镜。 |
+
+重试策略参考了 Scrapy `RetryMiddleware`/`AutoThrottle` 的退避与节流思想（指数退避+随机抖动+每域串行间隔），WBI 算法遵循 bilibili-API-collect 文档，抖音分享页与 H5 接口兼容匿名 guest 访问；核心下载仍复用 yt-dlp（LibreTV HLS / B 站 / YouTube）与 curl_cffi 直链流。
 
 ### 启动反爬巡检与自动整改
 
@@ -162,11 +178,11 @@ OpenTimelineIO 的编辑器中打开 `timeline.otio`；若编辑器要求重定�
 
 ### 边界与说明
 
-- 素材/配乐下载到 `artifacts/web/_crawler/`，供用户自行核对与使用；使用第三方内容前请自行确认授权与平台条款。本项目不提供绕过付费/登录校验的能力：抖音、YouTube 需要 Cookie，汽水音乐完整搜索/整曲需要签名器，QQ 会员曲目匿名取流不可用时会提示换源。
+- 素材/配乐下载到 `artifacts/web/_crawler/`，供用户自行核对与使用；使用第三方内容前请自行确认授权与平台条款。抖音视频搜索/下载走公开 H5 访客接口与公开播放直链，无需登录账号；YouTube 仍可能需要 Cookie；汽水音乐完整搜索/整曲需要签名器，QQ 会员曲目匿名取流不可用时会提示换源。
 - 角色片段定位在无 LLM/VLM 环境下是启发式：完整片优先匹配 SRT/VTT 字幕关键词并吸附场景切点；无字幕时按“片名 + 提示词关键词”检索 B 站短视频片段。结果始终展示命中字幕/标题与来源，不能保证画面语义完全正确。
 - 自动剪辑使用已选电影片段时，至少选择 2 段；片段与上传文件二选一。音频模式为“不配乐”时保留片段原始音节拍对齐，不叠加 BGM。若 AI 规划所需的 LLM relay 不可用，任务会自动回退为固定分段规划（并在任务目录写入 `planner_fallback.txt`），不会让剪辑直接失败。
 - 电影搜索结果会附带精简的 `clip_title`（去掉“完整版/年份”等词），角色片段检索使用该标题而不是 B 站点击诱饵式长标题，避免关键词被带偏。
-- LibreTV 聚合的是公开采集源，源可用性与片源清理会随时间变化；每次搜索实时查询并在源失败时自动降级，不硬编码单个影片 ID。角色/视觉参考搜索的抖音关键词接口要求登录态；没有 Cookie 时界面会明确提示，不会伪造抖音结果。
+- LibreTV 聚合的是公开采集源，源可用性与片源清理会随时间变化；每次搜索实时查询并在源失败时自动降级，不硬编码单个影片 ID。抖音 H5 接口仍可能随平台策略调整；此时会自动更换匿名 ttwid 会话/简化关键词重试，极端 IP 风控可用 `STORYVISION_PROXY_POOL` 配置代理池，界面会明确提示失败原因，不会伪造结果。
 
 ### 工作台历史与视频预览
 
@@ -180,7 +196,7 @@ OpenTimelineIO 的编辑器中打开 `timeline.otio`；若编辑器要求重定�
 STORYVISION_DISABLE_CRAWLER_MONITOR=1 .venv/bin/python -m pytest -q
 ```
 
-覆盖导演规则/长文覆盖与来源修复、CMS 完整版过滤与下载校验、反爬巡检整改、小说书源回退与章节补全、历史删除/清空、视觉参考搜索/下载，以及原有生产链路测试。
+覆盖导演规则/长文覆盖与来源修复、CMS 完整版过滤与下载校验、反爬巡检整改、小说书源回退与章节补全、历史删除/清空、B 站 WBI 签名/回退、抖音 H5 卡片解析/反爬重试/分享页解析、curl_cffi 重试与直链下载、视觉参考搜索/下载，以及原有生产链路测试。
 
 ## 为什么这样选技术
 

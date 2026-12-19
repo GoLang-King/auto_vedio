@@ -18,8 +18,8 @@ dependencies = [
 
 [project.optional-dependencies]
 qc = ["ffmpeg-python>=0.2"]
-web = ["fastapi>=0.110", "uvicorn>=0.27", "yt-dlp>=2025.1.1"]
-crawl = ["yt-dlp>=2025.1.1", "requests>=2.31"]
+web = ["fastapi>=0.110", "uvicorn>=0.27", "yt-dlp>=2025.1.1", "curl_cffi>=0.10"]
+crawl = ["yt-dlp>=2025.1.1", "requests>=2.31", "curl_cffi>=0.10"]
 dev = ["pytest>=8.0", "ruff>=0.4"]
 
 [project.scripts]

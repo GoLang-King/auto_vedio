@@ -55,6 +55,7 @@ class MovieDownloadBody(BaseModel):
     source_name: str = Field(default="", max_length=120)
     year: str = Field(default="", max_length=12)
     stream_candidates: list[dict[str, Any]] = Field(default_factory=list, max_length=12)
+    stream_urls: list[str] = Field(default_factory=list, max_length=12)
 
 
 class ClipSearchBody(BaseModel):

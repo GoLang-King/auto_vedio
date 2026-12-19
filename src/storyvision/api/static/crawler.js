@@ -654,6 +654,7 @@
         url: item.url || item.webpage_url || "",
         duration: item.duration || 0, uploader: item.uploader || "",
         stream_url: item.stream_url || item.play_url || "",
+        stream_urls: Array.isArray(item.stream_urls) ? item.stream_urls : [],
         play_url: item.play_url || item.stream_url || "",
         play_from: item.play_from || "",
         direct: !!item.direct,

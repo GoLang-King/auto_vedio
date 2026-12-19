@@ -288,15 +288,15 @@ _bili_view_cache: dict[str, tuple[float, dict]] = {}
 
 
 def _new_bili_session() -> requests.Session:
-    session = external_session()
-    session.headers.update({
-        "Referer": "https://www.bilibili.com/",
-        "Origin": "https://www.bilibili.com",
-        "Accept": "application/json, text/plain, */*",
-    })
+    from .net import crawler_session, request_retry
+
+    session = crawler_session(
+        referer="https://www.bilibili.com/", origin="https://www.bilibili.com",
+        accept_json=True,
+    )
     try:
-        session.get("https://www.bilibili.com/", timeout=15)
-    except requests.RequestException:
+        request_retry(session, "GET", "https://www.bilibili.com/", retries=1, timeout=12)
+    except Exception:
         pass
     return session
 
@@ -322,7 +322,7 @@ def _bili_api(path: str, params: dict[str, Any], *, timeout: float = 20.0, attem
             try:
                 response = session.get("https://api.bilibili.com" + path, params=params, timeout=timeout)
                 _bili_last_call = time.time()
-            except requests.RequestException as exc:
+            except Exception as exc:
                 last_error = CrawlerError(f"哔哩哔哩请求失败：{exc}", status_code=502)
                 time.sleep(0.8)
                 continue
@@ -374,6 +374,16 @@ def _fmt_duration(seconds: float) -> str:
 
 
 def _bili_search_raw(keyword: str, *, duration: int | None = None, order: str | None = None) -> list[dict]:
+    # Prefer the WBI-signed curl_cffi client (survives 412/empty risk control);
+    # only fall back to the legacy bare-requests path if the new path fails.
+    from . import bilibili
+
+    try:
+        rows = bilibili.search_videos(keyword, duration=duration, order=order, page_size=30)
+        if rows:
+            return rows
+    except CrawlerError:
+        pass
     params: dict[str, Any] = {"search_type": "video", "keyword": keyword, "page": 1}
     if duration:
         params["duration"] = str(duration)
@@ -385,6 +395,12 @@ def _bili_search_raw(keyword: str, *, duration: int | None = None, order: str | 
 
 
 def _bili_view(bvid: str) -> dict:
+    from . import bilibili
+
+    try:
+        return bilibili.video_view(bvid)
+    except CrawlerError:
+        pass
     now = time.time()
     cached = _bili_view_cache.get(bvid)
     if cached and now - cached[0] < 300:
@@ -713,6 +729,24 @@ def _archive_movie_search(query: str, limit: int) -> tuple[list[dict], list[str]
 def _probe_url(query: str) -> list[dict]:
     """Resolve a pasted video URL (Bilibili / Douyin / YouTube / generic) into a movie candidate."""
     url = query.strip()
+    if re.search(r"(?:douyin\.com|iesdouyin\.com)", url, re.I):
+        # Public iesdouyin SSR page + no-login snssdk play URL; avoids yt-dlp's
+        # "Fresh cookies needed" error on Douyin web pages.
+        from . import douyin
+
+        card = douyin.resolve_url(url)
+        dur = float(card.get("duration") or 0)
+        return [{
+            "source": "douyin", "source_label": "抖音", "id": str(card.get("id") or ""),
+            "title": card.get("title") or "抖音视频", "uploader": card.get("uploader") or "",
+            "cover": card.get("cover") or "", "duration": dur,
+            "duration_text": _fmt_duration(dur), "url": url,
+            "webpage_url": card.get("url") or url,
+            "description": card.get("description") or "",
+            "stream_url": card.get("stream_url") or "",
+            "stream_urls": card.get("stream_urls") or [],
+            "verified": True, "videos": 1, "direct": True,
+        }]
     bv_match = re.search(r"(BV[0-9A-Za-z]{10})", url)
     if "bilibili.com" in url and bv_match:
         view = _bili_view(bv_match.group(1))
@@ -1167,18 +1201,51 @@ def _run_movie_download(ctx, item: dict) -> dict:
         url = str(item.get("url") or item.get("webpage_url") or "").strip()
         if not re.match(r"^https?://", url):
             raise CrawlerError("该来源需要有效的视频链接", status_code=422)
-        if source in {"douyin", "youtube"} and not _has_cookie_file():
-            raise CrawlerError(
-                f"{_SOURCE_LABELS[source]} 下载/搜索通常需要登录 Cookie（当前无 Cookie）。"
-                "请导出 cookies.txt 并设置 STORYVISION_YTDLP_COOKIES 后重试，或改用哔哩哔哩/Internet Archive 的搜索结果。",
-                status_code=422)
-        fmt = (f"bv*[height<={max_height}]+ba/b[height<={max_height}]/"
-               f"bv*[width<={max_height}]+ba/b[width<={max_height}]/bv*+ba/b")
-        progress(2, note=f"正在通过 yt-dlp 下载{_SOURCE_LABELS[source]}视频…")
-        downloaded = _ytdlp_download(url, job_dir, fmt=fmt, prefix="source", hook=hook,
-                                     headers={"User-Agent": UA})
-        movie_path = _to_mp4(downloaded, job_dir / "movie.mp4")
-        page_url = str(item.get("webpage_url") or url)
+        direct_done = False
+        downloaded: Path | None = None
+        if source == "douyin":
+            # Prefer direct CDN/no-cookie play URLs from the H5 search card or
+            # the public share-page resolver; this bypasses yt-dlp's login wall.
+            from . import douyin as douyin_mod
+            from .net import download_media
+
+            streams = [str(u) for u in (item.get("stream_urls") or []) if str(u).startswith("http")]
+            if item.get("stream_url") and item["stream_url"] not in streams:
+                streams.insert(0, str(item["stream_url"]))
+            page_url = str(item.get("webpage_url") or url)
+            if not streams:
+                try:
+                    resolved = douyin_mod.resolve_url(url)
+                    streams = list(resolved.get("stream_urls") or [])
+                    page_url = resolved.get("url") or page_url
+                    title = title or str(resolved.get("title") or "")
+                except CrawlerError:
+                    streams = []
+            if streams:
+                progress(2, note="正在通过抖音免登录直链下载（自动尝试无水印播放源）…")
+                try:
+                    downloaded = download_media(
+                        streams, job_dir, prefix="source",
+                        headers={"Referer": "https://www.douyin.com/", "Accept": "*/*"},
+                        mobile=True, hook=hook,
+                    )
+                    movie_path = _to_mp4(downloaded, job_dir / "movie.mp4")
+                    direct_done = True
+                except CrawlerError:
+                    direct_done = False
+        if not direct_done:
+            if source in {"douyin", "youtube"} and not _has_cookie_file():
+                raise CrawlerError(
+                    f"{_SOURCE_LABELS[source]} yt-dlp 回退通道需要登录 Cookie（直链通道也不可用）。"
+                    "请导出 cookies.txt 并设置 STORYVISION_YTDLP_COOKIES 后重试，或改用哔哩哔哩/Internet Archive。",
+                    status_code=422)
+            fmt = (f"bv*[height<={max_height}]+ba/b[height<={max_height}]/"
+                   f"bv*[width<={max_height}]+ba/b[width<={max_height}]/bv*+ba/b")
+            progress(2, note=f"正在通过 yt-dlp 下载{_SOURCE_LABELS[source]}视频…")
+            downloaded = _ytdlp_download(url, job_dir, fmt=fmt, prefix="source", hook=hook,
+                                         headers={"User-Agent": UA})
+            movie_path = _to_mp4(downloaded, job_dir / "movie.mp4")
+            page_url = str(item.get("webpage_url") or url)
 
     probe = _probe_media(movie_path)
     if not probe["has_video"]:
@@ -1235,7 +1302,8 @@ def start_movie_download(item: dict[str, Any]) -> str:
         raise CrawlerError("缺少电影标题", status_code=422)
     payload = {k: item.get(k) for k in (
         "source", "id", "title", "clip_title", "url", "duration", "uploader", "cover", "description",
-        "stream_url", "play_url", "play_from", "direct", "stream_candidates", "source_name", "year",
+        "stream_url", "stream_urls", "play_url", "play_from", "direct", "stream_candidates",
+        "source_name", "year",
     )}
     return jobs.submit("movie_download", lambda ctx: _run_movie_download(ctx, payload),
                        meta={"title": item.get("title"), "source": source})

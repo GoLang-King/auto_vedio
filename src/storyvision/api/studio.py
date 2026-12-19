@@ -80,18 +80,26 @@ class ReferenceURLInput(BaseModel):
     title: str = Field(default="", max_length=300)
     duration: float = Field(default=0, ge=0, le=86400)
     vision: bool = True
+    stream_url: str = Field(default="", max_length=2000)
+    stream_urls: list[str] = Field(default_factory=list, max_length=12)
 
 
 def _analyze_ref_url(path: Path, body: "ReferenceURLInput"):
-    """Download a searched Bilibili/Douyin video with yt-dlp, then analyze it."""
-    from storyvision.adapters.crawlers.base import UA
+    """Download a searched Bilibili/Douyin video, then analyze it.
+
+    Douyin cards carry signed direct CDN URLs + a no-cookie snssdk play URL.
+    Those are downloaded with ``curl_cffi`` streaming first (no login/captcha);
+    Bilibili and generic links use yt-dlp with browser impersonation.
+    """
+    from storyvision.adapters.crawlers.base import UA, CrawlerError
     from storyvision.adapters.crawlers.movies import _ytdlp_download
+    from storyvision.adapters.crawlers.net import download_media
     from storyvision.core.director.reference import analyze_reference
 
     download_dir = path / "_download"
     try:
         _save(path / "state.json", {
-            "status": "running", "message": "正在用 yt-dlp 下载参考视频…", "progress": 1,
+            "status": "running", "message": "正在下载参考视频…", "progress": 1,
             "source": body.source, "title": body.title, "url": body.url,
         })
         headers = {"User-Agent": UA}
@@ -101,6 +109,7 @@ def _analyze_ref_url(path: Path, body: "ReferenceURLInput"):
         else:
             fmt = "best[height<=720]/best"
         last = {"at": 0.0}
+        transport = {"label": "直链" if body.stream_urls or body.stream_url else ("yt-dlp" if body.url else "链接")}
 
         def hook(pct: int, done: int, total: int, speed: float) -> None:
             now = time.time()
@@ -109,15 +118,50 @@ def _analyze_ref_url(path: Path, body: "ReferenceURLInput"):
             last["at"] = now
             total_text = f" / {total / 1048576:.1f} MiB" if total else ""
             _save(path / "state.json", {
-                "status": "running", "message": f"正在用 yt-dlp 下载参考视频 {min(100, int(pct))}% "
+                "status": "running", "message": f"正在用 {transport['label']} 下载参考视频 {min(100, int(pct))}% "
                                                 f"（{done / 1048576:.1f}{total_text}）…",
                 "progress": min(90, max(2, int(pct * 0.85))),
                 "source": body.source, "title": body.title, "url": body.url,
             })
 
-        downloaded = _ytdlp_download(
-            body.url, download_dir, fmt=fmt, headers=headers, hook=hook, prefix="source"
-        )
+        downloaded = None
+        direct_errors = ""
+        candidates = [u.strip() for u in ([body.stream_url, *body.stream_urls] if body.stream_url else body.stream_urls)
+                      if isinstance(u, str) and re.match(r"^https?://", u.strip(), re.I)]
+        candidates = list(dict.fromkeys(candidates))
+        if candidates:
+            try:
+                downloaded = download_media(
+                    candidates[:8], download_dir, prefix="source",
+                    headers={"Referer": "https://www.douyin.com/", "Accept": "*/*"},
+                    mobile=body.source == "douyin" or "douyin" in body.url,
+                    hook=hook,
+                )
+                transport["label"] = "抖音直链"
+            except CrawlerError as exc:
+                direct_errors = exc.message
+                downloaded = None
+                # Direct links can expire; re-resolve the public Douyin page
+                # once before falling back to yt-dlp/cookie mode.
+                if "douyin" in (body.source + body.url).lower():
+                    try:
+                        from storyvision.adapters.crawlers import douyin
+                        resolved = douyin.resolve_url(body.url)
+                        downloaded = download_media(
+                            list(resolved.get("stream_urls") or [])[:8], download_dir,
+                            prefix="source",
+                            headers={"Referer": "https://www.douyin.com/", "Accept": "*/*"},
+                            mobile=True, hook=hook,
+                        )
+                        transport["label"] = "抖音直链（重新解析）"
+                    except CrawlerError as exc2:
+                        direct_errors = f"{direct_errors[:120]}；{exc2.message[:120]}"
+                        downloaded = None
+        if downloaded is None:
+            transport["label"] = "yt-dlp"
+            downloaded = _ytdlp_download(
+                body.url, download_dir, fmt=fmt, headers=headers, hook=hook, prefix="source"
+            )
         target = path / "source.video"
         if target.exists():
             target.unlink()
@@ -129,6 +173,8 @@ def _analyze_ref_url(path: Path, body: "ReferenceURLInput"):
         info = analyze_reference(target, path / "frames", use_vision=body.vision)
         info["source_video"] = {
             "provider": body.source, "title": body.title, "url": body.url,
+            "transport": transport["label"],
+            "direct_error": direct_errors[:240] if direct_errors else "",
         }
         _save(path / "analysis.json", info)
         _save(path / "state.json", {

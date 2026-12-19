@@ -2,16 +2,20 @@
 from __future__ import annotations
 
 import importlib
+import hashlib
 import io
 import json
 import random
 import tarfile
+import urllib.parse
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-from storyvision.adapters.crawlers import cms_movies, guard, movies, novels, visual_refs
+from storyvision.adapters.crawlers import (
+    bilibili, cms_movies, douyin, guard, movies, net, novels, visual_refs,
+)
 from storyvision.adapters.crawlers.base import CrawlerError
 from storyvision.adapters.crawlers.runtime import jobs
 from storyvision.core.director import analyze as director_analyze
@@ -366,9 +370,7 @@ def test_history_delete_and_clear_skips_active_projects(monkeypatch, tmp_path):
 # --------------------------------------------------------- visual references
 
 
-def test_visual_reference_search_filters_bilibili_and_reports_douyin_cookie(monkeypatch):
-    monkeypatch.delenv("STORYVISION_DOUYIN_COOKIE", raising=False)
-    monkeypatch.delenv("STORYVISION_YTDLP_COOKIES", raising=False)
+def test_visual_reference_search_uses_anonymous_bilibili_and_douyin(monkeypatch):
     rows = [
         {"bvid": "BV1good00001", "title": "雨夜霓虹电影感空镜", "description": "城市 雨夜 光影",
          "duration": "0:28", "author": "摄影", "play": 100, "pic": "//i.example/a.jpg"},
@@ -383,14 +385,205 @@ def test_visual_reference_search_filters_bilibili_and_reports_douyin_cookie(monk
     assert provider["status"] == "ok" and len(cards) == 1
     assert cards[0]["id"] == "BV1good00001" and cards[0]["source"] == "bilibili"
 
-    dy_cards, dy_provider = visual_refs._douyin_search("雨夜", 8)
-    assert dy_cards == [] and dy_provider["status"] == "needs_cookie"
-    assert "Cookie" in dy_provider["message"]
+    capture = {}
+
+    def fake_douyin_search(query, limit=10, **kwargs):
+        capture.update(query=query, limit=limit, max_duration=kwargs.get("max_duration"))
+        return ([{
+            "id": "7256712431001537846", "source": "douyin", "source_label": "抖音",
+            "title": "一起去满洲里看大象吗", "description": "一起去满洲里看大象吗 #大象席地而坐",
+            "cover": "https://p.example/c.webp", "duration": 59.3, "duration_text": "0:59",
+            "uploader": "Believer.67", "url": "https://www.douyin.com/video/7256712431001537846",
+            "stream_url": "https://v26.example/play.mp4",
+            "stream_urls": ["https://v26.example/play.mp4", "https://aweme.snssdk.com/aweme/v1/play/?video_id=v0"],
+            "provider": "douyin", "digg_count": 100,
+        }], {
+            "key": "douyin", "label": "抖音", "status": "ok", "count": 1, "message": "",
+            "transport": "h5-msite-ttwid",
+        })
+
+    monkeypatch.setattr(douyin, "search_videos", fake_douyin_search)
+    dy_cards, dy_provider = visual_refs._douyin_search("大象席地而坐", 8)
+    assert len(dy_cards) == 1 and dy_provider["status"] == "ok"
+    assert capture["query"] == "大象席地而坐" and capture["max_duration"] == 600
+    assert dy_cards[0]["stream_url"].startswith("https://v26.example/")
+    assert len(dy_cards[0]["stream_urls"]) == 2
+
     merged = visual_refs.search_visual_refs("雨夜 霓虹", sources=["bilibili", "douyin"], limit=8)
     assert merged["results"][0]["source"] == "bilibili"
-    assert any(provider["key"] == "douyin" and provider["status"] == "needs_cookie"
-               for provider in merged["providers"])
-    assert any("Cookie" in warning for warning in merged["warnings"])
+    assert merged["results"][1]["source"] == "douyin"
+    assert all(provider["status"] == "ok" for provider in merged["providers"])
+    assert merged["warnings"] == []
+
+
+def test_net_retry_backoff_and_cookie_and_stream_download(monkeypatch, tmp_path):
+    sleeps: list[float] = []
+    monkeypatch.setattr(net.time, "sleep", lambda seconds: sleeps.append(seconds))
+
+    class Resp:
+        def __init__(self, status, body=b"ok"):
+            self.status_code = status
+            self.content = body
+            self.headers = {"content-type": "application/json"}
+            self.text = body.decode("utf-8", "ignore")
+
+        def close(self):
+            return None
+
+    class Flaky:
+        def __init__(self):
+            self.calls = 0
+
+        def request(self, *args, **kwargs):
+            self.calls += 1
+            return Resp(412, b"") if self.calls < 3 else Resp(200)
+
+    session = Flaky()
+    result = net.request_retry(session, "GET", "https://api.example/test", retries=3, backoff=0.1)
+    assert result.status_code == 200 and session.calls == 3 and len(sleeps) == 2
+
+    monkeypatch.setenv("STORYVISION_DOUYIN_COOKIE", "ttwid=abc; sessionid=def")
+    assert net.load_cookie_header("douyin") == "ttwid=abc; sessionid=def"
+    cookie_file = tmp_path / "cookies.txt"
+    cookie_file.write_text(
+        "# Netscape HTTP Cookie File\n"
+        ".bilibili.com\tTRUE\t/\tFALSE\t0\tSESSDATA\tbili-secret\n"
+        ".example.com\tTRUE\t/\tFALSE\t0\tfoo\tbar\n",
+        "utf-8",
+    )
+    monkeypatch.delenv("STORYVISION_DOUYIN_COOKIE", raising=False)
+    monkeypatch.setenv("STORYVISION_YTDLP_COOKIES", str(cookie_file))
+    assert "SESSDATA=bili-secret" in net.load_cookie_header("bilibili")
+    assert "foo=bar" not in net.load_cookie_header("bilibili")
+
+    class DownloadResp:
+        status_code = 200
+        headers = {"content-type": "video/mp4", "content-length": "2048"}
+
+        def iter_content(self, size):
+            yield b"\x00\x00\x00\x20ftypisom"
+            yield b"x" * 2048
+
+        def close(self):
+            return None
+
+    class DownloadSession:
+        def get(self, url, **kwargs):
+            return DownloadResp()
+
+    monkeypatch.setattr(net, "crawler_session", lambda **kwargs: DownloadSession())
+    out = net.download_media(
+        ["https://cdn.example/a.mp4", "https://cdn.example/b.mp4"], tmp_path,
+        prefix="ref", headers={"Referer": "https://www.douyin.com/"}, mobile=True,
+    )
+    assert out.name == "ref.mp4" and out.stat().st_size > 2048
+
+
+def test_douyin_h5_card_parser_stream_fallback_and_search_retry(monkeypatch):
+    aweme = {
+        "aweme_id": "7256712431001537846", "aweme_type": 0, "media_type": 4,
+        "desc": "一起去满洲里看大象吗\n#大象席地而坐",
+        "author": {"nickname": "Believer.67"},
+        "statistics": {"digg_count": 321},
+        "video": {
+            "duration": 59334,
+            "play_addr": {"uri": "v0300fg10000testuri",
+                          "url_list": ["https://v26.example/playwm/tos/a.mp4",
+                                       "https://v3.example/playwm/tos/b.mp4"]},
+            "cover": {"url_list": ["https://p.example/cover.webp"]},
+        },
+    }
+    card = douyin.aweme_to_card(aweme)
+    assert card and card["duration"] == 59.3 and card["title"] == "一起去满洲里看大象吗"
+    assert card["uploader"] == "Believer.67" and card["cover"].endswith("cover.webp")
+    assert card["stream_url"] == "https://v26.example/play/tos/a.mp4"
+    assert any("aweme.snssdk.com/aweme/v1/play/" in u for u in card["stream_urls"])
+    assert all("/playwm/" not in u for u in card["stream_urls"])
+    # Image notes, zero-duration cards and >10 minute videos are not references.
+    assert douyin.aweme_to_card({**aweme, "aweme_type": 68, "video": {"duration": 0}}) is None
+    long_video = {**aweme, "video": {**aweme["video"], "duration": 900_000}}
+    assert douyin.aweme_to_card(long_video, max_duration=600) is None
+
+    monkeypatch.setattr(douyin, "_register_session", lambda: object())
+    monkeypatch.setattr(douyin.time, "sleep", lambda seconds: None)
+    calls: list[str] = []
+
+    def fake_raw(session, keyword, count, offset=0):
+        calls.append(keyword)
+        if len(calls) == 1:
+            return {"business_data": [], "business_config": {
+                "search_nil_info": {"search_nil_type": "verify_check"}}}
+        return {"business_data": [{"data": {"aweme_info": aweme}}], "business_config": {}}
+
+    monkeypatch.setattr(douyin, "_raw_search", fake_raw)
+    cards, provider = douyin.search_videos("大象席地而坐", limit=5)
+    assert len(calls) == 2 and len(cards) == 1
+    assert provider["status"] == "ok" and provider["transport"] == "h5-msite-ttwid"
+    assert "max_duration" not in provider
+
+
+def test_douyin_share_page_resolution(monkeypatch):
+    aweme = {
+        "aweme_id": "7256712431001537846", "aweme_type": 0, "media_type": 4,
+        "desc": "一起去满洲里看大象吗", "author": {"nickname": "Believer.67"},
+        "video": {"duration": 59334, "play_addr": {"uri": "v0shareuri", "url_list": [
+            "https://aweme.snssdk.com/aweme/v1/playwm/?video_id=v0shareuri&ratio=720p&line=0"]}},
+    }
+    router = {"loaderData": {"page": {"videoInfoRes": {"item_list": [aweme]}}}}
+    html = ("<html><body><script>window._ROUTER_DATA = "
+            + json.dumps(router, ensure_ascii=False)
+            + ";</script></body></html>")
+
+    class FakeResp:
+        url = "https://www.iesdouyin.com/share/video/7256712431001537846/"
+        text = html
+
+    monkeypatch.setattr(douyin, "crawler_session", lambda **kwargs: object())
+    monkeypatch.setattr(douyin, "request_retry", lambda *a, **k: FakeResp())
+    card = douyin.resolve_url("https://v.douyin.com/abcdef/")
+    assert card["id"] == "7256712431001537846"
+    assert any("aweme.snssdk.com/aweme/v1/play/" in u for u in card["stream_urls"])
+
+
+def test_bilibili_wbi_sign_and_search_fallback(monkeypatch):
+    mixin = "0123456789abcdef0123456789abcdef"
+    query = bilibili.wbi_sign({"keyword": "大象席地而坐", "page": "1", "bad": "a!'()*b"}, mixin)
+    parsed = dict(urllib.parse.parse_qsl(query))
+    assert parsed["keyword"] == "大象席地而坐" and parsed["bad"] == "ab"
+    assert parsed["w_rid"] and parsed["wts"]
+    # Recompute the expected MD5 from the emitted query (minus w_rid).
+    base = urllib.parse.urlencode(sorted((k, v) for k, v in parsed.items() if k != "w_rid"),
+                                  quote_via=urllib.parse.quote)
+    assert parsed["w_rid"] == hashlib.md5((base + mixin).encode()).hexdigest()
+
+    bilibili.reset_client()
+    calls: list[tuple[str, bool]] = []
+
+    def fake_api(path, params, *, wbi=False, **kwargs):
+        calls.append((path, wbi))
+        if wbi:
+            raise CrawlerError("HTTP 412 风控", status_code=502)
+        return {"result": [{"bvid": "BV1legacy0001", "title": "legacy"}]}
+
+    monkeypatch.setattr(bilibili, "_api_request", fake_api)
+    rows = bilibili.search_videos("大象席地而坐-唯一", page_size=5)
+    assert [call[0] for call in calls] == [
+        "/x/web-interface/wbi/search/type", "/x/web-interface/search/type"]
+    assert rows and rows[0]["bvid"] == "BV1legacy0001"
+
+
+def test_movie_probe_douyin_url_uses_public_resolver(monkeypatch):
+    card = {
+        "id": "7256712431001537846", "title": "一起去满洲里看大象吗", "uploader": "Believer.67",
+        "cover": "https://p.example/c.webp", "duration": 59.3, "description": "大象席地而坐",
+        "url": "https://www.douyin.com/video/7256712431001537846",
+        "stream_url": "https://v26.example/play.mp4", "stream_urls": ["https://v26.example/play.mp4"],
+    }
+    monkeypatch.setattr(douyin, "resolve_url", lambda url: card)
+    rows = movies._probe_url("https://v.douyin.com/abcdef/")
+    assert len(rows) == 1 and rows[0]["source"] == "douyin"
+    assert rows[0]["stream_url"] == "https://v26.example/play.mp4"
+    assert rows[0]["stream_urls"] == ["https://v26.example/play.mp4"]
 
 
 def test_reference_from_url_route_and_worker(monkeypatch, tmp_path):
@@ -443,3 +636,77 @@ def test_reference_from_url_route_and_worker(monkeypatch, tmp_path):
     assert analysis["source_video"]["provider"] == "bilibili"
     assert (path / "source.video").is_file()
     assert not (path / "_download").exists()
+
+
+def test_reference_direct_douyin_stream_uses_curl_download(monkeypatch, tmp_path):
+    from storyvision.api import studio
+    from storyvision.adapters.crawlers import movies as movie_mod
+    from storyvision.core.director import reference as reference_mod
+
+    path = tmp_path / "v_direct"
+    path.mkdir()
+    captured = {}
+
+    def fake_download_media(urls, dest_dir, *, prefix="source", headers=None, mobile=False, hook=None):
+        captured.update(urls=list(urls), headers=headers or {}, mobile=mobile)
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        out = dest_dir / f"{prefix}.mp4"
+        out.write_bytes(b"fake-direct-video")
+        if hook:
+            hook(100, len(b"fake-direct-video"), len(b"fake-direct-video"), 0)
+        return out
+
+    monkeypatch.setattr(net, "download_media", fake_download_media)
+    monkeypatch.setattr(movie_mod, "_ytdlp_download",
+                        lambda *a, **k: (_ for _ in ()).throw(AssertionError("不应调用 yt-dlp")))
+    monkeypatch.setattr(reference_mod, "analyze_reference", lambda source, frames, use_vision=False: {
+        "mode": "measured", "duration": 59.3, "frames": [], "palette": {}, "visual": None,
+    })
+    body = studio.ReferenceURLInput(
+        url="https://www.douyin.com/video/7256712431001537846", source="douyin",
+        title="一起去满洲里看大象吗", duration=59.3, vision=False,
+        stream_url="https://v26.example/play.mp4",
+        stream_urls=["https://v26.example/play.mp4", "https://aweme.snssdk.com/aweme/v1/play/?video_id=v0"],
+    )
+    studio._analyze_ref_url(path, body)
+    state = json.loads((path / "state.json").read_text("utf-8"))
+    assert state["status"] == "done"
+    assert captured["mobile"] is True
+    assert captured["urls"][0] == "https://v26.example/play.mp4"
+    assert captured["headers"]["Referer"] == "https://www.douyin.com/"
+    analysis = json.loads((path / "analysis.json").read_text("utf-8"))
+    assert analysis["source_video"]["transport"] == "抖音直链"
+
+
+def test_platform_import_douyin_uses_direct_stream(monkeypatch, tmp_path):
+    from storyvision.core.pipeline import shot_splitter
+    from storyvision.adapters.crawlers import movies as movie_mod
+
+    calls = {}
+
+    monkeypatch.setattr(douyin, "resolve_url", lambda url: {
+        "id": "7256712431001537846", "title": "一起去满洲里看大象吗",
+        "url": "https://www.douyin.com/video/7256712431001537846",
+        "stream_urls": ["https://aweme.snssdk.com/aweme/v1/play/?video_id=v0"],
+    })
+
+    def fake_download(urls, dest_dir, **kwargs):
+        calls["urls"] = list(urls)
+        calls["mobile"] = kwargs.get("mobile")
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        out = dest_dir / "platform.mp4"
+        out.write_bytes(b"fake-video")
+        return out
+
+    monkeypatch.setattr(net, "download_media", fake_download)
+    monkeypatch.setattr(shot_splitter, "split_video_into_shots",
+                        lambda video, bin_dir, **kwargs: {"ok": True, "video": str(video)})
+    monkeypatch.setattr(movie_mod, "_ytdlp_download",
+                        lambda *a, **k: (_ for _ in ()).throw(AssertionError("不应调用 yt-dlp")))
+    result = shot_splitter.import_platform_video_and_split(
+        "https://www.douyin.com/video/7256712431001537846",
+        tmp_path / "bin", source="douyin", title="一起去满洲里看大象吗",
+    )
+    assert result["ok"] is True
+    assert calls["mobile"] is True
+    assert calls["urls"] == ["https://aweme.snssdk.com/aweme/v1/play/?video_id=v0"]

@@ -247,7 +247,8 @@ def _run_material(task_id: str, body: MaterialTask) -> None:
 
 @app.get("/materials", response_class=HTMLResponse)
 def materials_page() -> HTMLResponse:
-    return HTMLResponse((STATIC / "studio.html").read_text("utf-8"))
+    return HTMLResponse((STATIC / "studio.html").read_text("utf-8"),
+                        headers={"Cache-Control": "no-cache"})
 
 
 @app.post("/api/materials", status_code=202)
@@ -318,7 +319,8 @@ def index() -> HTMLResponse:
     f = STATIC / "studio.html"
     if not f.exists():
         raise HTTPException(500, "前端文件缺失")
-    return HTMLResponse(f.read_text(encoding="utf-8"))
+    return HTMLResponse(f.read_text(encoding="utf-8"),
+                        headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/api/health")

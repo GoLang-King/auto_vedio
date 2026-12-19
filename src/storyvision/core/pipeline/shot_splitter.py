@@ -289,7 +289,7 @@ def import_platform_video_and_split(
     dewatermark: bool = True,
     max_shots: int = 8,
 ) -> dict[str, Any]:
-    """用 yt-dlp 下载平台视频，强制去水印并自动拆分成多个独立单镜放入 bin_dir。"""
+    """下载平台视频，强制去水印并自动拆分成多个独立单镜放入 bin_dir。"""
     from storyvision.adapters.crawlers.movies import _ytdlp_download
 
     url = (url or "").strip()
@@ -299,18 +299,37 @@ def import_platform_video_and_split(
     dl_dir.mkdir(parents=True, exist_ok=True)
     headers = {"User-Agent": UA}
     plat = (source or "").lower()
+    downloaded = None
+    if "douyin.com" in url.lower() or "iesdouyin.com" in url.lower() or plat == "douyin":
+        # No-login direct route: public share-page resolver + curl_cffi stream
+        # download (direct CDN/snssdk play URL, no yt-dlp cookie wall).
+        from storyvision.adapters.crawlers import douyin
+        from storyvision.adapters.crawlers.net import download_media
+
+        plat = "douyin"
+        try:
+            card = douyin.resolve_url(url)
+            streams = list(card.get("stream_urls") or [])
+            if streams:
+                downloaded = download_media(
+                    streams, dl_dir, prefix="platform",
+                    headers={"Referer": "https://www.douyin.com/", "Accept": "*/*"},
+                    mobile=True,
+                )
+        except CrawlerError:
+            downloaded = None
     if "bilibili.com" in url.lower() or "b23.tv" in url.lower() or plat == "bilibili":
         headers["Referer"] = "https://www.bilibili.com/"
         fmt = "bv*[height<=720]+ba/b[height<=720]/bv*+ba/b"
         plat = "bilibili"
-    elif "douyin.com" in url.lower() or plat == "douyin":
-        fmt = "best[height<=720]/best"
-        plat = "douyin"
-    else:
+    elif plat != "douyin":
         fmt = "best[height<=720]/best"
         plat = plat or "platform"
     try:
-        downloaded = _ytdlp_download(url, dl_dir, fmt=fmt, headers=headers, prefix="platform")
+        if downloaded is None:
+            if plat == "douyin":
+                fmt = "best[height<=720]/best"
+            downloaded = _ytdlp_download(url, dl_dir, fmt=fmt, headers=headers, prefix="platform")
         return split_video_into_shots(
             downloaded, bin_dir, title=title or "平台剪辑视频", platform=plat,
             dewatermark=dewatermark, max_shots=max_shots,
