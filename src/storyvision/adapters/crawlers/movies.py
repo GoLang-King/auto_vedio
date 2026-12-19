@@ -39,7 +39,7 @@ import requests
 
 from .base import (
     UA, CrawlerError, asset_dir, atomic_write_json, clean_text, crawler_root,
-    external_session, looks_like_url, read_json,
+    external_session, extract_url, read_json,
 )
 from .runtime import jobs
 
@@ -506,62 +506,77 @@ def _bili_full_movie_candidates(query: str, limit: int) -> tuple[list[dict], lis
 
 
 def _bili_clip_candidates(query: str, movie_title: str, chunks: list[str], limit: int) -> tuple[list[dict], list[str]]:
-    """Search short Bilibili clips for a movie + character/action prompt."""
+    """Search short Bilibili clips for a movie + character/action prompt.
+
+    When multiple character/action chunks are requested (e.g. 韦布, 于城, 黄玲),
+    query each term individually and interleave results so no single character
+    crowds out the others.
+    """
     errors: list[str] = []
-    title_core = _core_query(movie_title) or movie_title.strip()
-    terms = " ".join(chunks[:3]).strip()
-    queries = []
-    if terms:
-        queries.append(f"{movie_title} {terms} 片段")
-    queries.append(f"{movie_title} 片段")
+    terms_list = [c for c in chunks[:5] if c]
+    per_term_queries: list[tuple[str, str]] = []
+    if len(terms_list) > 1:
+        for t in terms_list:
+            per_term_queries.append((t, f"{movie_title} {t} 片段"))
+    elif terms_list:
+        per_term_queries.append((terms_list[0], f"{movie_title} {terms_list[0]} 片段"))
+    per_term_queries.append(("", f"{movie_title} 原片 片段"))
     if not re.search(r"[\u3400-\u9fff]", movie_title):
-        queries.append(f"{movie_title} {terms} clip")
-    queries = list(dict.fromkeys(q.strip() for q in queries if q.strip()))[:2]
-    rows: list[dict] = []
+        per_term_queries.append(("", f"{movie_title} {' '.join(terms_list[:2])} clip".strip()))
+
+    buckets: dict[str, list[dict]] = {}
     seen: set[str] = set()
-    for keyword in queries:
+    for term_key, keyword in per_term_queries:
         try:
             page_rows = _bili_search_raw(keyword, duration=1, order="click")
         except CrawlerError as exc:
             errors.append(str(exc))
             continue
+        bucket = buckets.setdefault(term_key, [])
         for row in page_rows:
             bvid = str(row.get("bvid") or "")
             if not bvid or bvid in seen:
                 continue
+            title = _strip_tags(row.get("title") or "")
+            desc = clean_text(row.get("description") or "", 300)
+            dur = _parse_duration(row.get("duration"))
+            if dur < 10 or dur > 780:
+                continue
+            if _has_any(title + " " + desc, _EXCLUDE_CLIP):
+                continue
+            if not _matches_title(title + " " + desc, movie_title):
+                continue
+            score_terms = [term_key] if term_key else terms_list
+            score, hits = _score_text(title + " " + desc, score_terms) if score_terms else (0.0, [])
+            play = int(row.get("play") or 0)
+            rank = score * 3.0 + math.log10(play + 10) * 0.8
+            # Slightly prefer clean movie clips over heavy fan-edits / commentary.
+            if any(w in (title + " " + desc) for w in ("原片", "名场面", "片段", "台词", "cut")):
+                rank += 1.2
+            card = _bili_result_card(row)
+            card.update(score=round(rank, 3), prompt_hits=hits,
+                        prompt_match=bool(score > 0), query=keyword, matched_term=term_key)
             seen.add(bvid)
-            rows.append(row)
-        if rows:
+            bucket.append(card)
+        bucket.sort(key=lambda c: c.get("score", 0), reverse=True)
+
+    # Round-robin interleave across character buckets so every requested character is represented.
+    pool: list[dict] = []
+    ordered_keys = [t for t in terms_list if buckets.get(t)] + ([""] if buckets.get("") else [])
+    cursors = {k: 0 for k in ordered_keys}
+    while ordered_keys and len(pool) < max(limit * 3, 12):
+        progressed = False
+        for k in ordered_keys:
+            b = buckets[k]
+            if cursors[k] < len(b):
+                pool.append(b[cursors[k]])
+                cursors[k] += 1
+                progressed = True
+        if not progressed:
             break
-    candidates: list[dict] = []
-    for row in rows:
-        title = _strip_tags(row.get("title") or "")
-        desc = clean_text(row.get("description") or "", 300)
-        dur = _parse_duration(row.get("duration"))
-        if dur < 10 or dur > 780:
-            continue
-        if _has_any(title + " " + desc, _EXCLUDE_CLIP):
-            continue
-        # Must at least mention the movie (title token) — avoids unrelated results.
-        if not _matches_title(title + " " + desc, movie_title):
-            continue
-        score, hits = _score_text(title + " " + desc, chunks) if chunks else (0.0, [])
-        if chunks and score <= 0:
-            # Keep title-only matches as a lower-ranked fallback, but mark them.
-            hits = []
-        play = int(row.get("play") or 0)
-        rank = score * 3.0 + math.log10(play + 10) * 0.8
-        card = _bili_result_card(row)
-        card.update(score=round(rank, 3), prompt_hits=hits,
-                    prompt_match=bool(score > 0), query=keyword)
-        candidates.append(card)
-    # Prefer clips whose title/description matches the character/action words.
-    with_hits = [c for c in candidates if c.get("prompt_match")]
-    pool = with_hits if with_hits else candidates
-    pool.sort(key=lambda c: c.get("score", 0), reverse=True)
-    # Check single-part / duration through view API before downloading.
+
     final: list[dict] = []
-    for card in pool[: max(limit * 2, 6)]:
+    for card in pool[: max(limit * 2, 8)]:
         if len(final) >= limit:
             break
         try:
@@ -728,7 +743,9 @@ def _archive_movie_search(query: str, limit: int) -> tuple[list[dict], list[str]
 
 def _probe_url(query: str) -> list[dict]:
     """Resolve a pasted video URL (Bilibili / Douyin / YouTube / generic) into a movie candidate."""
-    url = query.strip()
+    url = extract_url(query)
+    if not url:
+        raise CrawlerError("没有识别到视频链接，请粘贴完整的 http(s) 链接或平台分享文案", status_code=422)
     if re.search(r"(?:douyin\.com|iesdouyin\.com)", url, re.I):
         # Public iesdouyin SSR page + no-login snssdk play URL; avoids yt-dlp's
         # "Fresh cookies needed" error on Douyin web pages.
@@ -792,8 +809,9 @@ def search_movies(query: str, limit: int = 8) -> dict[str, Any]:
     if not query:
         raise CrawlerError("请输入电影名或视频链接", status_code=422)
     limit = max(1, min(int(limit or 8), 16))
-    if looks_like_url(query):
-        results = _probe_url(query)
+    link = extract_url(query)
+    if link:
+        results = _probe_url(link)
         for row in results:
             row.setdefault("clip_title", _display_query_title(row.get("title") or query))
         return {
@@ -817,8 +835,14 @@ def search_movies(query: str, limit: int = 8) -> dict[str, Any]:
         cms_rows = cms.get("results") or []
         cms_errors = cms.get("errors") or []
         if cms_rows:
+            cached = _find_cached_local_movie(query_title)
             for row in cms_rows:
                 row.setdefault("clip_title", query_title)
+                if cached:
+                    cmeta, _ = cached
+                    row["local_job_id"] = cmeta.get("job_id") or ""
+                    row["local_size_bytes"] = cmeta.get("size_bytes") or 0
+                    row["local_duration_s"] = cmeta.get("duration_s") or 0
             providers.append({
                 "key": "libretv", "label": "LibreTV 采集源",
                 "status": "ok", "count": len(cms_rows),
@@ -1544,6 +1568,268 @@ def _download_bilibili_clip(card: dict, *, clip_id: str, meta: dict, hook=None) 
     return _finalize_clip(mp4, clip_id, meta)
 
 
+def _find_cached_local_movie(title: str) -> tuple[dict, Path] | None:
+    """Find an already-downloaded full movie in _crawler/movies matching `title`."""
+    core = _lean_title(title)
+    if not core:
+        return None
+    root = asset_dir("movies")
+    if not root.is_dir():
+        return None
+    best: tuple[float, dict, Path] | None = None
+    for mf in root.glob("*/movie.json"):
+        meta = read_json(mf) or {}
+        mp = Path(meta.get("path") or "")
+        if not mp.is_file() or mp.stat().st_size < 2_000_000:
+            continue
+        dur = float(meta.get("duration_s") or 0)
+        if dur < 300:
+            continue
+        cand_title = _lean_title(str(meta.get("clip_title") or meta.get("title") or ""))
+        if not cand_title:
+            continue
+        if cand_title == core or (len(core) >= 2 and (core in cand_title or cand_title in core)):
+            score = float(meta.get("size_bytes") or mp.stat().st_size) + (1e12 if cand_title == core else 0.0)
+            if best is None or score > best[0]:
+                best = (score, meta, mp)
+    return (best[1], best[2]) if best else None
+
+
+def _vlm_movie_clip_candidates(
+    local_path: Path,
+    movie_title: str,
+    prompt: str,
+    terms: list[str],
+    *,
+    limit: int,
+    duration: float,
+    ctx,
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """Locate character/action scenes directly inside a downloaded full movie using
+    fast timeline frame sampling + contact-sheet Qwen4-VLM vision recognition.
+
+    Never discards the user's downloaded original movie just because soft SRT
+    subtitles are absent; ensures balanced multi-character coverage.
+    """
+    import base64
+    import concurrent.futures
+    import io
+    import tempfile
+    from PIL import Image, ImageDraw
+    from storyvision.core.director.reference import vlm_settings as _vlm_settings
+    from storyvision.core.models import llm
+
+    notes: list[str] = []
+    if duration <= 20:
+        return [], ["电影时长过短，无法按时间轴采样。"]
+
+    start_pad = min(max(30.0, duration * 0.03), max(5.0, duration * 0.12))
+    end_pad = min(max(60.0, duration * 0.06), max(10.0, duration * 0.15))
+    usable_start = start_pad
+    usable_end = max(usable_start + 30.0, duration - end_pad)
+    span = usable_end - usable_start
+
+    # Sample 36 frames across the full movie -> 6 compact 2x3 contact sheets.
+    sample_count = min(42, max(18, int(limit) * 3))
+    timestamps = [round(usable_start + span * (i + 0.5) / sample_count, 1) for i in range(sample_count)]
+    ctx.progress(12, f"原片无外挂字幕，正在对《{movie_title}》全片抽帧定位角色（{sample_count} 处采样）…")
+
+    tmp_dir = Path(tempfile.mkdtemp(prefix="sv_movie_vlm_"))
+    frames: list[tuple[int, float, Path]] = []
+
+    def _grab(idx_t: tuple[int, float]) -> tuple[int, float, Path] | None:
+        idx, ts = idx_t
+        out = tmp_dir / f"f_{idx:03d}.jpg"
+        proc = subprocess.run(
+            ["ffmpeg", "-hide_banner", "-v", "error", "-ss", f"{ts:.2f}", "-i", str(local_path),
+             "-frames:v", "1", "-vf", "scale=480:-2", "-q:v", "4", "-y", str(out)],
+            capture_output=True, timeout=25,
+        )
+        if proc.returncode == 0 and out.is_file() and out.stat().st_size > 1500:
+            return (idx, ts, out)
+        return None
+
+    try:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+            for item in pool.map(_grab, enumerate(timestamps)):
+                if item:
+                    frames.append(item)
+        frames.sort(key=lambda x: x[0])
+        if not frames:
+            return [], ["原片抽帧失败。"]
+
+        target_terms = [t for t in terms if t][:6]
+        vlm_cfg = _vlm_settings()
+        scored: list[dict[str, Any]] = []
+
+        if vlm_cfg:
+            # Group into 6-panel 2x3 contact sheets for fast VLM inspection.
+            sheet_size = 6
+            sheets = [frames[i:i + sheet_size] for i in range(0, len(frames), sheet_size)]
+            for s_idx, group in enumerate(sheets):
+                ctx.progress(
+                    18 + int((s_idx + 1) / max(1, len(sheets)) * 32),
+                    f"视觉模型识别原片角色与台词（第 {s_idx + 1}/{len(sheets)} 组）…",
+                )
+                cols, rows = 3, 2
+                pw, ph = 420, 250
+                canvas = Image.new("RGB", (cols * pw, rows * ph), (16, 16, 20))
+                draw = ImageDraw.Draw(canvas)
+                panel_meta: list[dict[str, Any]] = []
+                for p_i, (_, ts, fpath) in enumerate(group):
+                    r, c = divmod(p_i, cols)
+                    try:
+                        im = Image.open(fpath).convert("RGB")
+                        im.thumbnail((pw, ph))
+                        ox = c * pw + (pw - im.width) // 2
+                        oy = r * ph + (ph - im.height) // 2
+                        canvas.paste(im, (ox, oy))
+                    except Exception:
+                        continue
+                    tag = f"#{p_i + 1} {_fmt_duration(ts)}"
+                    draw.rectangle([c * pw + 4, r * ph + 4, c * pw + 135, r * ph + 28], fill=(0, 0, 0))
+                    draw.text((c * pw + 10, r * ph + 9), tag, fill=(255, 235, 120))
+                    panel_meta.append({"panel": p_i + 1, "ts": ts, "ts_text": _fmt_duration(ts)})
+
+                buf = io.BytesIO()
+                canvas.save(buf, format="JPEG", quality=82)
+                b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+
+                term_hint = "、".join(target_terms) if target_terms else prompt
+                user_text = (
+                    f"这是电影《{movie_title}》原片的 {len(panel_meta)} 张时间点截图拼接图（每格左上角标注了 #1..#{len(panel_meta)} 和时间码）。\n"
+                    f"用户想寻找的角色/内容：{prompt}\n"
+                    f"重点目标角色/关键词：[{term_hint}]\n"
+                    "请结合你对这部电影人物外貌、服装、年龄与剧情的了解，以及画面底部的硬字幕（如有），逐格判断：\n"
+                    "1) 该格主要出现哪些目标角色（必须尽量从目标关键词中选择；若不确定可写可见人物特征如“青年男/女学生/中年男子”）；\n"
+                    "2) 画面内容与景别简述（10-25字中文）；\n"
+                    "3) 若底部有可读硬字幕请摘抄；\n"
+                    "4) 构图情绪质感评分 score（1-10，黑屏/片头字幕/纯过渡给1-2，人物清晰有情绪张力给7-10）。\n"
+                    "只输出 JSON：{\"panels\":[{\"panel\":1,\"matched\":[\"角色名\"],\"desc\":\"...\",\"subtitle\":\"...\",\"score\":8}]}"
+                )
+                try:
+                    raw = llm._chat(
+                        [
+                            {"role": "system", "content": "你是电影拉片与角色识别专家，擅长辨认华语与世界电影原片中的主要角色与情绪镜头。只返回合法 JSON。"},
+                            {"role": "user", "content": [
+                                {"type": "text", "text": user_text},
+                                {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}},
+                            ]},
+                        ],
+                        **vlm_cfg,
+                        max_tokens=1100,
+                        temperature=0.2,
+                    )
+                    parsed = llm._extract_json(raw)
+                    rows_out = parsed.get("panels") if isinstance(parsed, dict) else parsed
+                    if not isinstance(rows_out, list):
+                        rows_out = []
+                except Exception as exc:
+                    notes.append(f"第 {s_idx + 1} 组视觉识别降级：{str(exc)[:80]}")
+                    rows_out = []
+
+                by_panel = {int(r.get("panel") or 0): r for r in rows_out if isinstance(r, dict)}
+                for pm in panel_meta:
+                    info = by_panel.get(pm["panel"]) or {}
+                    matched = info.get("matched") or []
+                    if isinstance(matched, str):
+                        matched = [matched]
+                    matched = [str(m).strip() for m in matched if str(m).strip()]
+                    desc = clean_text(info.get("desc") or "", 80)
+                    sub = clean_text(info.get("subtitle") or "", 80)
+                    # Also match target terms mentioned in desc or subtitle.
+                    hits = [t for t in target_terms if any(t in m for m in matched) or t in desc or t in sub]
+                    try:
+                        sc = float(info.get("score") or 5.0)
+                    except Exception:
+                        sc = 5.0
+                    if hits:
+                        sc += 4.0 * len(hits)
+                    scored.append({
+                        "ts": pm["ts"],
+                        "ts_text": pm["ts_text"],
+                        "hits": hits,
+                        "matched": matched,
+                        "desc": desc or f"{movie_title} 原片镜头（{pm['ts_text']}）",
+                        "subtitle": sub,
+                        "score": round(sc, 2),
+                    })
+        else:
+            notes.append("未配置视觉模型，已按原片时间轴均匀抽取关键片段。")
+            for _, ts, _ in frames:
+                scored.append({
+                    "ts": ts, "ts_text": _fmt_duration(ts), "hits": [], "matched": [],
+                    "desc": f"{movie_title} 原片镜头（{_fmt_duration(ts)}）", "subtitle": "", "score": 5.0,
+                })
+
+        # Select balanced, non-overlapping clips across ALL requested characters.
+        clip_len = 14.0 if duration > 1200 else 10.0
+        min_gap = max(clip_len + 4.0, span / max(limit * 2.2, 8))
+        chosen: list[dict[str, Any]] = []
+
+        def _can_pick(ts: float) -> bool:
+            return all(abs(ts - c["ts"]) >= min_gap for c in chosen)
+
+        if target_terms:
+            per_term_pool: dict[str, list[dict[str, Any]]] = {}
+            for t in target_terms:
+                per_term_pool[t] = sorted(
+                    [row for row in scored if t in row["hits"]],
+                    key=lambda r: r["score"],
+                    reverse=True,
+                )
+            # Round-robin across requested characters so every character gets balanced clips.
+            cursors = {t: 0 for t in target_terms}
+            while len(chosen) < limit:
+                picked_any = False
+                for t in target_terms:
+                    if len(chosen) >= limit:
+                        break
+                    pool_t = per_term_pool[t]
+                    while cursors[t] < len(pool_t):
+                        cand = pool_t[cursors[t]]
+                        cursors[t] += 1
+                        if _can_pick(cand["ts"]):
+                            cand = {**cand, "primary_role": t}
+                            chosen.append(cand)
+                            picked_any = True
+                            break
+                if not picked_any:
+                    break
+
+        # Fill remaining slots with highest-scored non-overlapping movie shots.
+        for cand in sorted(scored, key=lambda r: r["score"], reverse=True):
+            if len(chosen) >= limit:
+                break
+            if cand["score"] < 3.0:
+                continue
+            if _can_pick(cand["ts"]):
+                chosen.append(cand)
+
+        # Sort chronologically for clean editorial viewing.
+        chosen.sort(key=lambda r: r["ts"])
+        candidates: list[dict[str, Any]] = []
+        for idx, c in enumerate(chosen, 1):
+            st = max(0.0, round(c["ts"] - clip_len * 0.35, 1))
+            ed = min(duration, round(st + clip_len, 1))
+            if ed - st < 4.0:
+                continue
+            role_label = c.get("primary_role") or ("/".join(c["hits"]) if c["hits"] else ("/".join(c["matched"][:2]) if c["matched"] else "原片"))
+            snippet = c["desc"] + (f" · 字幕：「{c['subtitle']}」" if c["subtitle"] else "")
+            candidates.append({
+                "start": st,
+                "end": ed,
+                "title": f"{role_label} · {movie_title} 原片 #{idx}（{_fmt_duration(st)}）",
+                "snippet": snippet,
+                "hits": c["hits"] or c["matched"],
+                "score": c["score"],
+            })
+        return candidates, notes
+    finally:
+        import shutil
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
 def _resolve_movie_for_clips(movie_job_id: str, movie: dict | None, prompt: str) -> tuple[dict, Path | None]:
     if movie_job_id:
         meta = _movie_meta(movie_job_id)
@@ -1555,6 +1841,11 @@ def _resolve_movie_for_clips(movie_job_id: str, movie: dict | None, prompt: str)
         title = clean_text(movie.get("title"), 240)
         if not title:
             raise CrawlerError("缺少电影标题，请重新搜索并选择电影", status_code=422)
+        # Auto-reuse an already-downloaded full local movie of the same title so users
+        # never lose their downloaded original movie across page switches or re-searches.
+        cached = _find_cached_local_movie(title)
+        if cached:
+            return cached
         return {
             "job_id": "", "movie_id": "", "title": title,
             "clip_title": clean_text(movie.get("clip_title") or title, 240),
@@ -1623,7 +1914,42 @@ def _run_clip_search(ctx, *, movie_job_id: str, movie: dict | None, prompt: str,
         else:
             notes.append("字幕中未匹配到提示词关键词，改用平台片段检索。")
     elif local_path:
-        notes.append("完整版电影没有可用字幕，改用平台片段检索。")
+        # 1b) Full original movie is local but has no external SRT (e.g. hard-burned subs):
+        # NEVER discard the original movie for Bilibili fan-edits — use VLM visual locator!
+        eff_limit = max(limit, min(18, len(chunks) * 4)) if len(chunks) > 1 else limit
+        vlm_cands, vlm_notes = _vlm_movie_clip_candidates(
+            local_path, title, prompt, chunks or title_tokens,
+            limit=eff_limit, duration=duration, ctx=ctx,
+        )
+        notes.extend(vlm_notes)
+        if vlm_cands:
+            ctx.progress(55, f"已在《{title}》原片中定位 {len(vlm_cands)} 段角色镜头，正在高清切片…")
+            eff_job_id = str(meta.get("job_id") or movie_job_id or "")
+            for i, cand in enumerate(vlm_cands):
+                clip_id = _clip_id_for("movie_vlm", eff_job_id or title, cand["start"], cand["end"], prompt)
+                clip_meta = {
+                    "title": cand["title"], "source": "movie_vlm", "source_label": "电影原片·视觉定位",
+                    "source_url": f"{meta.get('source_url') or ''}#t={cand['start']}", "movie_title": title,
+                    "movie_job_id": eff_job_id, "movie_source": meta.get("source"),
+                    "prompt": prompt, "keywords": chunks or title_tokens, "snippet": cand["snippet"],
+                    "hits": cand.get("hits") or [], "score": cand.get("score", 0),
+                    "start": cand["start"], "end": cand["end"],
+                    "start_text": _fmt_duration(cand["start"]), "end_text": _fmt_duration(cand["end"]),
+                    "query": "", "match": "movie_vlm", "movie_duration": duration,
+                }
+                try:
+                    clip = _cut_movie_clip(local_path, cand["start"], cand["end"], clip_id=clip_id, meta=clip_meta)
+                    clips.append(clip)
+                except CrawlerError as exc:
+                    notes.append(f"原片切片失败：{exc}")
+                ctx.progress(55 + int((i + 1) / max(1, len(vlm_cands)) * 40), f"原片切片 {i + 1}/{len(vlm_cands)}")
+            if clips:
+                ctx.progress(96, f"已完成 {len(clips)} 段原片角色切片")
+                return {
+                    "movie": _public_movie_summary(meta), "prompt": prompt, "terms": chunks or title_tokens,
+                    "chunks": chunks, "strategy": "movie_vlm", "clips": clips, "notes": notes,
+                }
+        notes.append("原片视觉定位未能切出有效片段，改用平台多角色均衡检索。")
 
     # 2) Platform clip search (Bilibili; cookies-enabled platforms could be added the same way).
     ctx.progress(35, "正在哔哩哔哩检索角色片段…")
@@ -1679,11 +2005,11 @@ def _public_movie_summary(meta: dict) -> dict:
 
 
 def start_clip_search(*, movie_job_id: str = "", movie: dict | None = None,
-                      prompt: str = "", limit: int = 4) -> str:
+                      prompt: str = "", limit: int = 9) -> str:
     prompt = (prompt or "").strip()
     if not prompt:
         raise CrawlerError("请输入要寻找的角色/动作提示词", status_code=422)
-    limit = max(1, min(int(limit or 4), 8))
+    limit = max(1, min(int(limit or 9), 24))
     # Validate synchronously so the UI gets an immediate 4xx instead of a failed job.
     if movie_job_id:
         _movie_meta(movie_job_id)

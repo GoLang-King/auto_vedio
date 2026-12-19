@@ -41,13 +41,13 @@ FIELDS = (
 )
 
 
-def validate_plan(bible: StoryBible, story: str, *, prompt_only: bool = False) -> None:
+def validate_plan(bible: StoryBible, story: str, *, prompt_only: bool = False, max_shots: int = 12) -> None:
     if not prompt_only:
         _enforce_director_rules(bible)
-    elif len(bible.shots) != 1:
-        raise ValueError("直接提示词制作应是一镜")
-    if len(bible.shots) > 12:
-        raise ValueError("单次制作最多 12 镜；请按场景拆为多个片段")
+    elif len(bible.shots) < 1:
+        raise ValueError("直接提示词制作至少应有一镜")
+    if len(bible.shots) > max_shots:
+        raise ValueError(f"单次制作最多 {max_shots} 镜；请按场景拆为多个片段")
     for shot in bible.shots:
         if not prompt_only and (not shot.source_text.strip() or shot.source_text not in story):
             raise ValueError(f"{shot.shot_id} 的原文摘录必须是逐字引用")
@@ -94,20 +94,102 @@ def make_plan(story: str, *, workdir: Path, title: str, brief: str,
         cm.write(ledger, ledger.with_name("COST_REPORT.md"))
 
     style = {"creative_brief": brief, "reference": reference or {}, "style_route": route or {}}
+    desired_shots: int | None = None
+    max_allowed = 12
     if target_duration_s:
-        style["target_duration_s"] = round(float(target_duration_s), 1)
-        extra_dur = f"用户设定目标成片总时长约 {round(float(target_duration_s), 1)} 秒，请合理规划镜头数量与各镜时长（单镜 2.5–10 秒）使全片总时长接近该目标。"
+        want = float(target_duration_s)
+        # Keep each shot in the 3.5-5.5s sweet spot by scaling shot count for long videos
+        # (up to 60 shots for 10-minute videos) instead of stretching 12 shots to 12s each!
+        desired_shots = max(4, min(60, round(want / 4.8)))
+        max_allowed = max(12, min(60, desired_shots + 4))
+        style["target_duration_s"] = round(want, 1)
+        extra_dur = (
+            f"用户设定目标成片总时长约 {round(want, 1)} 秒（约 {desired_shots} 个镜头，每镜 3.0–5.5 秒）。"
+            "严禁拉长单镜到 10–12 秒造成空白死寂；每镜必须配齐与本镜时长匹配的连贯中文旁白或对白（约 4 字/秒）。"
+        )
         style["creative_brief"] = f"{brief}\n{extra_dur}".strip() if brief else extra_dur
     progress("第一轮 · 改编、角色档案、场景和分镜")
-    bible = analyze_chapter(story, **settings, before_call=before, after_call=after,
-                            director_context=style, strict_source=True, token_limit=16384)
+    if desired_shots and desired_shots > 14 and len(story) >= 200:
+        # Multi-act chunked storyboarding for long-form videos (2–10 min):
+        # keeps each LLM call crisp (~10-12 shots) while preserving shared cast & scenes.
+        from storyvision.core.director.analyze import _coverage_segments
+        act_count = max(2, min(5, round(desired_shots / 11)))
+        act_segs = _coverage_segments(story, act_count)
+        per_act = max(5, min(14, round(desired_shots / max(1, len(act_segs)))))
+        merged_bible: StoryBible | None = None
+        for act_i, seg in enumerate(act_segs, 1):
+            progress(f"第一轮 · 长片分幕改编（第 {act_i}/{len(act_segs)} 幕）")
+            chunk_text = story[seg["start"]:seg["end"]].strip()
+            if len(chunk_text) < 20:
+                continue
+            act_ctx = dict(style)
+            if merged_bible is not None:
+                act_ctx["locked_cast_and_scenes"] = {
+                    "characters": [c.model_dump() for c in merged_bible.characters],
+                    "scenes": [sc.model_dump() for sc in merged_bible.scenes],
+                    "note": "请优先复用已有角色 ID 与场景 ID，保持人物服装外观完全连续；仅在出现新角色/新地点时新增 ID。",
+                }
+            part = analyze_chapter(
+                chunk_text, **settings, max_retries=2, before_call=before, after_call=after,
+                director_context=act_ctx, strict_source=True, token_limit=16384,
+                target_shots_override=per_act, max_shots=max(12, per_act + 2),
+            )
+            if merged_bible is None:
+                merged_bible = part
+            else:
+                # Merge characters & scenes without ID collisions, remapping shot refs cleanly.
+                char_by_name = {c.name: c.id for c in merged_bible.characters}
+                char_map: dict[str, str] = {}
+                for c in part.characters:
+                    if c.name in char_by_name:
+                        char_map[c.id] = char_by_name[c.name]
+                    elif any(x.id == c.id for x in merged_bible.characters):
+                        new_id = f"C{len(merged_bible.characters) + 1}"
+                        char_map[c.id] = new_id
+                        merged_bible.characters.append(c.model_copy(update={"id": new_id}))
+                        char_by_name[c.name] = new_id
+                    else:
+                        char_map[c.id] = c.id
+                        merged_bible.characters.append(c)
+                        char_by_name[c.name] = c.id
+                scene_by_name = {sc.name: sc.id for sc in merged_bible.scenes}
+                scene_map: dict[str, str] = {}
+                for sc in part.scenes:
+                    if sc.name in scene_by_name:
+                        scene_map[sc.id] = scene_by_name[sc.name]
+                    elif any(x.id == sc.id for x in merged_bible.scenes):
+                        new_id = f"S{len(merged_bible.scenes) + 1}"
+                        scene_map[sc.id] = new_id
+                        merged_bible.scenes.append(sc.model_copy(update={"id": new_id}))
+                        scene_by_name[sc.name] = new_id
+                    else:
+                        scene_map[sc.id] = sc.id
+                        merged_bible.scenes.append(sc)
+                        scene_by_name[sc.name] = sc.id
+                for sh in part.shots:
+                    merged_bible.shots.append(sh.model_copy(update={
+                        "scene_id": scene_map.get(sh.scene_id, sh.scene_id),
+                        "characters": [char_map.get(cid, cid) for cid in sh.characters],
+                    }))
+                merged_bible.timeline.extend(part.timeline)
+        assert merged_bible is not None
+        for idx_s, sh in enumerate(merged_bible.shots, 1):
+            sh.shot_id = f"S{idx_s:02d}"
+        bible = merged_bible
+    else:
+        bible = analyze_chapter(
+            story, **settings, max_retries=2, before_call=before, after_call=after,
+            director_context=style, strict_source=True, token_limit=16384,
+            target_shots_override=desired_shots, max_shots=max_allowed,
+        )
     if target_duration_s and bible.shots:
         want = float(target_duration_s)
-        cur_total = sum(max(1.5, float(s.duration or 3.0)) for s in bible.shots)
+        cur_total = sum(max(2.0, float(s.duration or 3.5)) for s in bible.shots)
         if cur_total > 0:
             ratio = want / cur_total
+            # Keep every shot within the 2.2-6.0s sweet spot (never bloat to 12s!)
             for s in bible.shots:
-                scaled = round(max(2.0, min(12.0, float(s.duration or 3.0) * ratio)), 2)
+                scaled = round(max(2.2, min(6.0, float(s.duration or 3.5) * ratio)), 2)
                 s.duration = scaled
     if title.strip():
         bible.title = title.strip()
@@ -117,8 +199,9 @@ def make_plan(story: str, *, workdir: Path, title: str, brief: str,
     reference_block = prompt_reference_block(reference)
     design = {}
     warnings = []
-    for index in range(0, len(bible.shots), 2):
-        batch = bible.shots[index:index+2]
+    batch_size = 3 if len(bible.shots) >= 15 else 2
+    for index in range(0, len(bible.shots), batch_size):
+        batch = bible.shots[index:index+batch_size]
         context = {
             **style, "look": bible.look.model_dump() if bible.look else bible.style,
             "logline": bible.logline, "characters": [x.model_dump() for x in bible.characters],
@@ -224,6 +307,6 @@ def make_plan(story: str, *, workdir: Path, title: str, brief: str,
             shot.continuity = row.continuity
             shot.motion = None
             design[shot.shot_id] = row.model_dump(exclude={"image_prompt", "video_prompt"})
-    validate_plan(bible, story)
+    validate_plan(bible, story, max_shots=max(60, len(bible.shots)))
     return {"bible": bible.model_dump(), "design": design, "usage": calls, "warnings": warnings,
             "requested_model": settings["model"], "reference": reference}

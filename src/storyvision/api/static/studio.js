@@ -6,7 +6,7 @@ let task, matTask, references = [], refBusy = false, editBusy = false, mode = "n
 let inferenceReady = false, stageBusy = false;
 let historyCache = [], segBinId = "", segFilesKey = "", segItems = [], platformShots = [];
 let briefUserEdited = false, subtitleUserEdited = false;
-let detailUi = { task: "", openShots: {}, allShots: null, subOpen: {}, videos: new Map(), drafts: {} };
+let detailUi = { task: "", openShots: {}, allShots: null, subOpen: {}, videos: new Map(), drafts: {}, lastSig: "", lastDeliverySig: "" };
 let refSearchResults = [];
 const editMode = location.pathname === "/materials";
 const WS_NOVEL_KEY = "storyvision.ws.novel.v1";
@@ -81,7 +81,7 @@ if($("video-modal")){
   document.addEventListener("keydown",event=>{if(event.key==="Escape") closeVideoModal();});
 }
 function resetDetailUi(tid=""){
-  detailUi={task:tid,openShots:{},allShots:null,subOpen:{},videos:new Map(),drafts:{}};
+  detailUi={task:tid,openShots:{},allShots:null,subOpen:{},videos:new Map(),drafts:{},lastSig:"",lastDeliverySig:""};
 }
 function captureDetailUi(){
   const root=$("director"); if(!root) return;
@@ -229,6 +229,15 @@ function fmtClock(sec){
   const m=Math.floor(sec/60), s=sec%60;
   return `${String(m).padStart(2,"0")}:${String(s).padStart(2,"0")}`;
 }
+function fmtEta(sec){
+  const n=Math.round(Number(sec)||0);
+  if(n<=0) return "即将完成 · 正在收尾";
+  if(n>=60){
+    const m=Math.floor(n/60), s=n%60;
+    return s ? `预计剩余约 ${m} 分 ${s} 秒` : `预计剩余约 ${m} 分钟`;
+  }
+  return `预计剩余约 ${n} 秒`;
+}
 function updateProgressUI(prefix, prog, titleText="后台运行中"){
   const box=$(prefix+"-progress"); if(!box) return;
   if(!prog || !prog.active){
@@ -242,14 +251,23 @@ function updateProgressUI(prefix, prog, titleText="后台运行中"){
   $(prefix+"-progress-title").textContent=titleText;
   $(prefix+"-progress-pct").textContent=pct+"%";
   $(prefix+"-progress-bar").style.width=pct+"%";
-  $(prefix+"-progress-detail").textContent=prog.detail || "后台正常执行中…";
-  _progressState[prefix]={baseElapsed:Number(prog.elapsed_s)||0, baseEta:Number(prog.eta_s)||0, syncedAt:Date.now()};
+  const detailText=prog.detail || "后台正常执行中…";
+  $(prefix+"-progress-detail").textContent=detailText;
+  const rawEta=Number(prog.eta_s);
+  const prev=_progressState[prefix];
+  let syncedEta=(Number.isFinite(rawEta) && rawEta>0) ? rawEta : -1;
+  // 同一子阶段内防止因 1.5s 轮询抖动导致 ETA 反复 +1s/-1s 弹跳
+  if(prev && prev.detail===detailText && prev.baseEta>0 && syncedEta>0){
+    const prevNow=Math.max(0, prev.baseEta-(Date.now()-prev.syncedAt)/1000);
+    if(Math.abs(syncedEta-prevNow)<=3 && syncedEta>prevNow) syncedEta=prevNow;
+  }
+  _progressState[prefix]={baseElapsed:Number(prog.elapsed_s)||0, baseEta:syncedEta, syncedAt:Date.now(), detail:detailText};
   const renderClock=()=>{
     const st=_progressState[prefix]; if(!st) return;
     const delta=(Date.now()-st.syncedAt)/1000;
     const curElapsed=st.baseElapsed+delta;
-    const curEta=Math.max(1, Math.round(st.baseEta-delta));
-    $(prefix+"-progress-time").textContent=`已耗时 ${fmtClock(curElapsed)} · 预计剩余约 ${curEta} 秒 · 后台正常运行`;
+    const etaLabel=st.baseEta>0 ? fmtEta(st.baseEta-delta) : "即将完成 · 正在收尾";
+    $(prefix+"-progress-time").textContent=`已耗时 ${fmtClock(curElapsed)} · ${etaLabel} · 后台正常运行`;
   };
   renderClock();
   if(!_progressTick[prefix]) _progressTick[prefix]=setInterval(renderClock, 1000);
@@ -454,7 +472,7 @@ async function searchRefs(){
   const sources=[...document.querySelectorAll("#ref-search-sources input:checked")].map(x=>x.value);
   if(!sources.length){setRefSearchStatus("请至少勾选哔哩哔哩或抖音。","error");return;}
   button.disabled=true;
-  setRefSearchStatus("正在搜索参考视频…（B站 WBI 签名 + 抖音 H5 免登录通道，自动重试反爬）");
+  setRefSearchStatus("正在搜索参考视频…（自动识别分享文案里的链接；B站 WBI 签名 + 抖音 H5 免登录通道，自动重试反爬）");
   $("ref-search-results").replaceChildren();
   try{
     const params=new URLSearchParams({q:query,limit:"10"});
@@ -752,6 +770,25 @@ function paint(r){
   renderHistory();
   syncGpuButtons();
   if(!r.plan) return;
+  // 防滚动跳顶：计算分镜内容指纹，若仅进度条/心跳变化而分镜与产物未变，严禁重建 DOM！
+  const directorSig=JSON.stringify({
+    t:task, st:r.status, u:r.updated||"",
+    shots:(r.plan.bible?.shots||[]).map(x=>[x.shot_id,x.duration,(x.image_prompt||"").length,(x.video_prompt||"").length]),
+    kf:(r.assets?.keyframes||[]).length, cl:(r.assets?.clips||[]).length,
+    ch:(r.assets?.characters||[]).length, sc:(r.assets?.scenes||[]).length,
+    stgs:(r.stages||[]).length, stale:(r.impact?.stale_shots||[]),
+    takes:Object.keys(r.takes||{}).map(k=>k+":"+(r.takes[k]||[]).length),
+    warn:(r.warnings||[]).length,
+  });
+  const deliverySig=JSON.stringify({st:r.status,u:r.updated||"",f:r.report?.final||"",qc:r.report?.qc||"",eb:!!r.report?.edit_bundle,subs:(r.assets?.subtitles||[]).length});
+  if(directorSig===detailUi.lastSig && deliverySig===detailUi.lastDeliverySig) return;
+  const savedScrollX=window.scrollX, savedScrollY=window.scrollY;
+  const activeEl=document.activeElement;
+  let focusInfo=null;
+  if(activeEl && $("director").contains(activeEl) && activeEl.tagName==="TEXTAREA"){
+    const card=activeEl.closest("[data-shot]");
+    if(card) focusInfo={shot:card.dataset.shot, name:activeEl.name, start:activeEl.selectionStart, end:activeEl.selectionEnd};
+  }
   const {bible, design, requested_model, usage, warnings}=r.plan;
   const impact=r.impact || {characters:[],scenes:[],shots:{},stale_shots:[]};
   const actual=[...new Set(usage.map(x=>x.model).filter(Boolean))].join(" / ");
@@ -900,37 +937,55 @@ function paint(r){
   }
   if(r.stages.length)children.push(details("查看各环节实际状态",Object.fromEntries(r.stages.map(s=>
     [s.stage+" "+s.shot,`${s.status} · ${s.elapsed}s${s.error ? " · "+s.error:""}`])),"global:stages"));
-  captureDetailUi();
-  $("director").replaceChildren(...children);
-  restoreDetailUi();
-  syncExpandButton();
-  const final=r.report.final;
-  $("delivery").replaceChildren();
-  if(final && ["done","qc_failed"].includes(r.status)){
-    const path="final/"+final.split("/").pop(), url=taskFile(task,path,r.updated);
-    const res=r.report.resolution;
-    const resText=res ? ` · ${res.gen} → ${res.out}（${res.is_native ? "原生" : "放大"}）` : "";
-    const gpuText=r.report.gpu_seconds ? ` · GPU ${r.report.gpu_seconds}s` : "";
-    const a=link("下载 MP4",url);a.download="";a.className="dl-btn primary-dl";
-    const links=el("div");links.className="dl-row";
-    links.append(a);
-    if(r.report.edit_bundle){
-      const edit=link("下载剪辑工程包 (OTIO)", "/api/studio/"+task+"/edit-handoff");
-      edit.download="";edit.className="dl-btn";
-      links.append(edit);
+  if(directorSig!==detailUi.lastSig){
+    captureDetailUi();
+    const dirEl=$("director");
+    const prevH=dirEl.offsetHeight;
+    if(prevH>0) dirEl.style.minHeight=prevH+"px";
+    dirEl.replaceChildren(...children);
+    restoreDetailUi();
+    syncExpandButton();
+    detailUi.lastSig=directorSig;
+    if(focusInfo){
+      const restored=dirEl.querySelector(`[data-shot="${focusInfo.shot}"] textarea[name="${focusInfo.name}"]`);
+      if(restored){
+        restored.focus({preventScroll:true});
+        try{restored.setSelectionRange(focusInfo.start, focusInfo.end);}catch(_){}
+      }
     }
-    const wf=link("导出工作流 JSON (ComfyUI)", "/api/studio/"+task+"/workflow");
-    wf.download=`storyvision-${task}-workflow.json`; wf.className="dl-btn";
-    links.append(wf);
-    for(const sub of (r.assets?.subtitles || [])){
-      const ext=sub.split(".").pop().toUpperCase();
-      const sa=link("下载字幕 "+ext, taskFile(task, sub, r.updated)); sa.download=""; sa.className="dl-btn";
-      links.append(sa);
+    window.scrollTo(savedScrollX, savedScrollY);
+    requestAnimationFrame(()=>{dirEl.style.minHeight=""; window.scrollTo(savedScrollX, savedScrollY);});
+  }
+  if(deliverySig!==detailUi.lastDeliverySig){
+    const final=r.report.final;
+    $("delivery").replaceChildren();
+    if(final && ["done","qc_failed"].includes(r.status)){
+      const path="final/"+final.split("/").pop(), url=taskFile(task,path,r.updated);
+      const res=r.report.resolution;
+      const resText=res ? ` · ${res.gen} → ${res.out}（${res.is_native ? "原生" : "放大"}）` : "";
+      const gpuText=r.report.gpu_seconds ? ` · GPU ${r.report.gpu_seconds}s` : "";
+      const a=link("下载 MP4",url);a.download="";a.className="dl-btn primary-dl";
+      const links=el("div");links.className="dl-row";
+      links.append(a);
+      if(r.report.edit_bundle){
+        const edit=link("下载剪辑工程包 (OTIO)", "/api/studio/"+task+"/edit-handoff");
+        edit.download="";edit.className="dl-btn";
+        links.append(edit);
+      }
+      const wf=link("导出工作流 JSON (ComfyUI)", "/api/studio/"+task+"/workflow");
+      wf.download=`storyvision-${task}-workflow.json`; wf.className="dl-btn";
+      links.append(wf);
+      for(const sub of (r.assets?.subtitles || [])){
+        const ext=sub.split(".").pop().toUpperCase();
+        const sa=link("下载字幕 "+ext, taskFile(task, sub, r.updated)); sa.download=""; sa.className="dl-btn";
+        links.append(sa);
+      }
+      const backBtn=action("↑ 回到分镜与资产影响",()=>$("director").scrollIntoView({block:"start",behavior:"smooth"}));
+      backBtn.type="button"; backBtn.className="dl-btn";
+      links.append(backBtn);
+      $("delivery").append(el("h2","成片"),figure(url,`技术 QC：${r.report.qc}${resText}${gpuText} · 内容待审`,true,"final:"+path),links);
     }
-    const backBtn=action("↑ 回到分镜与资产影响",()=>$("director").scrollIntoView({block:"start",behavior:"smooth"}));
-    backBtn.type="button"; backBtn.className="dl-btn";
-    links.append(backBtn);
-    $("delivery").append(el("h2","成片"),figure(url,`技术 QC：${r.report.qc}${resText}${gpuText} · 内容待审`,true,"final:"+path),links);
+    detailUi.lastDeliverySig=deliverySig;
   }
 }
 async function watch(tid){
@@ -941,7 +996,9 @@ async function watch(tid){
     const r=await api("/api/studio/"+tid);
     if(task!==tid)return;
     paint(r);
-    if(r.plan && r.status!==lastPhase && ["prompts","frames","clips","done","qc_failed"].includes(r.status)) {
+    // 仅当用户仍在顶部附近且未在浏览/编辑下方分镜时才平滑定位，绝不抢夺用户滚轮！
+    const editingBelow=document.activeElement && $("director").contains(document.activeElement);
+    if(r.plan && lastPhase && r.status!==lastPhase && ["prompts","frames","clips","done","qc_failed"].includes(r.status) && !editingBelow && window.scrollY<260) {
       $(["done","qc_failed"].includes(r.status) ? "delivery" : "novel-status").scrollIntoView({block:"start"});
     }
     lastPhase=r.status;
@@ -977,14 +1034,15 @@ $("plan").onclick=async()=>{
   try{
     const rawDur=$("novel-target-dur")?.value?.trim();
     const target_duration_s=rawDur ? Number(rawDur) : null;
-    if(target_duration_s!==null && (!Number.isFinite(target_duration_s) || target_duration_s<3 || target_duration_s>300)){
-      throw Error("目标成片时长需在 3–300 秒之间");
+    if(target_duration_s!==null && (!Number.isFinite(target_duration_s) || target_duration_s<3 || target_duration_s>600)){
+      throw Error("目标成片时长需在 3–600 秒（最长 10 分钟）之间");
     }
     const data={...Object.fromEntries(["title","story","brief","prompt","quality","profile","notes"].map(k=>[k,$(k).value])),
       mode,style_route:$("route").value,references:selectedReferences(),
       workflow_preset:$("workflow-preset")?.value || "none",
       visual_patches:selectedVisualPatches(),
       target_duration_s,
+      render_mode:$("render-mode")?.value || "hybrid",
       ...(window.StoryCrawler ? window.StoryCrawler.novelAudio() : {})};
     status("novel-status","正在提交导演分析…");
     updateProgressUI("novel",{active:true,pct:6,elapsed_s:0,eta_s:55,detail:"已提交任务，正在启动导演分析…"},"生成分镜与提示词");
@@ -1259,8 +1317,8 @@ $("edit-start").onclick=async()=>{
     const dewatermark=$("edit-dewatermark")?.checked !== false;
     const rawMatDur=$("edit-target-dur")?.value?.trim();
     const target_duration_s=rawMatDur ? Number(rawMatDur) : null;
-    if(target_duration_s!==null && (!Number.isFinite(target_duration_s) || target_duration_s<3 || target_duration_s>300)){
-      throw Error("目标成片时长需在 3–300 秒之间");
+    if(target_duration_s!==null && (!Number.isFinite(target_duration_s) || target_duration_s<3 || target_duration_s>600)){
+      throw Error("目标成片时长需在 3–600 秒（最长 10 分钟）之间");
     }
     const selected_segments=segItems.length ? collectSelectedSegments() : [];
     const hasUploadedOrSplit=files.length>0 || !!segBinId;
@@ -1464,16 +1522,19 @@ if($("workflow-import-btn") && $("workflow-import-file")){
 api("/api/workflow/comfy").then(info=>{
   const node=$("comfy-bridge-status"); if(!node || !info) return;
   const br=info.comfyui_bridge||{};
+  const apiInfo=info.comfy_api||{};
   const vInfo=br.version ? ` v${br.version}` : "";
   const nInfo=br.total_nodes ? ` · ${br.total_nodes} 节点` : "";
-  const pInfo=(br.vision_nodes||[]).length ? `（含 ${br.vision_nodes.slice(0,3).join("/")} 等视觉补丁节点）` : "";
+  const apiText=apiInfo.reachable
+    ? ` · 实时 API 在线（${(apiInfo.checkpoints||[]).length} 底模 / ${(apiInfo.loras||[]).length} LoRA 补丁）`
+    : "";
   node.textContent=br.available
-    ? `内建视觉补丁就绪 · 已连本地 ComfyUI${vInfo}${nInfo}${pInfo} · 主渲染保持 Tela + pi‑H3 1.5`
-    : "内建视觉理解与后处理补丁就绪（支持工作流 JSON 导入导出 · 主渲染保持 Tela + pi‑H3 1.5）";
+    ? `内建视觉补丁与 2.5D 运镜就绪 · 已连本地 ComfyUI${vInfo}${nInfo}${apiText} · 主渲染保持 Tela + pi‑H3 1.5`
+    : "内建视觉理解、2.5D 加速与后处理补丁就绪（支持工作流 JSON 导入导出 · 主渲染保持 Tela + pi‑H3 1.5）";
 }).catch(()=>{});
 
 // 绑定跨页持久化监听（小说生视频 ↔ AI 自动剪辑无缝切换不丢草稿和进度）
-for(const id of ["title","prompt","notes","route","quality","profile","topic","edit-route","planner","edit-aspect","edit-dewatermark","own","commons"]){
+for(const id of ["title","prompt","notes","route","quality","profile","render-mode","topic","edit-route","planner","edit-aspect","edit-dewatermark","own","commons"]){
   if($(id)){
     $(id).addEventListener("input", scheduleSaveWorkspace);
     $(id).addEventListener("change", scheduleSaveWorkspace);

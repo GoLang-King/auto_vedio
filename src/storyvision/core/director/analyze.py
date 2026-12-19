@@ -27,14 +27,14 @@ DIRECTOR_SYSTEM = """你是资深影视导演兼分镜师。对给定小说片�
 }
 
 硬性要求：
-1. 镜头数量按素材长度与复杂度决定：120 字以内 5-6 个，120-450 字 6-8 个，450-1200 字 8-10 个，1200 字以上 10-12 个（单次硬上限 12 个）。不得只写 3-5 个镜头敷衍长篇；必须覆盖全文的开头悬念/目标、发展、转折、高潮与结局，不得只改编开头或中段，禁止一句一镜，也不机械平均分配
+1. 镜头数量按素材长度与目标时长决定：默认 120 字以内 5-6 个，120-450 字 6-8 个，450-1200 字 8-10 个，1200 字以上 10-12 个；若用户指定了长片目标时长（如 120–600 秒），按每镜 4–5.5 秒合理增加镜头数（单批最多 16 镜，长片分幕最高可达 60 镜），严禁把 10 镜硬拉成 12 秒/镜导致大段空白！必须覆盖全文开头、发展、转折、高潮与结局
 2. 景别必须明显变化：至少出现 4 种不同景别（远景/全景/中景/近景/特写中至少 4 种）；相邻两个镜头的景别不得相同；至少包含 1 个远景或全景、1 个近景/中近景、1 个特写
 3. 机位角度至少 3 种（平视/仰拍/俯拍/过肩/侧面/主观等），运镜方式至少 2 种（固定/推/拉/摇/移/跟），禁止所有镜头都是平视+固定机位
 4. image_prompt 必须英文，含角色外观关键特征（发色/发型/服装）与构图、光线、胶片质感；不同镜头的构图、光影与人物姿态必须写出可执行差异，不能把同一张中景换词重复
 5. motion 用英文，事件必须对应原文，角色/物体动作与运镜写在不同字段；重要动作优先固定机位。保持统一光线和材质，无冲突时用固定机位。
-6. duration 与镜头信息量匹配：特写 2-3s，全景 3-5s，单镜不超过 10s；整组镜头至少使用 3 种不同时长，避免全部 3.0s 或 4.0s 的等长节奏
+6. duration 必须保持在黄金区间 2.5–5.5s（特写 2.5-3.5s，对话/动作 3.5-5.5s，单镜不超过 6.0s），整组镜头至少使用 3 种不同时长，避免全部等长
 7. 以 cut 为主；只有时间跨度或情绪转折才用 fade 或 crossfade。反应与细节可短，关键事件给足时间，避免平均分配；画面表现的动作不逐句复述。
-8. narration 每镜不超过 25 个汉字（配音后约 4 秒），长段落拆到相邻镜头；已有 dialogue 的镜头通常留空 narration，禁止旁白复述本镜台词
+8. 【关键】音画饱满规则：除极少数 1 个刻意留白的纯氛围过渡镜外，几乎每一镜都必须配有完整、自然流畅的中文 narration（旁白）或 dialogue（对白），字数与本镜时长匹配（约 3.8–4.5 字/秒，即 4 秒镜头配 15–19 字，5 秒镜头配 18–24 字）；严禁大段留白或只写 3–5 个字撑起长镜头；已有 dialogue 的镜头通常留空 narration，禁止旁白复述本镜台词
 9. 每镜最多 1 句 dialogue，台词多于一句时拆成多个镜头
 10. 每个镜头都从小说原文复制一段 source_text，不改标点；跨镜重复出现的道具要锁定形状、材质、颜色、尺寸和持有位置，不可凭空替换；写明场景中门窗、光源和固定陈设的方位基准；只输出 JSON，不要 markdown 围栏"""
 
@@ -83,12 +83,12 @@ def _coverage_segments(text: str, count: int) -> list[dict[str, Any]]:
     return segments
 
 
-def _coverage_brief(text: str, target: int) -> tuple[list[dict[str, Any]], str]:
+def _coverage_brief(text: str, target: int, *, max_shots: int = 12) -> tuple[list[dict[str, Any]], str]:
     segments = _coverage_segments(text, target)
     chapters = [line.strip() for line in (text or "").splitlines()
                 if re.match(r"^\s*(?:第\s*[0-9零一二三四五六七八九十百千万两〇]+[章节卷回部集篇]|《.+》)", line.strip())]
     lines = [
-        f"【全文覆盖任务】原文共 {len(text)} 字；目标镜头数 {target} 个（至少 {max(4, target - 2)} 个，最多 12 个）。",
+        f"【全文覆盖任务】原文共 {len(text)} 字；目标镜头数 {target} 个（至少 {max(4, target - 2)} 个，最多 {max_shots} 个）。",
         "请把全文按情节推进拆成连续镜头，必须覆盖开头、发展、转折和结局；下面每一段至少安排一个镜头的 source_text 落在该段范围内：",
     ]
     if chapters:
@@ -284,14 +284,17 @@ def analyze_chapter(
     director_context: dict | None = None,
     strict_source: bool = False,
     token_limit: int = 12288,
+    target_shots_override: int | None = None,
+    max_shots: int = 12,
 ) -> StoryBible:
     """章节文本 → StoryBible。`usage_out` 回填真实 token 用量（成本核算用）。"""
     from storyvision.core.models.llm import _chat, _extract_json, llm_settings
 
     settings = llm_settings(config_path, model=model, base_url=base_url, api_key=api_key)
 
-    target = _target_shots(text)
-    _, coverage_brief = _coverage_brief(text, target)
+    eff_max = max(12, min(60, int(max_shots or 12)))
+    target = max(4, min(eff_max, int(target_shots_override))) if target_shots_override else _target_shots(text)
+    _, coverage_brief = _coverage_brief(text, target, max_shots=eff_max)
     base_messages: list[dict[str, Any]] = [
         {"role": "system", "content": DIRECTOR_SYSTEM},
         {"role": "user", "content": f"小说片段：\n\n{text}"},
@@ -345,8 +348,8 @@ def analyze_chapter(
             for shot in bible.shots:
                 _repair_source_text(shot, text)
             if strict_source:
-                if len(bible.shots) > 12:
-                    raise ValueError("最多 12 个镜头")
+                if len(bible.shots) > eff_max:
+                    raise ValueError(f"最多 {eff_max} 个镜头")
                 for shot in bible.shots:
                     if not shot.source_text.strip() or shot.source_text not in text:
                         raise ValueError(f"{shot.shot_id} 的 source_text 并非小说逐字引用")
@@ -372,18 +375,19 @@ def analyze_chapter(
 def _normalize_shot_ids(data: dict) -> dict:
     """Renumber duplicate/blank shot ids sequentially, preserving order.
 
-    A repeated ``S06`` is a mechanical slip that should not burn a retry; the
-    semantic fields still go through the full validator afterwards.
+    A repeated ``S06`` or stray non-dict element is a mechanical slip that should
+    not burn a retry; the semantic fields still go through the full validator.
     """
     shots = data.get("shots")
     if not isinstance(shots, list):
         return data
-    ids = [str(s.get("shot_id") or "").strip() for s in shots if isinstance(s, dict)]
+    shots = [s for s in shots if isinstance(s, dict)]
+    data["shots"] = shots
+    ids = [str(s.get("shot_id") or "").strip() for s in shots]
     if not ids or (len(set(ids)) == len(ids) and all(ids)):
         return data
     for index, shot in enumerate(shots, 1):
-        if isinstance(shot, dict):
-            shot["shot_id"] = f"S{index:02d}"
+        shot["shot_id"] = f"S{index:02d}"
     return data
 
 

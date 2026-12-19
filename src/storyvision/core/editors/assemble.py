@@ -7,13 +7,44 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
 # Legacy "dissolve" is editorial crossfade, not FFmpeg's stochastic pixel dissolve.
 XFADE_MAP = {"fade": "fadeblack", "dissolve": "fade", "crossfade": "fade"}
-XFADE_DUR = {"cut": 0., "fade": .4, "dissolve": .4, "crossfade": .4}
+XFADE_DUR = {"cut": 0., "fade": .32, "dissolve": .4, "crossfade": .4}
+
+_NVENC_OK: bool | None = None
+
+
+def nvenc_available() -> bool:
+    """Detect whether NVIDIA NVENC hardware H.264 encoder is usable."""
+    global _NVENC_OK
+    if os.environ.get("STORYVISION_DISABLE_NVENC", "").lower() in {"1", "true", "yes"}:
+        return False
+    if _NVENC_OK is not None:
+        return _NVENC_OK
+    try:
+        r = subprocess.run(
+            ["ffmpeg", "-hide_banner", "-v", "error", "-y", "-f", "lavfi",
+             "-i", "color=c=black:s=256x256:d=0.2:r=24",
+             "-c:v", "h264_nvenc", "-preset", "p4", "-f", "null", "-"],
+            capture_output=True, timeout=10,
+        )
+        _NVENC_OK = r.returncode == 0
+    except Exception:
+        _NVENC_OK = False
+    return _NVENC_OK
+
+
+def video_encode_args(*, crf: int = 18, preset: str = "fast", width: int = 0, height: int = 0) -> list[str]:
+    """Return fast high-quality H.264 encode flags (NVENC on RTX GPU, fast x264 fallback)."""
+    if nvenc_available() and (not width or width >= 256) and (not height or height >= 256):
+        cq = max(14, min(28, int(crf) + 2))
+        return ["-c:v", "h264_nvenc", "-preset", "p4", "-rc", "vbr", "-cq", str(cq), "-b:v", "0", "-pix_fmt", "yuv420p"]
+    return ["-c:v", "libx264", "-preset", preset, "-crf", str(crf), "-pix_fmt", "yuv420p"]
 
 
 def picture_timeline(durations: list[float], transitions: list[str], fps: int) -> tuple[list[float], list[float], float]:
@@ -108,37 +139,58 @@ def normalize_clip(
         if matched := finish_filter(reference_style):
             finish = "," + matched
     if is_image:
-        # zoompan 需要在放大后的画布上工作，否则会抖
+        # 2.5D ComfyUI-inspired cinematic camera motion on an oversampled canvas
+        # (smooth zoom / pan / vertical drift + subtle vignette to eliminate static feel)
         big_w, big_h = width * 2, height * 2
+        dur_frames = max(1, frames - 1)
         zexpr = {
-            "zoom_in": "min(1.0+0.0009*on,1.12)",
-            "zoom_out": "max(1.12-0.0009*on,1.0)",
-            "pan_left": "1.06",
-        }.get(motion, "1.0")
-        xexpr = {"pan_left": "iw/2-(iw/zoom/2)-on*1.2"}.get(motion, "iw/2-(iw/zoom/2)")
-        yexpr = "ih/2-(ih/zoom/2)"
+            "zoom_in": f"1.0+0.12*on/{dur_frames}",
+            "zoom_out": f"1.12-0.12*on/{dur_frames}",
+            "pan_left": "1.10",
+            "pan_right": "1.10",
+            "drift": f"1.04+0.05*sin(on*PI/{dur_frames})",
+            "hold": f"1.0+0.04*on/{dur_frames}",
+        }.get(motion, f"1.0+0.08*on/{dur_frames}")
+        xexpr = {
+            "pan_left": f"(iw-iw/zoom)*(1-on/{dur_frames})",
+            "pan_right": f"(iw-iw/zoom)*(on/{dur_frames})",
+            "drift": f"(iw-iw/zoom)*0.5+sin(on*PI/{dur_frames})*14",
+        }.get(motion, "iw/2-(iw/zoom/2)")
+        yexpr = {
+            "drift": f"(ih-ih/zoom)*0.5+cos(on*PI/{dur_frames})*10",
+        }.get(motion, "ih/2-(ih/zoom/2)")
         vf = (
             f"scale={big_w}:{big_h}:force_original_aspect_ratio=increase,"
             f"crop={big_w}:{big_h},"
             f"zoompan=z='{zexpr}':x='{xexpr}':y='{yexpr}':d={frames}:s={width}x{height}:fps={fps},"
-            f"setsar=1,format=yuv420p"
+            f"vignette=PI/6,setsar=1,format=yuv420p"
         )
+        vargs = video_encode_args(crf=18, preset="fast", width=width, height=height)
         cmd = [
             "ffmpeg", "-y", "-loop", "1", "-i", str(src),
             "-vf", vf + finish, "-t", f"{duration:.3f}", "-r", str(fps),
-            "-c:v", "libx264", "-preset", "medium", "-crf", "18",
-            "-pix_fmt", "yuv420p", "-an", str(dst),
+            *vargs, "-an", str(dst),
         ]
     else:
         vf = f"{vf_base},fps={fps},tpad=stop_mode=clone:stop=-1,format=yuv420p"
+        vargs = video_encode_args(crf=18, preset="fast", width=width, height=height)
         # 视频短于目标时长则定格补足，长则裁切
         cmd = [
             "ffmpeg", "-y", "-ss", f"{start:.3f}", "-i", str(src),
             "-vf", vf + finish, "-t", f"{duration:.3f}", "-r", str(fps),
-            "-c:v", "libx264", "-preset", "medium", "-crf", "18",
-            "-pix_fmt", "yuv420p", "-an", str(dst),
+            *vargs, "-an", str(dst),
         ]
-    run(cmd)
+    try:
+        run(cmd)
+    except RuntimeError:
+        if "h264_nvenc" in cmd:
+            fallback = [x for x in cmd if x not in {"-rc", "vbr", "-cq", "-b:v", "0"}]
+            # Clean CPU x264 retry
+            idx = cmd.index("-c:v")
+            cmd_cpu = cmd[:idx] + ["-c:v", "libx264", "-preset", "fast", "-crf", "18", "-pix_fmt", "yuv420p", "-an", str(dst)]
+            run(cmd_cpu)
+        else:
+            raise
     return dst
 
 
@@ -168,10 +220,20 @@ def concat_with_transitions(
         parts.append(f"{edge}{filt},settb=1/{fps},setpts=N[{name}]")
         cur = name
     inputs = [arg for c in clips for arg in ("-i", str(c))]
-    run(["ffmpeg", "-y", "-filter_complex_threads", "2", *inputs,
-         "-filter_complex", ";".join(parts), "-map", f"[{cur}]",
-         "-frames:v", str(round(total*fps)), "-pix_fmt", "yuv420p", "-c:v", "libx264",
-         "-preset", "medium", "-crf", str(crf), "-an", str(out)])
+    vargs = video_encode_args(crf=crf, preset="fast")
+    cmd = ["ffmpeg", "-y", "-filter_complex_threads", "2", *inputs,
+           "-filter_complex", ";".join(parts), "-map", f"[{cur}]",
+           "-frames:v", str(round(total*fps)), *vargs, "-an", str(out)]
+    try:
+        run(cmd)
+    except RuntimeError:
+        if "h264_nvenc" in cmd:
+            run(["ffmpeg", "-y", "-filter_complex_threads", "2", *inputs,
+                 "-filter_complex", ";".join(parts), "-map", f"[{cur}]",
+                 "-frames:v", str(round(total*fps)), "-pix_fmt", "yuv420p", "-c:v", "libx264",
+                 "-preset", "fast", "-crf", str(crf), "-an", str(out)])
+        else:
+            raise
     return out
 
 
@@ -288,7 +350,7 @@ def mux_final(
         # ass 过滤器路径需转义冒号与反斜杠
         esc = str(ass).replace("\\", "/").replace(":", r"\:")
         cmd += ["-vf", f"ass='{esc}'"]
-        cmd += ["-c:v", "libx264", "-preset", "medium", "-crf", str(crf), "-pix_fmt", "yuv420p"]
+        cmd += video_encode_args(crf=crf, preset="fast")
     else:
         cmd += ["-c:v", "copy"]
     af = "loudnorm=I=-16:TP=-1.5:LRA=11" if loudnorm else "anull"
@@ -297,7 +359,20 @@ def mux_final(
         "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
         "-shortest", "-movflags", "+faststart", str(out),
     ]
-    run(cmd)
+    try:
+        run(cmd)
+    except RuntimeError:
+        if "h264_nvenc" in cmd:
+            cmd_cpu = ["ffmpeg", "-y", "-i", str(video), "-i", str(audio)]
+            if ass and Path(ass).exists():
+                esc = str(ass).replace("\\", "/").replace(":", r"\:")
+                cmd_cpu += ["-vf", f"ass='{esc}'", "-c:v", "libx264", "-preset", "fast", "-crf", str(crf), "-pix_fmt", "yuv420p"]
+            else:
+                cmd_cpu += ["-c:v", "copy"]
+            cmd_cpu += ["-af", af, "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2", "-shortest", "-movflags", "+faststart", str(out)]
+            run(cmd_cpu)
+        else:
+            raise
     return out
 
 
@@ -305,13 +380,26 @@ def burn_subtitles(video: Path, ass: Path, out: Path, *, crf: int = 17) -> Path:
     """在已定分辨率的视频上烧录字幕（用于超分后再上字幕，避免字被放大糊掉）。"""
     out.parent.mkdir(parents=True, exist_ok=True)
     esc = str(ass).replace("\\", "/").replace(":", r"\:")
-    run([
+    vargs = video_encode_args(crf=crf, preset="fast")
+    cmd = [
         "ffmpeg", "-y", "-i", str(video),
         "-vf", f"ass='{esc}'",
-        "-c:v", "libx264", "-preset", "slow", "-crf", str(crf),
-        "-pix_fmt", "yuv420p", "-c:a", "copy",
+        *vargs, "-c:a", "copy",
         "-movflags", "+faststart", str(out),
-    ])
+    ]
+    try:
+        run(cmd)
+    except RuntimeError:
+        if "h264_nvenc" in cmd:
+            run([
+                "ffmpeg", "-y", "-i", str(video),
+                "-vf", f"ass='{esc}'",
+                "-c:v", "libx264", "-preset", "fast", "-crf", str(crf),
+                "-pix_fmt", "yuv420p", "-c:a", "copy",
+                "-movflags", "+faststart", str(out),
+            ])
+        else:
+            raise
     return out
 
 

@@ -24,7 +24,7 @@ class Beat(BaseModel):
     query: str = Field(min_length=1, max_length=120)
     asset_id: str = Field(default="", max_length=16)
     caption: str = Field(default="", max_length=120)
-    seconds: float = Field(default=4, ge=0.8, le=30)
+    seconds: float = Field(default=4, ge=0.8, le=60)
     mood: str = "平静"
     source_file: str = Field(default="", max_length=180)
     start_s: float | None = Field(default=None, ge=0)
@@ -33,7 +33,7 @@ class Beat(BaseModel):
 
 class EditBrief(BaseModel):
     title: str = Field(min_length=1, max_length=100)
-    beats: list[Beat] = Field(min_length=1, max_length=12)
+    beats: list[Beat] = Field(min_length=1, max_length=120)
 
 
 def plan_edit(topic: str, *, planner: str = "template", style: dict | None = None,
@@ -43,7 +43,8 @@ def plan_edit(topic: str, *, planner: str = "template", style: dict | None = Non
     topic = topic.strip()
     if max_beats is not None and max_beats < 2:
         raise ValueError("至少需要两份不同的可剪素材，或启用 Wikimedia 补充素材")
-    limit = min(5, max_beats or 5)
+    default_lim = max(5, min(48, len(available_media))) if available_media else 5
+    limit = min(60, max_beats or default_lim)
     if planner == "llm":
         from storyvision.core.models.llm import _chat, _extract_json, llm_settings
         kw = llm_settings()
@@ -87,16 +88,13 @@ def plan_edit(topic: str, *, planner: str = "template", style: dict | None = Non
     pace = ((style or {}).get("measured") or {}).get("median_shot_seconds")
     scale = min(1.35, max(.65, pace / 3.5)) if pace else 1.0
     if available_media:
-        # One beat per user-supplied clip, up to five, so downloaded movie clips
-        # and local libraries are actually used instead of a fixed three-beat plan.
-        count = max(2, min(5, len(available_media)))
+        # Use all user-supplied clips (up to 48) so long edits (e.g. 3–10 min)
+        # have full multi-character movie coverage instead of capping at 5.
+        count = max(2, min(48, len(available_media)))
         if max_beats is not None:
             count = min(count, max_beats)
-        seconds_by_count = {
-            1: (3.5,), 2: (3.5, 4.0), 3: (3.5, 2.25, 4.25),
-            4: (3.5, 2.25, 3.0, 4.25), 5: (3.5, 2.25, 2.5, 3.0, 4.25),
-        }
-        seconds = seconds_by_count.get(count, (3.5, 2.25, 4.25))[:count]
+        base_pattern = (4.5, 3.2, 5.0, 3.8, 4.2, 5.5)
+        seconds = tuple(base_pattern[i % len(base_pattern)] for i in range(count))
     else:
         seconds = (3.5, 2.25, 4.25)
     result = EditBrief(title=topic, beats=[
@@ -196,14 +194,19 @@ def _silence_wav(out: Path, seconds: float) -> None:
 
 
 def _segment_audio(src: Path, kind: str, start: float, seconds: float, out: Path) -> None:
-    """Extract one clip's original audio, padded/cropped to its timeline duration."""
+    """Extract one clip's original audio, padded/cropped to its timeline duration with micro-fades."""
     if kind == "image" or not _has_audio_stream(src):
         _silence_wav(out, seconds)
         return
     out.parent.mkdir(parents=True, exist_ok=True)
+    fade_d = 0.04 if seconds >= 0.25 else 0.0
+    af = f"apad=whole_dur={seconds:.3f},atrim=0:{seconds:.3f}"
+    if fade_d > 0:
+        fade_out_st = max(0.0, seconds - fade_d)
+        af += f",afade=t=in:st=0:d={fade_d:.3f},afade=t=out:st={fade_out_st:.3f}:d={fade_d:.3f}"
     proc = subprocess.run([
         "ffmpeg", "-y", "-v", "error", "-ss", f"{max(0.0, start):.3f}", "-i", str(src),
-        "-vn", "-af", f"apad=whole_dur={seconds:.3f},atrim=0:{seconds:.3f}",
+        "-vn", "-af", af,
         "-t", f"{seconds:.3f}", "-ac", "2", "-ar", "48000", "-c:a", "pcm_s16le", str(out),
     ], capture_output=True, text=True, errors="replace")
     if proc.returncode != 0 or not out.is_file() or out.stat().st_size < 100:
@@ -245,15 +248,198 @@ def _build_original_audio(rows: list[dict], workdir: Path, out: Path, voice_path
     raw.replace(out)
     return out
 
+
+def _build_mixed_audio(
+    rows: list[dict],
+    workdir: Path,
+    bgm_path: str | Path,
+    out: Path,
+    *,
+    total_dur: float,
+    voice_path: Path | None = None,
+    bgm_rms_db: float = -21.0,
+    orig_target_rms_db: float = -18.0,
+    duck_db: float = -6.5,
+) -> dict:
+    """Keep clip-native movie audio AND layer selected BGM with speech-band sidechain ducking."""
+    import numpy as np
+    from storyvision.core.audio import director as adir
+    from storyvision.core.audio import synth
+
+    sr = adir.SR
+    n = max(1, int(round(total_dur * sr)))
+    audio_dir = workdir / "audio" / "mix"
+    audio_dir.mkdir(parents=True, exist_ok=True)
+
+    # 1) Concatenate sample-aligned original audio from every clip
+    orig_raw = audio_dir / "original_raw.wav"
+    _build_original_audio(rows, workdir, orig_raw, voice_path=None)
+
+    # 2) Gently condition movie audio (clean sub-60Hz rumble + mild dialogue compression)
+    orig_cond = audio_dir / "original_cond.wav"
+    proc_cond = subprocess.run([
+        "ffmpeg", "-y", "-v", "error", "-i", str(orig_raw),
+        "-af", "highpass=f=60,acompressor=threshold=-24dB:ratio=2.8:attack=15:release=180:makeup=4dB",
+        "-ac", "2", "-ar", str(sr), "-c:a", "pcm_s16le", str(orig_cond),
+    ], capture_output=True, text=True, errors="replace")
+    cond_src = orig_cond if (proc_cond.returncode == 0 and orig_cond.is_file()) else orig_raw
+
+    # Speech-band sidechain detector (250–3400 Hz) so room rumble doesn't constantly pump BGM
+    speech_band = audio_dir / "original_speech_band.wav"
+    proc_sb = subprocess.run([
+        "ffmpeg", "-y", "-v", "error", "-i", str(cond_src),
+        "-af", "highpass=f=250,lowpass=f=3400",
+        "-ac", "2", "-ar", str(sr), "-c:a", "pcm_s16le", str(speech_band),
+    ], capture_output=True, text=True, errors="replace")
+
+    orig_a, orig_sr = synth.read_wav(cond_src)
+    orig_a = adir._to_stereo(adir._resample(orig_a, orig_sr), n)
+    if proc_sb.returncode == 0 and speech_band.is_file():
+        sb_a, sb_sr = synth.read_wav(speech_band)
+        sb_a = adir._to_stereo(adir._resample(sb_a, sb_sr), n)
+    else:
+        sb_a = orig_a.copy()
+
+    # Bounded makeup gain based on active movie energy (50ms blocks above -36 dB)
+    blk = max(1, sr // 20)
+    n_blk = n // blk
+    orig_gain_db = 0.0
+    if n_blk > 0:
+        mono_blk = np.mean(orig_a[: n_blk * blk], axis=1).reshape(n_blk, blk)
+        blk_rms = np.sqrt(np.mean(np.square(mono_blk), axis=1))
+        active_blks = blk_rms[blk_rms > 10 ** (-36.0 / 20.0)]
+        if active_blks.size > 0:
+            active_rms_db = adir._db(float(np.sqrt(np.mean(np.square(active_blks)))))
+            orig_gain_db = float(np.clip(orig_target_rms_db - active_rms_db, 0.0, 8.0))
+    orig_gain = 10 ** (orig_gain_db / 20.0)
+    orig_a = orig_a * orig_gain
+    sb_a = sb_a * orig_gain
+    # Soft-protect peaks above -2.0 dBFS so dialogue dynamics remain natural without clipping
+    orig_peak = float(np.max(np.abs(orig_a))) if orig_a.size else 0.0
+    peak_cap = 10 ** (-2.0 / 20.0)
+    if orig_peak > peak_cap:
+        orig_a = np.tanh(orig_a / peak_cap) * peak_cap
+
+    # 3) Optional narration track
+    if voice_path and Path(voice_path).is_file() and Path(voice_path).stat().st_size > 100:
+        voice_a, voice_sr = synth.read_wav(Path(voice_path))
+        voice_a = adir._to_stereo(adir._resample(voice_a, voice_sr), n)
+    else:
+        voice_a = np.zeros((n, 2))
+
+    # 4) Load & normalize selected BGM
+    bgm_file = Path(bgm_path)
+    bgm_raw, bgm_sr = adir._read_any(bgm_file)
+    bgm_raw = adir._resample(bgm_raw, bgm_sr)
+    if len(bgm_raw) >= n:
+        bgm_a = bgm_raw[:n]
+    else:
+        reps = int(np.ceil(n / max(1, len(bgm_raw))))
+        bgm_a = np.tile(bgm_raw, (reps, 1))[:n]
+    bgm_a = adir._to_stereo(bgm_a, n)
+    bgm_a = synth.fade_edge(bgm_a, fade_in=1.2, fade_out=min(2.2, max(0.4, total_dur * 0.08)))
+    bgm_a = adir._to_rms(bgm_a, bgm_rms_db)
+
+    # 5) Dialogue-aware sidechain ducking driven by speech-band original audio (+ narration)
+    detector = sb_a + voice_a
+    step = max(1, sr // 1000)
+    frames = (n + step - 1) // step
+    mono_det = np.mean(np.abs(detector), axis=1)
+    mono_det = np.pad(mono_det, (0, frames * step - n))
+    det_level = np.sqrt(np.mean(np.square(mono_det.reshape(frames, step)), axis=1))
+    thr_lo = 10 ** (-30.0 / 20.0)
+    thr_hi = 10 ** (-16.0 / 20.0)
+    act = np.clip((det_level - thr_lo) / max(1e-7, thr_hi - thr_lo), 0.0, 1.0)
+    att = 1.0 - math.exp(-1.0 / 35.0)
+    rel = 1.0 - math.exp(-1.0 / 420.0)
+    env = np.empty(frames)
+    cur = 0.0
+    for i in range(frames):
+        t = act[i]
+        cur += (att if t > cur else rel) * (t - cur)
+        env[i] = cur
+    depth = 10 ** (duck_db / 20.0)
+    gain_grid = 1.0 - (1.0 - depth) * env
+    idx = np.arange(n) / step
+    lo = np.minimum(frames - 1, idx.astype(np.int64))
+    hi = np.minimum(frames - 1, lo + 1)
+    frac = np.clip(idx - lo, 0.0, 1.0)
+    duck_gain = gain_grid[lo] * (1.0 - frac) + gain_grid[hi] * frac
+
+    bgm_ducked = bgm_a * duck_gain[:, None]
+    mix = orig_a + bgm_ducked + voice_a
+
+    # Final peak protection (-1.5 dBFS)
+    mix_peak = float(np.max(np.abs(mix))) if mix.size else 0.0
+    mix_cap = 10 ** (-1.5 / 20.0)
+    if mix_peak > mix_cap:
+        mix *= mix_cap / mix_peak
+
+    synth.write_wav(audio_dir / "original_leveled.wav", orig_a)
+    synth.write_wav(audio_dir / "bgm_ducked.wav", bgm_ducked)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    synth.write_wav(out, mix)
+
+    over = int(np.sum(np.abs(mix) >= 0.999))
+    active_ratio = float(np.mean(env > 0.15)) if env.size else 0.0
+    return {
+        "output": str(out),
+        "duration": round(total_dur, 3),
+        "sample_rate": sr,
+        "audio_mode": "mix",
+        "bgm_filename": bgm_file.name,
+        "native_audio_policy": "mixed_with_bgm",
+        "stems": {
+            "original": {
+                "rms_db": round(adir._db(adir._rms(orig_a)), 2),
+                "peak_db": round(adir._peak_db(orig_a), 2),
+                "makeup_gain_db": round(orig_gain_db, 2),
+            },
+            "music": {
+                "rms_db": round(adir._db(adir._rms(bgm_ducked)), 2),
+                "peak_db": round(adir._peak_db(bgm_ducked), 2),
+                "base_rms_db": bgm_rms_db,
+            },
+            "voice": {
+                "rms_db": round(adir._db(adir._rms(voice_a)), 2),
+                "peak_db": round(adir._peak_db(voice_a), 2),
+            },
+            "mix": {
+                "rms_db": round(adir._db(adir._rms(mix)), 2),
+                "peak_db": round(adir._peak_db(mix), 2),
+            },
+        },
+        "ducking": {
+            "depth_db": duck_db,
+            "min_gain_db": round(adir._db(float(np.min(duck_gain))), 2),
+            "mean_gain_db": round(adir._db(float(np.mean(duck_gain))), 2),
+            "active_ratio": round(active_ratio, 3),
+        },
+        "clipping_samples": over,
+        "music": [
+            {
+                "index": 0,
+                "start": 0.0,
+                "end": round(total_dur, 3),
+                "source": f"user:{bgm_file}",
+                "synth": False,
+                "gain_db": 0.0,
+            }
+        ],
+        "notes": [
+            "同时保留电影原声与所选配乐；原声经低切与轻度人声压缩电平均衡，配乐按人声频段自动侧链闪避"
+        ],
+    }
+
 def edit_material(brief: EditBrief, workdir: Path, *, local: Path | None = None,
                   own: bool = False, commons: bool = True, width: int = 480, height: int = 864,
                   voice: bool = False, reference_style: dict | None = None,
                   extra_assets: list[Asset] | None = None,
                   audio_mode: str = "auto", bgm_path: str = "",
-                  dewatermark: bool = True) -> dict:
+                  dewatermark: bool = True, progress_cb=None) -> dict:
     audio_mode = (audio_mode or "auto").strip().lower()
-    if audio_mode not in {"auto", "track", "original"}:
-        raise ValueError("audio_mode 应为 auto / track / original")
+    if audio_mode not in {"auto", "track", "original", "mix"}:
+        raise ValueError("audio_mode 应为 auto / track / original / mix")
     local_files = local_assets(local, own=own) if local else []
     extras = list(extra_assets or [])
     if not commons and not local_files and not extras:
@@ -273,6 +459,12 @@ def edit_material(brief: EditBrief, workdir: Path, *, local: Path | None = None,
     seen = set()
     cursor = 0.
     for n, beat in enumerate(brief.beats, 1):
+        if callable(progress_cb):
+            try:
+                pct = 15 + int((n - 1) / max(1, len(brief.beats)) * 55)
+                progress_cb(pct, f"正在去水印、参考调色与归一化第 {n}/{len(brief.beats)} 段…")
+            except Exception:
+                pass
         contenders = []
         for kind in ("video", "image"):
             pool = [a for a in files if a.kind == kind]
@@ -315,6 +507,9 @@ def edit_material(brief: EditBrief, workdir: Path, *, local: Path | None = None,
                     else:
                         used = min(dur, beat.seconds) if kind == "video" else beat.seconds
                         start = _scene_start(path, duration=dur, wanted=used) if kind == "video" else 0.
+                        if kind == "video":
+                            # Never overshoot source clip end -> eliminates tpad tail freeze frames!
+                            used = max(0.8, min(used, max(0.8, dur - start - 0.08)))
                     src_for_norm = path
                     dw_report = {"applied": False, "regions": [], "edge_crop": False, "reason": "skipped"}
                     # 所有搜到/获取的外部视频素材必须先去水印再使用；开启 dewatermark 时本地视频亦自动检测静态角标水印
@@ -343,7 +538,8 @@ def edit_material(brief: EditBrief, workdir: Path, *, local: Path | None = None,
                                start_in_source=round(start, 3), end_in_source=round(start + used, 3),
                                timeline_in=round(cursor, 3), timeline_out=round(cursor + seconds, 3),
                                transform=dw_prefix + ("手调入出点/重构/重编码/" if beat.start_s is not None else "裁切/重构/重编码/") + (
-                                   "保留原声" if audio_mode == "original" else "替换原声"),
+                                   "保留原声" if audio_mode == "original" else (
+                                       "保留原声+混音配乐" if audio_mode == "mix" else "替换原声")),
                                candidates=contenders,
                                local_name=asset.path.name if asset.path else None)
                     selected.append(row)
@@ -372,12 +568,19 @@ def edit_material(brief: EditBrief, workdir: Path, *, local: Path | None = None,
     dump("edl.json", {"title": brief.title, "timeline": selected, "search_notes": issues,
                       "reference_style": reference_style,
                       "audio": {"mode": audio_mode, "bgm": Path(bgm_path).name if bgm_path else ""}})
-    credits = ["素材署名 · 已剪辑" + ("（保留视频原声，不配乐）" if audio_mode == "original" else "并重新配乐"), ""]
+    credits = ["素材署名 · 已剪辑" + (
+        "（保留视频原声，不配乐）" if audio_mode == "original" else (
+            "（保留电影原声 + 混音配乐）" if audio_mode == "mix" else "并重新配乐")), ""]
     for a in selected:
         credits += [f"{a['index']}. {a['title']} — {a['author'] or '未提供署名'}",
                     f"   {a['license']} {a['license_url']}".rstrip(),
                     f"   {a['page']}".rstrip()]
     (workdir / "credits.txt").write_text("\n".join(credits) + "\n", "utf-8")
+    if callable(progress_cb):
+        try:
+            progress_cb(75, f"正在拼接 {len(playlist)} 段画面与混音配乐…")
+        except Exception:
+            pass
     from storyvision.core.acceptance.technical import concat_clips
     video = concat_clips(playlist, workdir / "picture.mp4")
     voice_tracks = []
@@ -399,11 +602,22 @@ def edit_material(brief: EditBrief, workdir: Path, *, local: Path | None = None,
         mix = {"mode": "original", "source": "clip-native-audio", "output": str(audio)}
         dump("mix.json", mix)
         loudnorm = False
+    elif audio_mode == "mix":
+        if not (bgm_path and Path(bgm_path).is_file()):
+            raise ValueError("所选配乐文件不存在，请重新搜索并选用")
+        mix = _build_mixed_audio(
+            audio_sources, workdir, bgm_path, audio,
+            total_dur=cursor,
+            voice_path=narration if voice else None,
+            bgm_rms_db=-21.0 if not voice else -23.0,
+        )
+        dump("mix.json", mix)
     elif audio_mode == "track":
         if not (bgm_path and Path(bgm_path).is_file()):
             raise ValueError("所选配乐文件不存在，请重新搜索并选用")
         audio_dir = AudioDirector(workdir, bgm_path=bgm_path, allow_synth_music=False,
-                                  music_rms_db=-18.0, ambience_rms_db=-42.0, sfx_peak_db=-22.0)
+                                  music_rms_db=-15.0 if not voice else -18.0,
+                                  ambience_rms_db=-48.0, sfx_peak_db=-26.0)
         plan = audio_dir.plan(timings)
         plan.clamp(cursor)
         mix = audio_dir.render(plan, narration, audio)
@@ -423,6 +637,11 @@ def edit_material(brief: EditBrief, workdir: Path, *, local: Path | None = None,
         add_title_card(ass, brief.title, width=width, height=height, dur=sec)
         cues = [Cue(.22, .22+sec, brief.title)]
     write_srt(cues, workdir / "subtitle.srt")
+    if callable(progress_cb):
+        try:
+            progress_cb(88, "正在封装成片、烧录字幕与技术质检…")
+        except Exception:
+            pass
     final = ed.mux_final(video, audio, ass, workdir / "material-edit.mp4", loudnorm=loudnorm)
     qc = run_full_qc(final, ass=ass)
     qc.write(workdir / "qc.json", workdir / "qc.md")
@@ -430,7 +649,7 @@ def edit_material(brief: EditBrief, workdir: Path, *, local: Path | None = None,
            "shots": len(selected), "duration_s": ed.probe_duration(final),
            "edl": "edl.json", "credits": "credits.txt", "subtitle": "subtitle.srt",
            "audio_mode": audio_mode,
-           "bm": Path(bgm_path).name if (audio_mode == "track" and bgm_path) else "",
+           "bm": Path(bgm_path).name if (audio_mode in {"track", "mix"} and bgm_path) else "",
            "publish_ready": qc.ok, "content_review": "needs_review", "published": False}
     dump("report.json", rep)
     dump("manifest.json", {"files": {key: _content_hash(workdir / key) for key in (

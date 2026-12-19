@@ -62,7 +62,7 @@ class ClipSearchBody(BaseModel):
     movie_job_id: str = Field(default="", max_length=64)
     movie: dict[str, Any] | None = None
     prompt: str = Field(min_length=1, max_length=600)
-    limit: int = Field(default=4, ge=1, le=8)
+    limit: int = Field(default=9, ge=1, le=24)
 
 
 def _sources(raw: list[str]) -> list[str]:
@@ -119,7 +119,7 @@ def novel_guard_check() -> dict[str, Any]:
 
 
 @router.get("/references/search")
-def reference_search(request: Request, q: str = Query(min_length=1, max_length=160),
+def reference_search(request: Request, q: str = Query(min_length=1, max_length=1000),
                      limit: int = Query(default=10, ge=1, le=20)) -> dict:
     from storyvision.adapters.crawlers import visual_refs
 
@@ -131,7 +131,7 @@ def reference_search(request: Request, q: str = Query(min_length=1, max_length=1
 
 
 @router.get("/music/search")
-def music_search(request: Request, q: str = Query(min_length=1, max_length=200), limit: int = Query(default=10, ge=1, le=20)) -> dict:
+def music_search(request: Request, q: str = Query(min_length=1, max_length=1000), limit: int = Query(default=10, ge=1, le=20)) -> dict:
     sources = _sources(request.query_params.getlist("sources"))
     return music_mod.search_music(q, sources=sources or None, limit=limit)
 
@@ -186,7 +186,7 @@ def novel_file(job_id: str) -> FileResponse:
 
 
 @router.get("/movies/search")
-def movie_search(q: str = Query(min_length=1, max_length=160), limit: int = Query(default=8, ge=1, le=16)) -> dict:
+def movie_search(q: str = Query(min_length=1, max_length=1000), limit: int = Query(default=8, ge=1, le=16)) -> dict:
     from storyvision.adapters.crawlers import movies
 
     return movies.search_movies(q, limit=limit)

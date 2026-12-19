@@ -14,6 +14,7 @@ import time
 import zlib
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+from typing import Any
 
 from storyvision.core.acceptance.quality import run_full_qc
 from storyvision.core.audio import AudioDirector, ShotTiming, write_report as write_mix_report
@@ -78,6 +79,10 @@ class ProductionOptions:
     duck_db: float = -9.0
     # 预算（元）；None 用 storyvision.yaml 的 pricing.budget_cny
     budget_cny: float | None = None
+    # 渲染加速模式：tela_full（全镜 Tela+pi-H3 1.5 甜点时长）/ hybrid（核心镜 Tela+pi-H3 1.5 + 过渡空镜 2.5D 电影运镜）/ fast_25d（全镜 2.5D 极速）
+    render_mode: str = "tela_full"
+    # 实时子阶段进度回调：(substage, pct, eta_s, detail)
+    progress_cb: Any = None
     style_suffix: str = (
         "cinematic film still, 35mm lens, shallow depth of field, "
         "natural film grain, muted teal and amber color grade, high detail"
@@ -358,7 +363,7 @@ def _produce(
         raise ValueError("该制作目录已有别的原文，使用新目录制作新故事")
     source.write_text(story_text, encoding="utf-8")
     options_path = dirs["input"] / "production_options.json"
-    parameters = {k: v for k, v in asdict(opts).items() if k not in ("workdir", "rework_shot", "force_seed", "reuse_only", "stop_after", "preview_seed_shot", "shot_seeds")}
+    parameters = {k: v for k, v in asdict(opts).items() if k not in ("workdir", "rework_shot", "force_seed", "reuse_only", "stop_after", "preview_seed_shot", "shot_seeds", "progress_cb")}
     if options_path.exists():
         old = json.loads(options_path.read_text("utf-8"))
         for key in ("task_id", "width", "height", "aspect", "ref_mode", "image_backend", "video_backend",
@@ -486,6 +491,14 @@ def _run_stages(
         )
 
     global_look = (rep.bible.look.prompt() if rep.bible.look else "") or rep.bible.style or opts.style_suffix
+    # 若本机同时运行了空闲 ComfyUI，先礼貌释放其缓存显存，避免与 Tela + pi-H3 1.5 抢占 8GB VRAM
+    if opts.image_backend == "tela" or opts.video_backend == "tela":
+        try:
+            from storyvision.core.workflow.comfy_runner import release_comfy_vram
+            release_comfy_vram(timeout=1.5)
+        except Exception:
+            pass
+
     # ---------- 2. 角色定妆图 ----------
     t0 = time.monotonic()
     for ch in rep.bible.characters:
@@ -496,13 +509,16 @@ def _run_stages(
         if opts.reuse_only:
             raise RuntimeError(f"缺少既有character {sid}，停止无推理重剪")
         tasks.start(opts.task_id, stage, sid)
+        is_female = any(k in str(ch.gender or "").lower() for k in ("女", "female", "woman", "girl"))
+        gender_guard = "feminine face, smooth beardless chin, " if is_female else ""
+        neg_guard = ", beard, mustache, goatee, facial hair" if is_female else ""
         prompt = (
-            f"character reference sheet, full body portrait, "
+            f"character reference sheet, full body portrait, {gender_guard}"
             f"{_char_prompt(ch)}, standing, neutral background, soft studio light, "
             f"{global_look}"
         )
         req = ImageRequest(
-            prompt=prompt, negative=", ".join(ch.forbidden) or "blurry, low quality",
+            prompt=prompt, negative=(", ".join(ch.forbidden) or "blurry, low quality") + neg_guard,
             kind="character", label=ch.id,
             width=opts.width, height=opts.height,
             seed=opts.shot_seeds.get(f"character:{ch.id}", _seed_of(f"{opts.task_id}:char:{ch.id}")),
@@ -767,19 +783,57 @@ def _run_stages(
             rep.errors.append(f"视频后端 {opts.video_backend} 未注册，回退关键帧动态化")
             vid = None
 
+    def _emit_sub(substage: str, pct: int, eta_s: float | None, detail: str) -> None:
+        if callable(opts.progress_cb):
+            try:
+                opts.progress_cb(substage, pct, eta_s, detail)
+            except Exception:
+                pass
+
     shot_durs: dict[str, float] = {}
     shot_tempo: dict[str, float] = {}
     for shot in rep.bible.shots:
-        # 镜头时长 = max(导演规划, 音频总长 + 余量)，上限 14s
+        # 音频先行时间线（Audio-First）：避免 2 秒台词硬撑 12 秒造成大段死寂！
         audio_len = shot_audio[shot.shot_id].total()
-        want = max(shot.duration, audio_len + 0.5)
-        dur = min(max(want, 1.5), 14.0)
+        if audio_len > 0:
+            # 紧贴真实语音时长 + 0.55s 呼吸留白，最多允许 2.2s 画面余韵，杜绝 9 秒空白
+            want = max(min(shot.duration, audio_len + 2.2), audio_len + 0.55)
+            dur = min(max(want, 2.0), 7.5)
+        else:
+            # 纯氛围/无语音镜头控制在 2.0–4.2s 黄金节奏内
+            dur = min(max(shot.duration, 2.0), 4.2)
         shot_durs[shot.shot_id] = round(dur, 2)
-        # 音频略超镜头时长 → 轻度加速保持同步（上限 1.3x），避免台词被切断
+        # 音频略超镜头时长 → 轻度加速保持同步（上限 1.25x），避免台词被切断
         if audio_len > 0 and audio_len > dur - 0.2:
-            shot_tempo[shot.shot_id] = round(min(audio_len / max(dur - 0.25, 0.5), 1.3), 4)
+            shot_tempo[shot.shot_id] = round(min(audio_len / max(dur - 0.25, 0.5), 1.25), 4)
         else:
             shot_tempo[shot.shot_id] = 1.0
+
+    # Hybrid 智能混动分镜路由：核心人物/对白/动作/高潮镜由 Tela + pi-H3 1.5 真视频扩散渲染，
+    # 静态远景/过渡空镜由 ComfyUI 风格 2.5D 电影运镜引擎极速渲染（提速 2–3× 且保持核心质感）。
+    render_mode = (opts.render_mode or "tela_full").strip().lower()
+    hybrid_tela_ids: set[str] = set()
+    if render_mode == "hybrid":
+        total_n = len(rep.bible.shots)
+        if total_n <= 3:
+            hybrid_tela_ids = {s.shot_id for s in rep.bible.shots}
+        else:
+            for idx_s, s in enumerate(rep.bible.shots):
+                size_s = str(s.shot_size or "")
+                is_hero = (
+                    idx_s == 0
+                    or idx_s == total_n - 1
+                    or bool(s.dialogue)
+                    or any(k in size_s for k in ("特写", "近景", "close"))
+                    or (idx_s % 2 == 0)
+                )
+                if is_hero:
+                    hybrid_tela_ids.add(s.shot_id)
+            # Ensure at least half of shots run on Tela + pi-H3 1.5
+            for s in rep.bible.shots:
+                if len(hybrid_tela_ids) >= (total_n + 1) // 2:
+                    break
+                hybrid_tela_ids.add(s.shot_id)
 
     if len(rep.keyframes) != len(rep.bible.shots):
         raise RuntimeError("关键帧不完整；已保留完成的镜头，可原地恢复，未导出缺镜成片")
@@ -854,20 +908,42 @@ def _run_stages(
         tasks.start(opts.task_id, stage, sid)
 
         ok = False
-        if vid is not None and (strict_http or vid.health()):
+        use_fast_25d = (render_mode == "fast_25d") or (render_mode == "hybrid" and shot.shot_id not in hybrid_tela_ids)
+        if use_fast_25d:
+            # ComfyUI-inspired 2.5D cinematic motion pass from crisp keyframe (sub-second render!)
+            motion_map = {"推": "zoom_in", "缓推": "zoom_in", "拉": "zoom_out", "摇": "pan_left", "移": "pan_right", "跟": "drift"}
+            motion = motion_map.get(str(shot.camera_movement or "").strip(), "drift" if (hash(sid) % 2) else "zoom_in")
+            t_25d = time.monotonic()
+            ed.normalize_clip(kf, out, width=opts.width, height=opts.height,
+                              fps=opts.fps, duration=dur, is_image=True, motion=motion,
+                              reference_style=opts.reference_style)
+            dt_25d = time.monotonic() - t_25d
+            ok = True
+            clip_sources[sid] = {
+                "mode": "hybrid_25d" if render_mode == "hybrid" else "fast_25d",
+                "motion": motion,
+                "prompt_sha256": digest,
+                "input_fingerprint": fingerprint,
+                "input_spec": fp_detail,
+            }
+            tasks.done(opts.task_id, stage, sid, output=str(out), elapsed=dt_25d)
+        elif vid is not None and (strict_http or vid.health()):
             from storyvision.core.backends.base import RenderRequest
             from storyvision.core.shot_manager.shot import ShotCard
 
+            # Keep Tela + pi-H3 1.5 inside its crisp 2.0-5.0s diffusion sweet spot
+            # (3-4x faster and prevents late-frame drift or blackouts!)
+            tela_dur = round(min(dur, 5.0), 2)
             card = ShotCard(
                 shot_id=shot.shot_id, plot_basis=shot.visual or shot.action,
                 framing=shot.shot_size, action=motion_text,
-                duration_s=dur, narration=shot.narration, is_key_shot=True,
+                duration_s=tela_dur, narration=shot.narration, is_key_shot=True,
             )
             req = RenderRequest(
                 shot=card, first_frame=kf,
                 last_frame=tail_frame,
                 size="custom", aspect=opts.aspect,
-                duration_s=dur,
+                duration_s=tela_dur,
                 extra={"out_dir": str(dirs["clips"]), "custom_wh": (opts.width, opts.height),
                        "seed": shot_seed,
                        "require_dwd": opts.video_backend == "tela", "audio_mode": "none"},
@@ -934,10 +1010,13 @@ def _run_stages(
 
     # ---------- 7. 剪辑 ----------
     t0 = time.monotonic()
+    # rplan is needed by the progress ETA hints below, before the final subtitle/export block.
+    rplan = up.plan(opts.profile, opts.aspect)
     ordered = [s for s in rep.bible.shots if s.shot_id in rep.clips]
     norm_dir = dirs["tmp"] / "norm"
     norm_clips: list[Path] = []
-    for shot in ordered:
+    _emit_sub("normalize", 15, max(8.0, len(ordered) * 1.6), f"正在统一画幅、帧率与参考调色（0/{len(ordered)}）")
+    for idx_n, shot in enumerate(ordered, 1):
         source = rep.clips[shot.shot_id]
         slack = ed.probe_duration(source) - shot_durs[shot.shot_id]
         lead = min(.20, max(0., slack / 2))
@@ -948,7 +1027,11 @@ def _run_stages(
             is_image=False,
         )
         norm_clips.append(n)
+        _emit_sub("normalize", 15 + int(idx_n / max(1, len(ordered)) * 25),
+                  max(6.0, (len(ordered) - idx_n) * 0.9 + (16.0 if rplan.method == "upscale" else 8.0)),
+                  f"正在统一画幅与参考调色（{idx_n}/{len(ordered)}）")
 
+    _emit_sub("concat", 44, 14.0 if rplan.method == "upscale" else 7.0, f"正在拼接 {len(norm_clips)} 镜转场时间线…")
     transitions = [s.transition for s in ordered[:-1]]
     picture_durations = [ed.probe_duration(n) for n in norm_clips]
     starts, overlaps, total_dur = ed.picture_timeline(picture_durations, transitions, opts.fps)
@@ -991,6 +1074,7 @@ def _run_stages(
     )
 
     # ---------- 7b. Audio Director：BGM / SFX / Ambience / 人声 分轨 ----------
+    _emit_sub("audio_director", 58, 12.0 if rplan.method == "upscale" else 5.0, "正在合成配乐、环境音与语音闪避混音…")
     t_audio = time.monotonic()
     audio_path = voice_path
     if opts.enable_audio_director:
@@ -1097,15 +1181,14 @@ def _run_stages(
         rep.cover = cover
     rep.timings["cover"] = time.monotonic() - t0
 
-    # ---------- 8b. 分辨率：480p / 720p / 1080p ----------
+    # ---------- 8b. 分辨率：480p / 720p / 1080p（单次 NVENC 超分+字幕烧录，提速 10×）----------
     t0 = time.monotonic()
     deliverable = final
     if rplan.method == "upscale":
-        big = dirs["tmp"] / f"upscaled_{rplan.profile}.mp4"
-        up.upscale_video(final, big, out_width=rplan.out_width,
-                         out_height=rplan.out_height, crf=17, fps=opts.fps)
+        _emit_sub("upscale", 72, max(8.0, total_dur * 0.14), f"正在单次硬件加速超分 {rplan.profile} 并烧录字幕…")
         hd = dirs["final"] / f"final_{rplan.profile}.mp4"
-        ed.burn_subtitles(big, ass_path, hd, crf=17)
+        up.upscale_video(final, hd, out_width=rplan.out_width,
+                         out_height=rplan.out_height, crf=17, fps=opts.fps, ass_path=ass_path)
         metrics = up.visual_metrics(final, hd, tmp=dirs["tmp"] / "metrics")
         up.write_resolution_report(
             rplan, final, hd, metrics,
@@ -1133,6 +1216,7 @@ def _run_stages(
     rep.timings["resolution"] = time.monotonic() - t0
 
     # ---------- 9. QC（对交付版本做检查，不是对中间版本）----------
+    _emit_sub("qc", 88, max(4.0, total_dur * 0.05), "正在执行音画技术质检与打包 OTIO 工程…")
     t0 = time.monotonic()
     has_voice = any(shot_audio[sh.shot_id].items for sh in ordered)
     allow_silent = (not opts.enable_audio_director) and (not has_voice)

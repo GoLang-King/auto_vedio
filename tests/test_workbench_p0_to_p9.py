@@ -306,3 +306,54 @@ def test_reference_video_playback_duration_progress_and_trace(monkeypatch, tmp_p
     assert 'storyvision.references.materials.v1' in js
     assert 'storyvision.references.novel.v1' in js
 
+
+def test_ten_min_duration_eta_comfy_runner_and_crawler_persistence(monkeypatch, tmp_path):
+    """覆盖 10 分钟(600s)时长上限、不抖动 ETA、ComfyUI API 图构建、混动渲染模式及前端持久态标记。"""
+    from fastapi.testclient import TestClient
+    from storyvision.api import app as web_app
+    from storyvision.api import studio as studio_mod
+    from storyvision.core.workflow.comfy_runner import build_keyframe_workflow
+
+    monkeypatch.setattr(web_app, "ARTIFACTS", tmp_path)
+
+    # 1) PlanInput & MaterialTask 均放宽至 600s（10 分钟）并拒绝 601s
+    p_ok = studio_mod.PlanInput(mode="prompt", prompt="test prompt text", target_duration_s=600, render_mode="hybrid")
+    assert p_ok.target_duration_s == 600
+    assert p_ok.render_mode == "hybrid"
+    m_ok = web_app.MaterialTask(topic="大象席地而坐", target_duration_s=600, aspect="16:9-hd")
+    assert m_ok.target_duration_s == 600
+    assert m_ok.aspect == "16:9-hd"
+    with pytest.raises(Exception):
+        studio_mod.PlanInput(mode="prompt", prompt="test", target_duration_s=601)
+    with pytest.raises(Exception):
+        web_app.MaterialTask(topic="test", target_duration_s=601)
+
+    # 2) _studio_progress 超出预估时长时返回 eta_s == -1（不再 2s↔1s 弹跳），排队时不伪造高百分比
+    q_prog = studio_mod._studio_progress(
+        {"status": "planning", "phase": "排队", "started_at": 0.0, "updated_at": 0.0}, None, {},
+    )
+    assert q_prog["pct"] == 5 and q_prog["eta_s"] == -1
+    exp_prog = studio_mod._studio_progress(
+        {"status": "running", "phase": "export", "started_at": 1.0, "updated_at": 1.0,
+         "sub_pct": 88, "sub_eta_s": 5.0, "sub_updated_at": 1.0, "sub_detail": "正在收尾"},
+        {"bible": {"shots": [{"shot_id": "S01"}]}}, {},
+    )
+    assert exp_prog["pct"] == 88 and exp_prog["eta_s"] == -1
+
+    # 3) ComfyUI 工作流节点图构建（含 LoRA 与 VAE 补丁）
+    wf = build_keyframe_workflow("2D ink wash", ckpt="DreamShaper8_LCM.safetensors",
+                                 lora="ink_xiakexing.safetensors", vae="sdxl_vae_fp16_fix.safetensors", clip_skip=2)
+    assert wf["1"]["inputs"]["ckpt_name"] == "DreamShaper8_LCM.safetensors"
+    assert wf["2"]["inputs"]["lora_name"] == "ink_xiakexing.safetensors"
+    assert wf["10"]["inputs"]["vae_name"] == "sdxl_vae_fp16_fix.safetensors"
+
+    # 4) 前端静态文件含 600s 时长按钮、防跳顶指纹、渲染加速模式与 AI 自动剪辑跨页持久化
+    client = TestClient(web_app.app)
+    html = client.get("/").text
+    assert 'max="600"' in html and 'data-dur="600"' in html and 'id="render-mode"' in html and 'value="16:9-hd"' in html
+    sjs = client.get("/studio.js").text
+    assert "lastSig" in sjs and "savedScrollY" in sjs and "即将完成 · 正在收尾" in sjs
+    cjs = client.get("/crawler.js").text
+    assert "storyvision.crawler.edit.v1" in cjs and "watchMovieDownloadJob" in cjs and "movie_vlm" in cjs
+
+

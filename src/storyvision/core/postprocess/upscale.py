@@ -116,12 +116,15 @@ def upscale_video(
     out_width: int,
     out_height: int,
     crf: int = 17,
-    preset: str = "slow",
+    preset: str = "fast",
     sharpen: float = 0.55,
     grain: int = 3,
     fps: int | None = None,
+    ass_path: Path | None = None,
 ) -> Path:
-    """高质量重采样（lanczos + unsharp + 细颗粒）。音频流原样保留。"""
+    """高质量重采样（lanczos + unsharp + 细颗粒），支持单次顺带烧录 ASS 字幕 + NVENC 硬件加速。"""
+    from storyvision.core.editors.assemble import video_encode_args
+
     dst.parent.mkdir(parents=True, exist_ok=True)
     vf = (
         f"scale={out_width}:{out_height}:flags=lanczos:force_original_aspect_ratio=increase,"
@@ -130,16 +133,24 @@ def upscale_video(
         + (f",noise=alls={grain}:allf=t+u" if grain > 0 else "")
         + ",setsar=1"
     )
-    cmd = [
-        "ffmpeg", "-y", "-v", "error", "-i", str(src),
-        "-vf", vf,
-        "-c:v", "libx264", "-preset", preset, "-crf", str(crf),
-        "-pix_fmt", "yuv420p",
-    ]
+    if ass_path and Path(ass_path).exists():
+        esc = str(ass_path).replace("\\", "/").replace(":", r"\:")
+        vf += f",ass='{esc}'"
+    vargs = video_encode_args(crf=crf, preset=preset, width=out_width, height=out_height)
+    cmd = ["ffmpeg", "-y", "-v", "error", "-i", str(src), "-vf", vf, *vargs]
     if fps:
         cmd += ["-r", str(fps)]
     cmd += ["-c:a", "copy", "-movflags", "+faststart", str(dst)]
     p = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=3600)
+    if (p.returncode != 0 or not dst.exists()) and "h264_nvenc" in cmd:
+        cmd_cpu = [
+            "ffmpeg", "-y", "-v", "error", "-i", str(src), "-vf", vf,
+            "-c:v", "libx264", "-preset", preset, "-crf", str(crf), "-pix_fmt", "yuv420p",
+        ]
+        if fps:
+            cmd_cpu += ["-r", str(fps)]
+        cmd_cpu += ["-c:a", "copy", "-movflags", "+faststart", str(dst)]
+        p = subprocess.run(cmd_cpu, capture_output=True, text=True, errors="replace", timeout=3600)
     if p.returncode != 0 or not dst.exists():
         raise RuntimeError(f"超分失败：{(p.stderr or '')[-800:]}")
     return dst

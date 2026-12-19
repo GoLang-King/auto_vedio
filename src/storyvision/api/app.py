@@ -36,7 +36,10 @@ app = FastAPI(title="StoryVision", version="1.0.0")
 
 _jobs: dict[str, dict[str, Any]] = {}
 _lock = threading.Lock()
-_workers = ThreadPoolExecutor(max_workers=1, thread_name_prefix="storyvision")
+# 4 并发工作池（参考片分析、LLM 规划与 FFmpeg 素材剪辑互不阻塞）；Tela GPU 阶段由 _gpu_lock 严格串行避免抢占 8GB 显存
+_workers = ThreadPoolExecutor(max_workers=4, thread_name_prefix="storyvision")
+_io_workers = _workers
+_gpu_lock = threading.Lock()
 
 
 @app.on_event("startup")
@@ -135,13 +138,13 @@ class MaterialTask(BaseModel):
     style_route: str = "auto"
     style_notes: str = Field(default="", max_length=3500)
     media_bin: str = ""
-    audio_mode: Literal["auto", "track", "original"] = "auto"
+    audio_mode: Literal["auto", "track", "original", "mix"] = "auto"
     music_id: str = Field(default="", max_length=32)
-    media_clip_ids: list[str] = Field(default_factory=list, max_length=12)
-    aspect: Literal["9:16", "16:9", "1:1"] = "9:16"
-    selected_segments: list[MaterialSegment] = Field(default_factory=list, max_length=12)
+    media_clip_ids: list[str] = Field(default_factory=list, max_length=48)
+    aspect: Literal["9:16", "16:9", "1:1", "16:9-hd", "9:16-hd"] = "9:16"
+    selected_segments: list[MaterialSegment] = Field(default_factory=list, max_length=60)
     dewatermark: bool = True
-    target_duration_s: float | None = Field(default=None, ge=3, le=300)
+    target_duration_s: float | None = Field(default=None, ge=3, le=600)
 
 
 def _run_material(task_id: str, body: MaterialTask) -> None:
@@ -162,6 +165,10 @@ def _run_material(task_id: str, body: MaterialTask) -> None:
             style = {**(style or {}), "style_route": route_context(body.style_route)}
         audio = audio_selection(body.audio_mode, body.music_id)
 
+        def _mat_progress(pct: int, msg: str) -> None:
+            with _lock:
+                _jobs[task_id].update(progress_pct=pct, phase=msg, updated_at=time.time())
+
         def _scale_plan_duration(plan_obj):
             if not body.target_duration_s or not plan_obj.beats:
                 return plan_obj
@@ -171,7 +178,7 @@ def _run_material(task_id: str, body: MaterialTask) -> None:
                 return plan_obj
             ratio = want / cur
             for b in plan_obj.beats:
-                new_sec = round(max(1.2, min(30.0, float(b.seconds) * ratio)), 2)
+                new_sec = round(max(1.2, min(60.0, float(b.seconds) * ratio)), 2)
                 b.seconds = new_sec
                 if b.start_s is not None:
                     b.end_s = round(b.start_s + new_sec, 2)
@@ -203,19 +210,25 @@ def _run_material(task_id: str, body: MaterialTask) -> None:
                 height=int(rec.get("height") or 0), duration=float(rec.get("duration") or 0),
                 keywords=snippet[:500],
             ))
-        width, height = {"9:16": (480, 864), "16:9": (864, 480), "1:1": (640, 640)}[body.aspect]
+        width, height = {
+            "9:16": (480, 864), "16:9": (864, 480), "1:1": (640, 640),
+            "16:9-hd": (1920, 1080), "9:16-hd": (1080, 1920),
+        }[body.aspect]
         if extra_assets:
             # Downloaded movie clips selected in the UI become the edit source; each becomes one beat.
+            # For music montages (audio_mode in {"track", "mix"}), keep frames clean instead of burning
+            # raw VLM shot descriptions as subtitles.
+            is_music_montage = audio["audio_mode"] in {"track", "mix"}
             available_media = [
                 {"id": f"X{i:02}", "title": asset.title, "keywords": asset.keywords,
-                 "caption_zh": str(movie_source.resolve_clip(body.media_clip_ids[i - 1]).get("snippet") or "")[:60]}
+                 "caption_zh": "" if is_music_montage else str(movie_source.resolve_clip(body.media_clip_ids[i - 1]).get("snippet") or "")[:60]}
                 for i, asset in enumerate(extra_assets, 1)
             ]
             plan = make_brief(len(extra_assets), available_media)
             report = edit_material(
                 plan, wd, local=None, own=body.own, commons=False, width=width, height=height, reference_style=style,
                 extra_assets=extra_assets, audio_mode=audio["audio_mode"], bgm_path=audio["bgm_path"],
-                dewatermark=True,
+                dewatermark=body.dewatermark, progress_cb=_mat_progress,
             )
         elif body.selected_segments:
             from storyvision.core.pipeline.material_edit import Beat, EditBrief
@@ -224,7 +237,7 @@ def _run_material(task_id: str, body: MaterialTask) -> None:
                 Beat(
                     query=(seg.caption or seg.file)[:120],
                     caption=seg.caption[:120],
-                    seconds=max(0.8, min(30.0, round(seg.end - seg.start, 3))),
+                    seconds=max(0.8, min(60.0, round(seg.end - seg.start, 3))),
                     source_file=Path(seg.file).name,
                     start_s=seg.start,
                     end_s=seg.end,
@@ -232,12 +245,10 @@ def _run_material(task_id: str, body: MaterialTask) -> None:
                 for seg in body.selected_segments
             ]
             plan = _scale_plan_duration(EditBrief(title=body.topic.strip(), beats=beats))
-            with _lock:
-                _jobs[task_id].update(phase="正在去水印、调色拼接、配乐与质检…", progress_pct=55, updated_at=time.time())
             report = edit_material(
                 plan, wd, local=local, own=body.own, commons=False, width=width, height=height, reference_style=style,
                 audio_mode=audio["audio_mode"], bgm_path=audio["bgm_path"],
-                dewatermark=body.dewatermark,
+                dewatermark=body.dewatermark, progress_cb=_mat_progress,
             )
         else:
             local = Path(body.library) if body.library else None
@@ -256,7 +267,7 @@ def _run_material(task_id: str, body: MaterialTask) -> None:
             report = edit_material(
                 plan, wd, local=local, own=body.own, commons=body.commons, width=width, height=height, reference_style=style,
                 audio_mode=audio["audio_mode"], bgm_path=audio["bgm_path"],
-                dewatermark=body.dewatermark,
+                dewatermark=body.dewatermark, progress_cb=_mat_progress,
             )
     except Exception as e:
         with _lock:
@@ -334,9 +345,25 @@ def material_detail(task_id: str) -> dict:
     now = time.time()
     started_at = float(info.get("started_at") or now)
     elapsed_s = max(0.0, round(now - started_at, 1)) if status in {"queued", "running"} else 0.0
-    est = max(12.0, 4.0 * max(2, len(raw_req.get("selected_segments") or []) or 3))
-    pct = 100 if report else (min(92, max(int(info.get("progress_pct") or 10), int(elapsed_s / est * 90))) if status in {"queued", "running"} else 0)
-    eta_s = max(2, int(round(max(2.0, est - elapsed_s)))) if status in {"queued", "running"} else 0
+    n_items = len(raw_req.get("media_clip_ids") or []) or len(raw_req.get("selected_segments") or []) or 3
+    est = max(14.0, 6.0 * n_items)
+    raw_pct = int(info.get("progress_pct") or 10)
+    if report:
+        pct = 100
+    elif status in {"queued", "running"}:
+        # Trust real per-clip progress callback instead of letting dummy elapsed time jump ahead!
+        pct = min(96, raw_pct) if raw_pct >= 18 else min(35, max(raw_pct, int(elapsed_s / est * 35)))
+    else:
+        pct = 0
+    if status in {"queued", "running"}:
+        if raw_pct >= 20 and elapsed_s >= 4.0:
+            est_from_rate = elapsed_s * (100 - raw_pct) / max(10, raw_pct)
+            eta_s = int(round(est_from_rate)) if est_from_rate >= 4 else -1
+        else:
+            rem_est = est - elapsed_s
+            eta_s = int(round(rem_est)) if rem_est >= 4 else -1
+    else:
+        eta_s = 0
     return {**info, "report": report, "edl": edl,
             "target_duration_s": raw_req.get("target_duration_s"),
             "progress": {"active": status in {"queued", "running"}, "pct": pct, "elapsed_s": elapsed_s, "eta_s": eta_s,

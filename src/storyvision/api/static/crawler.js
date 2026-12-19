@@ -87,10 +87,47 @@
     novel: { music: null, musicMode: "auto", musicMeta: null, results: [], current: null, detail: null, detailToken: 0, jobToken: 0 },
     edit: {
       music: null, musicMode: "original", musicMeta: null,
-      movie: null, movieJobId: "", movieDownloaded: null, movieToken: 0,
-      clips: new Map(), clipResult: null, clipToken: 0,
+      movie: null, movieJobId: "", movieDownloaded: null, movieDownloadJobId: "", movieDownloadState: null, movieResults: null, movieToken: 0,
+      clips: new Map(), clipResult: null, clipSearchJobId: "", clipToken: 0,
     },
   };
+  const CRAWL_EDIT_KEY = "storyvision.crawler.edit.v1";
+  const CRAWL_NOVEL_KEY = "storyvision.crawler.novel.v1";
+  let _crawlSaveTimer = null;
+  function saveCrawlerStateNow() {
+    try {
+      const editData = {
+        movieQ: $("edit-movie-q")?.value || "",
+        movieResults: state.edit.movieResults || null,
+        movie: state.edit.movie || null,
+        movieJobId: state.edit.movieJobId || "",
+        movieDownloaded: state.edit.movieDownloaded || null,
+        movieDownloadJobId: state.edit.movieDownloadJobId || "",
+        movieDownloadState: state.edit.movieDownloadState || null,
+        characterPrompt: $("edit-character-prompt")?.value || "",
+        clipSearchJobId: state.edit.clipSearchJobId || "",
+        clipResult: state.edit.clipResult || null,
+        selectedClipIds: Array.from(state.edit.clips.keys()),
+        musicQ: $("edit-music-q")?.value || "",
+        music: state.edit.music || null,
+        musicMode: state.edit.musicMode || "original",
+        savedAt: Date.now(),
+      };
+      localStorage.setItem(CRAWL_EDIT_KEY, JSON.stringify(editData));
+      const novelData = {
+        novelQ: $("novel-q")?.value || "",
+        musicQ: $("novel-music-q")?.value || "",
+        music: state.novel.music || null,
+        musicMode: state.novel.musicMode || "auto",
+        savedAt: Date.now(),
+      };
+      localStorage.setItem(CRAWL_NOVEL_KEY, JSON.stringify(novelData));
+    } catch (_) {}
+  }
+  function scheduleSaveCrawlerState() {
+    clearTimeout(_crawlSaveTimer);
+    _crawlSaveTimer = setTimeout(saveCrawlerStateNow, 120);
+  }
   const MUSIC_SOURCES = [
     { key: "netease", label: "网易云音乐" }, { key: "qq", label: "QQ音乐" },
     { key: "soda", label: "汽水音乐" }, { key: "bilibili", label: "哔哩哔哩" },
@@ -98,7 +135,7 @@
 
   // ------------------------------------------------------------------ music
   function modeLabel(mode) {
-    return { auto: "自动配乐", track: "使用所选配乐", original: "不配乐 · 保留原声" }[mode] || mode;
+    return { auto: "自动配乐", track: "仅用所选配乐", mix: "保留原声 + 所选配乐（混音）", original: "不配乐 · 保留原声" }[mode] || mode;
   }
   function currentMode(prefix) {
     const checked = document.querySelector(`input[name="${prefix}-audio-mode"]:checked`);
@@ -123,6 +160,7 @@
       radio.addEventListener("change", () => {
         state[prefix].musicMode = currentMode(prefix);
         renderSelectedMusic(prefix);
+        scheduleSaveCrawlerState();
       });
     });
     state[prefix].musicMode = currentMode(prefix);
@@ -207,12 +245,14 @@
         album: item.album || "", duration: item.duration || 0, cover: item.cover || "", extra: item.extra || {},
       } });
       state[prefix].music = rec;
-      const radio = document.querySelector(`input[name="${prefix}-audio-mode"][value="track"]`);
+      const nextMode = prefix === "edit" ? "mix" : "track";
+      const radio = document.querySelector(`input[name="${prefix}-audio-mode"][value="${nextMode}"]`);
       if (radio) radio.checked = true;
-      state[prefix].musicMode = "track";
+      state[prefix].musicMode = nextMode;
       setStatus(`${prefix}-music-status`, `已下载并选用：${rec.name}${rec.artist ? " · " + rec.artist : ""}${rec.note ? "（" + rec.note + "）" : ""}`);
       renderMusicResults(prefix);
       renderSelectedMusic(prefix);
+      scheduleSaveCrawlerState();
     } catch (err) {
       button.disabled = false; button.textContent = old;
       setStatus(`${prefix}-music-status`, err.message, "error");
@@ -235,7 +275,7 @@
     main.append(make("div", "crawl-selected-title", `已选配乐：${music.name}${music.artist ? " — " + music.artist : ""}`));
     main.append(make("div", "crawl-selected-meta", `${music.source_label || sourceLabel(music.source)} · ${fmtDuration(music.duration)} · ${fmtMB(music.bytes)}${music.ext ? " · " + String(music.ext).toUpperCase() : ""}`));
     if (music.note) main.append(make("div", "crawl-warning", music.note));
-    if (mode !== "track") main.append(make("div", "crawl-warning", `当前模式为“${modeLabel(mode)}”，所选配乐不会进入成片；如需使用请切换到“使用所选配乐”。`));
+    if (mode !== "track" && mode !== "mix") main.append(make("div", "crawl-warning", `当前模式为“${modeLabel(mode)}”，所选配乐不会进入成片；如需使用请切换到“保留原声 + 所选配乐（混音）”或“仅用所选配乐”。`));
     panel.append(main);
     const actions = make("div", "crawl-selected-actions");
     const link = make("a", "", "下载音频");
@@ -250,6 +290,7 @@
       setStatus(`${prefix}-music-status`, "已移除所选配乐。");
       renderMusicResults(prefix);
       renderSelectedMusic(prefix);
+      scheduleSaveCrawlerState();
     });
     actions.append(link, remove);
     panel.append(actions);
@@ -259,14 +300,14 @@
   function getAudio(prefix) {
     const mode = currentMode(prefix);
     const music = state[prefix].music;
-    if (mode === "track" && !music) {
+    if ((mode === "track" || mode === "mix") && !music) {
       throw Error("请先在配乐搜索结果中选用一首音乐，或切换为“不配乐/自动配乐”。");
     }
-    return { audio_mode: mode, music_id: mode === "track" && music ? music.music_id : "" };
+    return { audio_mode: mode, music_id: (mode === "track" || mode === "mix") && music ? music.music_id : "" };
   }
   function applyAudioConfig(prefix, audio) {
     if (!audio) return;
-    const mode = ["auto", "track", "original"].includes(audio.audio_mode) ? audio.audio_mode : currentMode(prefix);
+    const mode = ["auto", "track", "original", "mix"].includes(audio.audio_mode) ? audio.audio_mode : currentMode(prefix);
     const radio = document.querySelector(`input[name="${prefix}-audio-mode"][value="${mode}"]`);
     if (radio) radio.checked = true;
     state[prefix].musicMode = mode;
@@ -551,6 +592,7 @@
       const res = await api("/api/crawler/movies/search?q=" + encodeURIComponent(q) + "&limit=8");
       state.edit.movieResults = res;
       renderMovieResults(res);
+      scheduleSaveCrawlerState();
     } catch (err) {
       setStatus("edit-movie-status", err.message, "error");
     } finally {
@@ -586,13 +628,21 @@
       if (item.description) main.append(make("div", "crawl-row-desc", item.description));
       row.append(main);
       const actions = make("div", "crawl-row-actions");
-      const download = make("button", "crawl-primary", "下载完整版");
-      download.type = "button";
-      download.addEventListener("click", () => selectEditMovie(item, true));
+      if (item.local_job_id) {
+        const useCached = make("button", "crawl-primary", "使用本机缓存完整版");
+        useCached.type = "button";
+        useCached.addEventListener("click", () => selectEditMovie(item, false, item.local_job_id));
+        actions.append(useCached);
+      } else {
+        const download = make("button", "crawl-primary", "下载完整版");
+        download.type = "button";
+        download.addEventListener("click", () => selectEditMovie(item, true));
+        actions.append(download);
+      }
       const clipOnly = make("button", "", "仅找片段");
       clipOnly.type = "button";
       clipOnly.addEventListener("click", () => selectEditMovie(item, false));
-      actions.append(download, clipOnly);
+      actions.append(clipOnly);
       row.append(actions);
       box.append(row);
     });
@@ -610,8 +660,8 @@
     main.append(make("div", "crawl-selected-meta", bits));
     const downloaded = state.edit.movieDownloaded;
     if (state.edit.movieJobId && downloaded) {
-      const extra = downloaded.subtitles ? "已获取字幕，将优先用字幕定位角色片段。" : "完整片没有可用字幕，将改用平台片段检索。";
-      main.append(make("div", "crawl-status", `完整版已下载：${fmtMB(downloaded.size_bytes)} · ${fmtDuration(downloaded.duration_s)} · ${extra}`));
+      const extra = downloaded.subtitles ? "已获取字幕，将优先用字幕定位角色片段。" : "将直接使用多模态视觉模型在原片中定位多角色高清镜头（绝不丢弃原片）。";
+      main.append(make("div", "crawl-status", `完整版已就绪：${fmtMB(downloaded.size_bytes)} · ${fmtDuration(downloaded.duration_s)} · ${extra}`));
     } else if (state.edit.movieDownloadState && state.edit.movieDownloadState.status === "running") {
       const ui = progressBox("正在下载完整版电影");
       paintProgress(ui, "正在下载完整版电影", state.edit.movieDownloadState);
@@ -624,14 +674,19 @@
     }
     panel.append(main);
   }
-  function selectEditMovie(item, download) {
+  function selectEditMovie(item, download, cachedJobId = "") {
     state.edit.movie = item;
-    state.edit.movieJobId = "";
-    state.edit.movieDownloaded = null;
-    state.edit.movieDownloadState = null;
+    state.edit.movieJobId = cachedJobId || "";
+    state.edit.movieDownloaded = cachedJobId ? {
+      job_id: cachedJobId, title: item.title, size_bytes: item.local_size_bytes || 0,
+      duration_s: item.local_duration_s || item.duration || 0, subtitles: false,
+    } : null;
+    state.edit.movieDownloadJobId = "";
+    state.edit.movieDownloadState = cachedJobId ? { status: "done", progress: 100, message: "命中本机缓存完整版" } : null;
     state.edit.movieToken++;
     state.edit.clips.clear();
     state.edit.clipResult = null;
+    state.edit.clipSearchJobId = "";
     state.edit.clipToken++;
     $("edit-clip-results").replaceChildren();
     $("edit-clip-notes").replaceChildren();
@@ -641,12 +696,38 @@
     clipPanel.hidden = false;
     $("edit-character-prompt").focus();
     renderSelectedMovie();
-    if (download) downloadEditMovie(item);
+    scheduleSaveCrawlerState();
+    if (download && !cachedJobId) downloadEditMovie(item);
+  }
+  async function watchMovieDownloadJob(jobId, token, item) {
+    const isCurrent = () => token === state.edit.movieToken && state.edit.movie === item;
+    try {
+      const job = await waitJob(jobId, (j) => {
+        if (!isCurrent()) return;
+        state.edit.movieDownloadState = { status: j.status, progress: j.progress, message: j.message || "" };
+        renderSelectedMovie();
+        scheduleSaveCrawlerState();
+      }, isCurrent);
+      if (!job || !isCurrent()) return;
+      state.edit.movieDownloaded = job.result;
+      state.edit.movieJobId = job.result.job_id;
+      state.edit.movieDownloadJobId = "";
+      state.edit.movieDownloadState = { status: "done", progress: 100, message: "完成" };
+      renderSelectedMovie();
+      scheduleSaveCrawlerState();
+    } catch (err) {
+      if (!isCurrent()) return;
+      state.edit.movieDownloadJobId = "";
+      state.edit.movieDownloadState = { status: "failed", progress: 0, message: "", error: err.message };
+      renderSelectedMovie();
+      scheduleSaveCrawlerState();
+    }
   }
   async function downloadEditMovie(item) {
     const token = ++state.edit.movieToken;
     state.edit.movieDownloadState = { status: "running", progress: 2, message: "正在创建下载任务…" };
     renderSelectedMovie();
+    scheduleSaveCrawlerState();
     const isCurrent = () => token === state.edit.movieToken && state.edit.movie === item;
     try {
       const created = await api("/api/crawler/movies/download", { method: "POST", data: {
@@ -662,20 +743,39 @@
         year: item.year || "",
         stream_candidates: item.stream_candidates || [],
       } });
-      const job = await waitJob(created.job_id, (j) => {
-        if (!isCurrent()) return;
-        state.edit.movieDownloadState = { status: j.status, progress: j.progress, message: j.message || "" };
-        renderSelectedMovie();
-      }, isCurrent);
-      if (!job || !isCurrent()) return;
-      state.edit.movieDownloaded = job.result;
-      state.edit.movieJobId = job.result.job_id;
-      state.edit.movieDownloadState = { status: "done", progress: 100, message: "完成" };
-      renderSelectedMovie();
+      if (!isCurrent()) return;
+      state.edit.movieDownloadJobId = created.job_id;
+      scheduleSaveCrawlerState();
+      await watchMovieDownloadJob(created.job_id, token, item);
     } catch (err) {
       if (!isCurrent()) return;
+      state.edit.movieDownloadJobId = "";
       state.edit.movieDownloadState = { status: "failed", progress: 0, message: "", error: err.message };
       renderSelectedMovie();
+      scheduleSaveCrawlerState();
+    }
+  }
+  async function watchClipSearchJob(jobId, token) {
+    const button = $("edit-clip-search-btn");
+    const isCurrent = () => token === state.edit.clipToken;
+    if (button) button.disabled = true;
+    try {
+      const job = await waitJob(jobId, (j) => {
+        if (!isCurrent()) return;
+        setStatus("edit-clip-status", `${j.message || "处理中"}${j.progress != null ? " · " + j.progress + "%" : ""}`);
+      }, isCurrent);
+      if (!job || !isCurrent()) return;
+      state.edit.clipSearchJobId = "";
+      state.edit.clipResult = job.result;
+      renderClipResults(job.result);
+      scheduleSaveCrawlerState();
+    } catch (err) {
+      if (!isCurrent()) return;
+      state.edit.clipSearchJobId = "";
+      setStatus("edit-clip-status", err.message, "error");
+      scheduleSaveCrawlerState();
+    } finally {
+      if (isCurrent() && button) button.disabled = false;
     }
   }
   async function startClipSearch() {
@@ -685,7 +785,7 @@
     }
     const promptEl = $("edit-character-prompt"), button = $("edit-clip-search-btn");
     const prompt = promptEl.value.trim();
-    if (!prompt) { setStatus("edit-clip-status", "请输入要寻找的角色/动作描述，例如“找小丑在阶梯上跳舞的片段”。", "error"); promptEl.focus(); return; }
+    if (!prompt) { setStatus("edit-clip-status", "请输入要寻找的角色/动作描述，例如“找韦布、于城、黄玲的镜头”。", "error"); promptEl.focus(); return; }
     const token = ++state.edit.clipToken;
     state.edit.clips.clear();
     state.edit.clipResult = null;
@@ -693,30 +793,28 @@
     $("edit-clip-results").replaceChildren();
     $("edit-clip-notes").replaceChildren();
     button.disabled = true;
-    setStatus("edit-clip-status", "正在根据提示词查找角色片段…");
+    setStatus("edit-clip-status", "正在根据提示词定位电影原片角色片段…");
     const isCurrent = () => token === state.edit.clipToken;
     try {
       const created = await api("/api/crawler/movies/clips", { method: "POST", data: {
-        movie_job_id: state.edit.movieJobId || "", movie: state.edit.movie, prompt, limit: 4,
+        movie_job_id: state.edit.movieJobId || "", movie: state.edit.movie, prompt, limit: 12,
       } });
-      const job = await waitJob(created.job_id, (j) => {
-        if (!isCurrent()) return;
-        setStatus("edit-clip-status", `${j.message || "处理中"}${j.progress != null ? " · " + j.progress + "%" : ""}`);
-      }, isCurrent);
-      if (!job || !isCurrent()) return;
-      state.edit.clipResult = job.result;
-      renderClipResults(job.result);
+      if (!isCurrent()) return;
+      state.edit.clipSearchJobId = created.job_id;
+      scheduleSaveCrawlerState();
+      await watchClipSearchJob(created.job_id, token);
     } catch (err) {
       if (!isCurrent()) return;
+      state.edit.clipSearchJobId = "";
       setStatus("edit-clip-status", err.message, "error");
-    } finally {
-      if (isCurrent()) button.disabled = false;
+      button.disabled = false;
+      scheduleSaveCrawlerState();
     }
   }
   function renderClipResults(result) {
     const box = $("edit-clip-results"), notes = $("edit-clip-notes");
     box.replaceChildren(); notes.replaceChildren();
-    const strategy = { subtitle: "完整版字幕定位", bilibili: "B站片段检索", none: "未找到片段" }[result.strategy] || result.strategy;
+    const strategy = { subtitle: "完整版字幕定位", movie_vlm: "电影原片 · 视觉模型多角色定位", bilibili: "B站多角色均衡检索", none: "未找到片段" }[result.strategy] || result.strategy;
     const terms = (result.terms || result.chunks || []).join(" / ");
     setStatus("edit-clip-status", `${strategy} · 找到 ${result.clips.length} 段${terms ? " · 关键词：" + terms : ""}`, result.clips.length ? "" : "warn");
     for (const note of (result.notes || [])) notes.append(make("div", "crawl-status crawl-warning", note));
@@ -740,7 +838,7 @@
       });
       card.append(video);
       card.append(make("div", "clip-card-title", clip.title));
-      const meta = [clip.source_label, clip.duration ? fmtDuration(clip.duration) : "", clip.start_text && clip.source === "subtitle" ? `${clip.start_text}–${clip.end_text || ""}` : "", clip.uploader || ""].filter(Boolean).join(" · ");
+      const meta = [clip.source_label, clip.duration ? fmtDuration(clip.duration) : "", clip.start_text && ["subtitle", "movie_vlm"].includes(clip.source) ? `${clip.start_text}–${clip.end_text || ""}` : "", clip.uploader || ""].filter(Boolean).join(" · ");
       card.append(make("div", "clip-card-meta", meta));
       if (clip.snippet) card.append(make("div", "clip-card-snippet", clip.snippet));
       const actions = make("div", "clip-card-actions");
@@ -754,6 +852,7 @@
           $("topic").value = `${state.edit.movie ? state.edit.movie.title : (result.movie && result.movie.title) || ""} · 角色片段`.replace(/^ · /, "");
         }
         renderClipSelection();
+        scheduleSaveCrawlerState();
       });
       label.append(checkbox, make("span", "", "加入剪辑素材"));
       const link = make("a", "", "下载 MP4");
@@ -788,11 +887,80 @@
   initMusic("edit");
   initNovel();
   initEdit();
+  for (const id of ["edit-movie-q", "edit-character-prompt", "edit-music-q", "novel-q", "novel-music-q"]) {
+    if ($(id)) $(id).addEventListener("input", scheduleSaveCrawlerState);
+  }
+  window.addEventListener("pagehide", saveCrawlerStateNow);
+  document.querySelectorAll("header nav a, aside.side a.side-link").forEach((a) => a.addEventListener("click", saveCrawlerStateNow));
+
+  (function restoreCrawlerState() {
+    try {
+      const editSaved = JSON.parse(localStorage.getItem(CRAWL_EDIT_KEY) || "null");
+      if (editSaved && $("edit-movie-q")) {
+        if (editSaved.movieQ) $("edit-movie-q").value = editSaved.movieQ;
+        if (editSaved.characterPrompt && $("edit-character-prompt")) $("edit-character-prompt").value = editSaved.characterPrompt;
+        if (editSaved.musicQ && $("edit-music-q")) $("edit-music-q").value = editSaved.musicQ;
+        if (editSaved.music) {
+          state.edit.music = editSaved.music;
+        }
+        if (editSaved.musicMode) {
+          const r = document.querySelector(`input[name="edit-audio-mode"][value="${editSaved.musicMode}"]`);
+          if (r) r.checked = true;
+          state.edit.musicMode = editSaved.musicMode;
+        }
+        renderSelectedMusic("edit");
+        if (editSaved.movieResults) {
+          state.edit.movieResults = editSaved.movieResults;
+          renderMovieResults(editSaved.movieResults);
+        }
+        if (editSaved.movie) {
+          state.edit.movie = editSaved.movie;
+          state.edit.movieJobId = editSaved.movieJobId || "";
+          state.edit.movieDownloaded = editSaved.movieDownloaded || null;
+          state.edit.movieDownloadJobId = editSaved.movieDownloadJobId || "";
+          state.edit.movieDownloadState = editSaved.movieDownloadState || null;
+          if ($("edit-clip-panel")) $("edit-clip-panel").hidden = false;
+          renderSelectedMovie();
+          if (state.edit.movieDownloadJobId && state.edit.movieDownloadState?.status === "running") {
+            const tok = ++state.edit.movieToken;
+            watchMovieDownloadJob(state.edit.movieDownloadJobId, tok, state.edit.movie);
+          }
+        }
+        if (editSaved.clipResult && Array.isArray(editSaved.clipResult.clips)) {
+          state.edit.clipResult = editSaved.clipResult;
+          const wanted = new Set(editSaved.selectedClipIds || []);
+          for (const c of editSaved.clipResult.clips) {
+            if (wanted.has(c.clip_id)) state.edit.clips.set(c.clip_id, c);
+          }
+          renderClipResults(editSaved.clipResult);
+        }
+        if (editSaved.clipSearchJobId) {
+          state.edit.clipSearchJobId = editSaved.clipSearchJobId;
+          const tok = ++state.edit.clipToken;
+          watchClipSearchJob(editSaved.clipSearchJobId, tok);
+        }
+      }
+      const novelSaved = JSON.parse(localStorage.getItem(CRAWL_NOVEL_KEY) || "null");
+      if (novelSaved && $("novel-q")) {
+        if (novelSaved.novelQ) $("novel-q").value = novelSaved.novelQ;
+        if (novelSaved.musicQ && $("novel-music-q")) $("novel-music-q").value = novelSaved.musicQ;
+        if (novelSaved.music) state.novel.music = novelSaved.music;
+        if (novelSaved.musicMode) {
+          const r = document.querySelector(`input[name="novel-audio-mode"][value="${novelSaved.musicMode}"]`);
+          if (r) r.checked = true;
+          state.novel.musicMode = novelSaved.musicMode;
+        }
+        renderSelectedMusic("novel");
+      }
+    } catch (_) {}
+  })();
+
   window.StoryCrawler = {
     novelAudio: () => getAudio("novel"),
     editPayload,
-    applyNovelAudio: (audio) => applyAudioConfig("novel", audio),
-    applyEditAudio: (audio) => applyAudioConfig("edit", audio),
+    applyNovelAudio: (audio) => { applyAudioConfig("novel", audio); scheduleSaveCrawlerState(); },
+    applyEditAudio: (audio) => { applyAudioConfig("edit", audio); scheduleSaveCrawlerState(); },
     clipCount: () => state.edit.clips.size,
+    saveNow: saveCrawlerStateNow,
   };
 })();

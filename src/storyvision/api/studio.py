@@ -129,6 +129,18 @@ def _analyze_ref_url(path: Path, body: "ReferenceURLInput"):
         candidates = [u.strip() for u in ([body.stream_url, *body.stream_urls] if body.stream_url else body.stream_urls)
                       if isinstance(u, str) and re.match(r"^https?://", u.strip(), re.I)]
         candidates = list(dict.fromkeys(candidates))
+        # Direct Douyin share/video URLs without pre-resolved stream_urls:
+        # resolve via anonymous H5 ttwid direct stream first so no login cookies are required!
+        if not candidates and "douyin" in (body.source + body.url).lower():
+            try:
+                from storyvision.adapters.crawlers import douyin
+                resolved = douyin.resolve_url(body.url)
+                candidates = [u.strip() for u in (resolved.get("stream_urls") or [])
+                              if isinstance(u, str) and re.match(r"^https?://", u.strip(), re.I)]
+                if resolved.get("title") and not body.title:
+                    body = body.model_copy(update={"title": str(resolved["title"])[:200]})
+            except Exception as exc_res:
+                direct_errors = str(exc_res)[:160]
         if candidates:
             try:
                 downloaded = download_media(
@@ -228,9 +240,13 @@ async def upload_reference(request: Request, vision: bool = False):
 @router.post("/api/references/from-url", status_code=202)
 def upload_reference_from_url(body: ReferenceURLInput):
     from storyvision.api.app import _workers
+    from storyvision.adapters.crawlers.base import extract_url
 
-    if not re.match(r"^https?://", body.url.strip(), re.I):
+    link = extract_url(body.url)
+    if not link:
         raise HTTPException(422, "参考视频链接无效")
+    if link != body.url.strip():
+        body = body.model_copy(update={"url": link})
     rid = "v" + uuid4().hex[:16]
     path = _root() / "_references" / rid
     path.mkdir(parents=True, mode=0o700)
@@ -340,10 +356,13 @@ def auto_director_brief(body: DirectorBriefInput):
 
 @router.get("/api/workflow/comfy")
 def comfy_workflow_catalog():
-    """返回 ComfyUI 桥接状态、内建工作流预设与视觉增强补丁目录。"""
+    """返回 ComfyUI 桥接状态、实时 HTTP API 探测、内建工作流预设与视觉增强补丁目录。"""
+    from storyvision.core.workflow.comfy_runner import probe_comfy_server
     from storyvision.core.workflow.visual_patches import probe_comfyui_bridge
 
-    return probe_comfyui_bridge()
+    data = probe_comfyui_bridge()
+    data["comfy_api"] = probe_comfy_server()
+    return data
 
 
 @router.post("/api/workflow/import")
@@ -379,11 +398,12 @@ class PlanInput(BaseModel):
     profile: Literal["480p", "720p", "1080p"] = "480p"
     quality: Literal["standard", "detail"] = "standard"
     budget_cny: float | None = Field(default=None, ge=0)
-    audio_mode: Literal["auto", "track", "original"] = "auto"
+    audio_mode: Literal["auto", "track", "original", "mix"] = "auto"
     music_id: str = Field(default="", max_length=32)
     workflow_preset: str = Field(default="none", max_length=40)
     visual_patches: list[str] = Field(default_factory=list, max_length=8)
-    target_duration_s: float | None = Field(default=None, ge=3, le=300)
+    target_duration_s: float | None = Field(default=None, ge=3, le=600)
+    render_mode: Literal["hybrid", "tela_full", "fast_25d"] = "hybrid"
 
 
 class PromptEdit(BaseModel):
@@ -393,8 +413,8 @@ class PromptEdit(BaseModel):
 
 class StageInput(BaseModel):
     stage: Literal["keyframes", "clips", "export"]
-    prompts: dict[str, PromptEdit] = Field(default_factory=dict, max_length=12)
-    audio_mode: Literal["auto", "track", "original"] | None = None
+    prompts: dict[str, PromptEdit] = Field(default_factory=dict, max_length=60)
+    audio_mode: Literal["auto", "track", "original", "mix"] | None = None
     music_id: str = Field(default="", max_length=32)
 
 
@@ -645,19 +665,28 @@ def _studio_progress(state: dict, plan: dict | None, detail: dict) -> dict:
     stages = detail.get("stages") or []
 
     if status == "planning":
-        # 导演分析通常 35–75s，依据 phase 文本动态推算百分比与 ETA
-        if "导演要求" in phase:
-            pct, est_total = 15, 55.0
+        # 排队阶段绝不伪造递增百分比
+        if phase == "排队":
+            return {
+                "active": True, "pct": 5, "elapsed_s": elapsed_s, "eta_s": -1,
+                "heartbeat_age_s": hb_age, "alive": alive, "detail": "排队中，即将启动导演分析…",
+            }
+        # 导演分析（长片分幕可达 90-180s），依据 phase 与目标镜数动态估算，超预估不抖动回 2s
+        if "分幕" in phase:
+            pct, est_total = 28, 120.0
+        elif "导演要求" in phase:
+            pct, est_total = 12, 55.0
         elif "第一轮" in phase:
-            pct, est_total = 32, 65.0
+            pct, est_total = 25, 65.0
         elif "第二轮" in phase or "摄影" in phase or "美术" in phase or "镜头" in phase:
-            pct, est_total = 62, 75.0
+            pct, est_total = 58, 85.0
         elif "复核" in phase or "校验" in phase:
-            pct, est_total = 86, 80.0
+            pct, est_total = 82, 95.0
         else:
             pct, est_total = 10, 55.0
-        pct = min(94, max(pct, int(min(92, elapsed_s / max(15.0, est_total) * 90))))
-        eta_s = max(3, int(round(max(est_total - elapsed_s, est_total * (100 - pct) / 100))))
+        pct = min(94, max(pct, int(min(92, elapsed_s / max(20.0, est_total) * 90))))
+        rem_est = est_total - elapsed_s
+        eta_s = int(round(rem_est)) if rem_est >= 5 else -1
         return {
             "active": True, "pct": pct, "elapsed_s": elapsed_s, "eta_s": eta_s,
             "heartbeat_age_s": hb_age, "alive": alive, "detail": phase or "正在分析剧本并编写分镜提示词",
@@ -667,36 +696,52 @@ def _studio_progress(state: dict, plan: dict | None, detail: dict) -> dict:
         total_items = max(1, len(chars) + len(scenes) + len(shots))
         done_items = len(assets.get("characters") or []) + len(assets.get("scenes") or []) + len(assets.get("keyframes") or [])
         done_items = min(done_items, total_items)
-        # 用已完成张数的实测均速或本机 RTX 4060 实测基准 24s/张 估算 ETA
         done_elapseds = [float(s["elapsed"]) for s in stages if s.get("stage") in {"character", "scene", "keyframe"} and s.get("status") == "done" and float(s.get("elapsed") or 0) > 1.0]
-        per_item = (sum(done_elapseds) / len(done_elapseds)) if done_elapseds else 24.0
+        per_item = (sum(done_elapseds[-6:]) / len(done_elapseds[-6:])) if done_elapseds else 26.0
         rem = max(0, total_items - done_items)
         pct = min(96, max(5, int(round(done_items / total_items * 95))))
-        eta_s = max(3, int(round(rem * per_item))) if rem else 4
+        eta_s = int(round(rem * per_item)) if rem > 0 else -1
         return {
             "active": True, "pct": pct, "elapsed_s": elapsed_s, "eta_s": eta_s,
             "heartbeat_age_s": hb_age, "alive": alive,
-            "detail": f"定妆/场景/关键帧 {done_items}/{total_items}（约 {round(per_item)}s/张）",
+            "detail": f"定妆/场景/关键帧 {done_items}/{total_items}（实测约 {round(per_item)}s/张）",
         }
 
     if phase == "clips":
         total_clips = max(1, len(shots))
         done_clips = min(total_clips, len(assets.get("clips") or []))
-        done_elapseds = [float(s["elapsed"]) for s in stages if s.get("stage") == "clip" and s.get("status") == "done" and float(s.get("elapsed") or 0) > 2.0]
-        per_clip = (sum(done_elapseds) / len(done_elapseds)) if done_elapseds else 32.0
+        done_elapseds = [float(s["elapsed"]) for s in stages if s.get("stage") == "clip" and s.get("status") == "done" and float(s.get("elapsed") or 0) > 0.3]
+        per_clip = (sum(done_elapseds[-6:]) / len(done_elapseds[-6:])) if done_elapseds else 28.0
         rem = max(0, total_clips - done_clips)
         pct = min(96, max(6, int(round(done_clips / total_clips * 95))))
-        eta_s = max(4, int(round(rem * per_clip))) if rem else 5
+        eta_s = int(round(rem * per_clip)) if rem > 0 else -1
         return {
             "active": True, "pct": pct, "elapsed_s": elapsed_s, "eta_s": eta_s,
             "heartbeat_age_s": hb_age, "alive": alive,
-            "detail": f"Tela + pi-H3 1.5 逐镜视频 {done_clips}/{total_clips}（约 {round(per_clip)}s/镜）",
+            "detail": f"逐镜视频渲染 {done_clips}/{total_clips}（实测均速约 {round(per_clip)}s/镜）",
         }
 
-    # export 阶段：通常 6–25s
-    est_export = max(10.0, 4.0 * max(1, len(shots)))
-    pct = min(95, max(12, int(round(min(92, elapsed_s / est_export * 92)))))
-    eta_s = max(2, int(round(max(2.0, est_export - elapsed_s))))
+    # export 阶段：优先使用 production.py 写入的真实子阶段进度与 ETA，绝不再 2s↔1s 抖动！
+    sub_pct = state.get("sub_pct")
+    sub_eta = state.get("sub_eta_s")
+    sub_detail = str(state.get("sub_detail") or "")
+    if sub_pct is not None:
+        pct = max(5, min(97, int(sub_pct)))
+        since_sub = max(0.0, now - float(state.get("sub_updated_at") or updated_at))
+        if sub_eta is not None and float(sub_eta) > 0:
+            rem_sub = float(sub_eta) - since_sub
+            eta_s = int(round(rem_sub)) if rem_sub >= 4 else -1
+        else:
+            eta_s = -1
+        return {
+            "active": True, "pct": pct, "elapsed_s": elapsed_s, "eta_s": eta_s,
+            "heartbeat_age_s": hb_age, "alive": alive,
+            "detail": sub_detail or "正在剪辑拼接、字幕混音、硬件加速封装与质检",
+        }
+    est_export = max(18.0, 3.0 * max(1, len(shots)))
+    pct = min(94, max(12, int(round(min(92, elapsed_s / est_export * 92)))))
+    rem_exp = est_export - elapsed_s
+    eta_s = int(round(rem_exp)) if rem_exp >= 4 else -1
     return {
         "active": True, "pct": pct, "elapsed_s": elapsed_s, "eta_s": eta_s,
         "heartbeat_age_s": hb_age, "alive": alive, "detail": "正在剪辑拼接、字幕混音、质检与打包 OTIO",
@@ -834,6 +879,17 @@ def _run_stage(wd: Path, stage: str, plan: dict, resume_state: str, take: dict |
                         (wd / "generated_clips" / f"{sid}.mp4").unlink(missing_ok=True)
             finally:
                 ts.close()
+        stage_started = time.time()
+
+        def _stage_progress(substage: str, pct: int, eta_s: float | None, detail_msg: str) -> None:
+            now_ts = time.time()
+            _save(state_path, {
+                "status": "running", "phase": stage, "owner": os.getpid(),
+                "started_at": stage_started, "updated_at": now_ts,
+                "substage": substage, "sub_pct": pct, "sub_eta_s": eta_s,
+                "sub_detail": detail_msg, "sub_updated_at": now_ts,
+            })
+
         opts = ProductionOptions(workdir=wd, task_id=wd.name, reviewed_plan=True,
                                  profile=cfg["profile"], budget_cny=cfg["budget_cny"],
                                  width=544 if detail else 480, height=960 if detail else 864,
@@ -843,7 +899,9 @@ def _run_stage(wd: Path, stage: str, plan: dict, resume_state: str, take: dict |
                                  prompt_only=cfg.get("mode") == "prompt",
                                  enable_audio_director=audio_mode != "original",
                                  bgm_path=audio_cfg["bgm_path"],
-                                 allow_synth_music=audio_mode != "track")
+                                 allow_synth_music=audio_mode not in {"track", "mix"},
+                                 render_mode=str(cfg.get("render_mode") or "hybrid"),
+                                 progress_cb=_stage_progress)
         if take:
             sid = take["shot"]
             # Save the previous logical state and invalidate dependencies only for this shot.
@@ -858,7 +916,9 @@ def _run_stage(wd: Path, stage: str, plan: dict, resume_state: str, take: dict |
             if take["kind"] == "keyframe":
                 (wd / "keyframes" / f"{sid}.png").unlink(missing_ok=True)
             (wd / "generated_clips" / f"{sid}.mp4").unlink(missing_ok=True)
-        report = produce(story, opts, title=StoryBible.model_validate(plan["bible"]).title)
+        from storyvision.api.app import _gpu_lock
+        with _gpu_lock:
+            report = produce(story, opts, title=StoryBible.model_validate(plan["bible"]).title)
         if asset_take and not rerender_shots and resume_state in {"frames", "clips", "done", "qc_failed"}:
             status = resume_state
         else:
