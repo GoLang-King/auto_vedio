@@ -784,6 +784,8 @@ def studio_detail(task_id: str):
             "story": (wd / "input/story.txt").read_text("utf-8") if cfg.get("mode") != "prompt" else "",
             "prompt": (wd / "input/story.txt").read_text("utf-8") if cfg.get("mode") == "prompt" else "",
             "clips": _read_json(wd / "logs/clip_sources.json") or {},
+            "delivery_gate": (_read_json(wd / "logs/delivery_gate.json")
+                              if state["status"] not in {"planning", "running"} else None),
             "takes": all_takes(wd),
             "impact": asset_impact(wd, plan.get("bible") if plan else None),
             "progress": _studio_progress(state, plan, detail),

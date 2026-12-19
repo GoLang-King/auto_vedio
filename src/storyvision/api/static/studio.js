@@ -800,6 +800,15 @@ function paint(r){
   const traceCard=buildReferenceTraceCard(r.reference_trace);
   if(traceCard) children.push(traceCard);
   for(const error of [...warnings,...(r.warnings || [])])children.push(el("p",error));
+  const gate=r.delivery_gate;
+  if(gate){
+    const blocked=gate.status==="blocked";
+    const rows=Object.fromEntries((gate.findings || []).map((f,i)=>[
+      (f.shot_id || "分镜")+" · "+(f.severity==="block"?"阻止":"提示")+" "+(i+1), f.detail
+    ]));
+    children.push(details("合成前校验 · "+(blocked?"未通过":"通过 ("+gate.shot_count+" 镜)"),
+      Object.keys(rows).length ? rows : {"检查结果":"全部镜头具备可读视频流；仍需人工审看内容"}, "delivery-gate"));
+  }
   const jumpToShot=sid=>{
     const idx=bible.shots.findIndex(x=>x.shot_id===sid);
     const target=[...$("director").querySelectorAll(".shot")][idx];

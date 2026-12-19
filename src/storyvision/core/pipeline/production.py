@@ -16,6 +16,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
+from storyvision.core.acceptance import delivery_gate
 from storyvision.core.acceptance.quality import run_full_qc
 from storyvision.core.audio import AudioDirector, ShotTiming, write_report as write_mix_report
 from storyvision.core.backends.image_base import ImageRequest
@@ -371,6 +372,7 @@ def _produce(
             if old.get(key, False if key == "reviewed_plan" else None) != parameters.get(key):
                 raise ValueError(f"制作配置 {key} 已改变，请使用新目录以免复用旧素材")
     options_path.write_text(json.dumps(parameters, ensure_ascii=False, indent=2), "utf-8")
+    (dirs["logs"] / "delivery_gate.json").unlink(missing_ok=True)
     autoload_plugins()
     tasks = TaskStore(wd / "tasks.db")
 
@@ -668,6 +670,7 @@ def _run_stages(
     tts = registry.get("tts_backend", opts.tts_backend)()
     shot_audio: dict[str, ed.ShotAudio] = {}
     audio_meta: dict[str, dict] = {}
+    speech_findings: list[delivery_gate.Finding] = []
 
     for shot in rep.bible.shots:
         sa = ed.ShotAudio()
@@ -753,6 +756,22 @@ def _run_stages(
                 tasks.fail(opts.task_id, stage, sid, res.get("error", ""))
                 rep.errors.append(f"{shot.shot_id} 对白{di} 失败：{res.get('error')}")
 
+        if opts.reviewed_plan:
+            shot_id = shot.shot_id
+            expected = {"narration": ("旁白", "tts_narration", shot_id)} if eff_narration else {}
+            expected.update({f"dlg{di}": (f"第 {di + 1} 条对白", "tts_dialogue", f"{shot_id}_d{di}")
+                             for di in range(len(shot.dialogue))})
+            sources = {item.label: item.path for item in sa.items}
+            for label, (name, stage, task_shot) in expected.items():
+                speech = sources.get(label)
+                status = delivery_gate.speech_status(speech)
+                if status == "ready":
+                    continue
+                why = "探测超时" if status == "timeout" else "缺失或无法读取"
+                detail = f"{name}{why}，请重试配音"
+                if speech is not None and status == "unavailable":
+                    tasks.fail(opts.task_id, stage, task_shot, detail)
+                speech_findings.append(delivery_gate.Finding(shot_id, f"speech_{status}", detail))
         shot_audio[shot.shot_id] = sa
         audio_meta[shot.shot_id] = meta
     rep.timings["tts"] = time.monotonic() - t0
@@ -760,6 +779,10 @@ def _run_stages(
     (dirs["logs"] / "audio_meta.json").write_text(
         json.dumps(audio_meta, ensure_ascii=False, indent=2), encoding="utf-8"
     )
+
+    if speech_findings:
+        delivery_gate.verdict(dirs["logs"] / "delivery_gate.json", phase="speech",
+                              shot_count=len(rep.bible.shots), findings=speech_findings)
 
     # ---------- 6. 视频片段 ----------
     t0 = time.monotonic()
@@ -1005,6 +1028,17 @@ def _run_stages(
     clip_sources_path.write_text(json.dumps(clip_sources, ensure_ascii=False, indent=2), "utf-8")
     rep.clip_sources = clip_sources
 
+    # Don't show unplayable takes for approval or let the assembler silently omit one.
+    ordered = rep.bible.shots
+    picture_findings = delivery_gate.check_pictures(
+        [shot.shot_id for shot in ordered], rep.clips, clip_sources,
+        require_video_origin=opts.reviewed_plan,
+    )
+    for finding in picture_findings:
+        if finding.needs_retake:
+            tasks.fail(opts.task_id, "clip", finding.shot_id, finding.detail)
+    delivery_gate.verdict(dirs["logs"] / "delivery_gate.json", phase="picture",
+                          shot_count=len(ordered), findings=picture_findings)
     if opts.stop_after == "clips":
         return
 
@@ -1012,7 +1046,6 @@ def _run_stages(
     t0 = time.monotonic()
     # rplan is needed by the progress ETA hints below, before the final subtitle/export block.
     rplan = up.plan(opts.profile, opts.aspect)
-    ordered = [s for s in rep.bible.shots if s.shot_id in rep.clips]
     norm_dir = dirs["tmp"] / "norm"
     norm_clips: list[Path] = []
     _emit_sub("normalize", 15, max(8.0, len(ordered) * 1.6), f"正在统一画幅、帧率与参考调色（0/{len(ordered)}）")
