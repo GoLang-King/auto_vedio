@@ -53,6 +53,7 @@ class ProductionOptions:
     # 输出档位：480p / 720p / 1080p（720p/1080p 由后处理重采样，非原生）
     profile: str = "480p"
     fps: int = 24
+    target_duration_s: float | None = None
     aspect: str = "9:16"
     image_backend: str = "tela"
     video_backend: str = "tela"
@@ -461,7 +462,8 @@ def _run_stages(
             if opts.reviewed_plan:
                 from storyvision.core.director.atelier import validate_plan
                 bible = StoryBible.model_validate_json((dirs["input"] / "approved.json").read_text("utf-8"))
-                validate_plan(bible, story_text, prompt_only=opts.prompt_only, max_shots=max(180, opts.max_shots))
+                validate_plan(bible, story_text, prompt_only=opts.prompt_only, max_shots=max(180, opts.max_shots),
+                              target_duration_s=opts.target_duration_s)
             elif opts.toonflow_json:
                 from storyvision.adapters.toonflow import import_storyboard
                 bible = import_storyboard(json.loads(Path(opts.toonflow_json).read_text("utf-8")),
@@ -916,6 +918,18 @@ def _run_stages(
         else:
             shot_tempo[shot.shot_id] = 1.0
 
+    if opts.target_duration_s is not None:
+        ordered_shots = rep.bible.shots
+        fitted = ed.fit_picture_duration(
+            [s.duration for s in ordered_shots],
+            [shot_audio[s.shot_id].total() for s in ordered_shots],
+            [s.transition for s in ordered_shots[:-1]],
+            opts.target_duration_s, opts.fps,
+        )
+        for sh, seconds in zip(ordered_shots, fitted):
+            shot_durs[sh.shot_id] = seconds
+            shot_tempo[sh.shot_id] = 1.0
+
     # Hybrid 智能混动分镜路由：核心人物/对白/动作/高潮镜由 Tela + pi-H3 1.5 真视频扩散渲染，
     # 过渡/叙事镜由 ComfyUI 风格 2.5D 电影运镜引擎极速渲染（提速 2–10× 且保持核心动态质感）。
     render_mode = (opts.render_mode or "tela_full").strip().lower()
@@ -1063,7 +1077,7 @@ def _run_stages(
 
             # Keep Tela + pi-H3 1.5 inside its crisp 2.0-5.0s diffusion sweet spot
             # (3-4x faster and prevents late-frame drift or blackouts!)
-            tela_dur = round(min(dur, 5.0), 2)
+            tela_dur = dur if opts.target_duration_s is not None else round(min(dur, 5.0), 2)
             card = ShotCard(
                 shot_id=shot.shot_id, plot_basis=shot.visual or shot.action,
                 framing=shot.shot_size, action=motion_text,
@@ -1368,6 +1382,17 @@ def _run_stages(
     has_voice = any(shot_audio[sh.shot_id].items for sh in ordered)
     allow_silent = (not opts.enable_audio_director) and (not has_voice)
     qc = run_full_qc(deliverable, ass=ass_path, keyframes=list(rep.keyframes.values())[:4], allow_silent=allow_silent)
+    if opts.target_duration_s is not None:
+        streams = ed.probe_streams(deliverable)
+        video_stream = next((s for s in streams if s.get("codec_type") == "video"), {})
+        try:
+            actual = float(video_stream["duration"])
+        except (KeyError, TypeError, ValueError):
+            actual = 0.
+        target = opts.target_duration_s
+        duration_ok = actual > 0 and abs(actual - target) <= (1 / opts.fps + 1e-6)
+        qc.add("目标时长", "PASS" if duration_ok else "FAIL",
+               f"目标 {target:.3f} s / 画面 {actual:.3f} s（误差上限一帧）")
     qc_json = dirs["qc"] / "qc_report.json"
     grounded = sum(bool(shot.source_text and shot.source_text in story_text) for shot in ordered)
     qc.add("内容审片", "WARN", "技术检查不覆盖动作完成、道具连续、表演或叙事，输出仍待内容审片")

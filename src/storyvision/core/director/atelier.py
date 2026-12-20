@@ -41,9 +41,10 @@ FIELDS = (
 )
 
 
-def validate_plan(bible: StoryBible, story: str, *, prompt_only: bool = False, max_shots: int = 12) -> None:
+def validate_plan(bible: StoryBible, story: str, *, prompt_only: bool = False,
+                  max_shots: int = 12, target_duration_s: float | None = None) -> None:
     if not prompt_only:
-        _enforce_director_rules(bible)
+        _enforce_director_rules(bible, micro_scene=target_duration_s is not None and target_duration_s <= 6)
     elif len(bible.shots) < 1:
         raise ValueError("直接提示词制作至少应有一镜")
     if len(bible.shots) > max_shots:
@@ -96,6 +97,7 @@ def make_plan(story: str, *, workdir: Path, title: str, brief: str,
     style = {"creative_brief": brief, "reference": reference or {}, "style_route": route or {}}
     desired_shots: int | None = None
     max_allowed = 12
+    micro_scene = target_duration_s is not None and target_duration_s <= 6
     if target_duration_s:
         want = float(target_duration_s)
         # Keep each shot in the 4.5-7.5s narrative sweet spot by scaling shot count for long videos
@@ -107,6 +109,9 @@ def make_plan(story: str, *, workdir: Path, title: str, brief: str,
             f"用户设定目标成片总时长约 {round(want, 1)} 秒（约 {desired_shots} 个镜头，每镜 4.0–7.5 秒）。"
             "每镜必须配齐与本镜时长匹配的连贯生动中文旁白或对白（约 4 字/秒），杜绝大段沉默空白。"
         )
+        if micro_scene:
+            desired_shots = max_allowed = 1
+            extra_dur = f"只拍一镜、成片 {want:g} 秒：选原文中的一个动作或反应；允许只用环境声。"
         style["creative_brief"] = f"{brief}\n{extra_dur}".strip() if brief else extra_dur
     progress("第一轮 · 改编、角色档案、场景和分镜")
     if desired_shots and desired_shots > 14 and len(story) >= 200:
@@ -180,7 +185,7 @@ def make_plan(story: str, *, workdir: Path, title: str, brief: str,
         bible = analyze_chapter(
             story, **settings, max_retries=2, before_call=before, after_call=after,
             director_context=style, strict_source=True, token_limit=16384,
-            target_shots_override=desired_shots, max_shots=max_allowed,
+            target_shots_override=desired_shots, max_shots=max_allowed, micro_scene=micro_scene,
         )
     if target_duration_s and bible.shots:
         want = float(target_duration_s)
@@ -307,6 +312,6 @@ def make_plan(story: str, *, workdir: Path, title: str, brief: str,
             shot.continuity = row.continuity
             shot.motion = None
             design[shot.shot_id] = row.model_dump(exclude={"image_prompt", "video_prompt"})
-    validate_plan(bible, story, max_shots=max(60, len(bible.shots)))
+    validate_plan(bible, story, max_shots=max(60, len(bible.shots)), target_duration_s=target_duration_s)
     return {"bible": bible.model_dump(), "design": design, "usage": calls, "warnings": warnings,
             "requested_model": settings["model"], "reference": reference}

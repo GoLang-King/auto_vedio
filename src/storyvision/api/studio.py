@@ -914,7 +914,7 @@ def _run_stage(wd: Path, stage: str, plan: dict, resume_state: str, take: dict |
             gen_w, gen_h = (544, 960) if detail else (480, 864)
         opts = ProductionOptions(workdir=wd, task_id=wd.name, reviewed_plan=True,
                                  profile=cfg["profile"], budget_cny=cfg["budget_cny"],
-                                 aspect=aspect,
+                                 aspect=aspect, target_duration_s=cfg.get("target_duration_s"),
                                  width=gen_w, height=gen_h,
                                  image_steps=9 if detail else 6, video_steps=None,
                                  max_shots=max(12, len((plan.get("bible") or {}).get("shots") or [])),
@@ -984,7 +984,8 @@ def advance(task_id: str, body: StageInput):
             cfg["audio_mode"], cfg["music_id"] = audio["audio_mode"], audio["music_id"]
             _save(wd / "input/studio.json", cfg)
         validate_plan(bible, (wd / "input/story.txt").read_text("utf-8"),
-                      prompt_only=cfg.get("mode") == "prompt", max_shots=180)
+                      prompt_only=cfg.get("mode") == "prompt", max_shots=180,
+                      target_duration_s=cfg.get("target_duration_s"))
         plan["bible"] = bible.model_dump()
         now = time.time()
         _save(wd / "studio_state.json", {

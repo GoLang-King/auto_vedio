@@ -83,17 +83,22 @@ def analyze_reference(source: Path, frames_dir: Path, *, use_vision=False) -> di
         rgb = np.median(all_rgb[mask], axis=0)
         tone[label] = "#" + "".join(f"{round(float(c)):02x}" for c in rgb)
     spread = float(np.mean(np.ptp(all_rgb, axis=1)) / 255)
-    scan = min(45.0, duration)
+    scan = duration
     result = _run(["ffmpeg", "-v", "info", "-nostdin", *input_args, "-t", str(scan),
                    "-vf", "scale=160:-2,fps=6,select='gt(scene,0.30)',showinfo",
-                   "-f", "null", "-"], timeout=75)
+                   "-f", "null", "-"], timeout=75 + round(scan / 3))
     hits = [float(m) for m in re.findall(rb"pts_time:([0-9.]+)", result.stderr) if float(m) < scan]
-    hits = [x for i, x in enumerate(hits) if x >= .25 and (not i or x - hits[i-1] >= .25)]
-    intervals = [round(b-a, 2) for a, b in zip(hits, hits[1:])]
+    cuts: list[float] = []
+    for x in hits:
+        if .25 <= x <= scan - .25 and (not cuts or x - cuts[-1] >= .25):
+            cuts.append(x)
+    boundaries = [0., *cuts, scan]
+    intervals = [round(b-a, 3) for a, b in zip(boundaries, boundaries[1:])]
     analysis = {
         "mode": "measured", "duration": duration, "width": width, "height": height, "frames": frames,
         "palette": tone, "luma_10_50_90": [round(float(x)/255, 3) for x in (p10, p50, p90)],
-        "chroma": round(spread, 3), "scan_seconds": round(scan, 2), "estimated_cuts": len(hits),
+        "chroma": round(spread, 3), "scan_seconds": round(scan, 2), "estimated_cuts": len(cuts),
+        "cut_candidates_s": cuts, "shot_intervals_s": intervals,
         "median_shot_seconds": statistics.median(intervals) if intervals else None,
         "visual": None, "vision_warning": "",
     }

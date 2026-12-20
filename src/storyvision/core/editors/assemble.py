@@ -1,12 +1,13 @@
 """自动剪辑：归一化 → 转场串联 → 音频混合 → 字幕烧录 → 成片。
 
-所有时长由实际音频决定，不硬编码。转场按镜头卡 transition 字段执行，
+自动模式由实际音频辅助定时；显式目标按整数帧分配。转场按镜头卡 transition 字段执行，
 至少支持 cut / fade / dissolve 三种，不允许整片同一转场。
 """
 
 from __future__ import annotations
 
 import json
+import math
 import os
 import subprocess
 from dataclasses import dataclass, field
@@ -58,6 +59,42 @@ def picture_timeline(durations: list[float], transitions: list[str], fps: int) -
     for count, overlap in zip(sizes, overlaps):
         starts.append(starts[-1] + count - overlap)
     return [x/fps for x in starts], [x/fps for x in overlaps], (starts[-1] + sizes[-1])/fps
+
+
+def fit_picture_duration(weights: list[float], speech: list[float], transitions: list[str],
+                         target: float, fps: int) -> list[float]:
+    """Allocate a fixed running time in integer frames, including transition overlap."""
+    if fps < 1 or not weights or len(speech) != len(weights) or len(transitions) != len(weights) - 1:
+        raise ValueError("无效目标时间线")
+    if not math.isfinite(target) or target <= 0 or any(
+        not math.isfinite(x) or x < 0 for x in weights + speech
+    ):
+        raise ValueError("目标时长、镜长和语音时长必须是有效数字")
+    edges = [round(XFADE_DUR.get(t, 0.) * fps) for t in transitions]
+    sizes = [max(2 * fps, 3 * max(before, after),
+                 math.ceil((voice + .18) * fps) + after if voice else 0)
+             for voice, before, after in zip(speech, [0, *edges], [*edges, 0])]
+    ceiling = 12 * fps
+    remaining = round(target * fps) + sum(edges) - sum(sizes)
+    if remaining < 0 or max(sizes) > ceiling or remaining > sum(ceiling - n for n in sizes):
+        raise ValueError(f"无法在 {target:g} 秒内安排所选镜头、完整语音和转场；请缩短台词或调整镜头数量")
+
+    # Distribute remaining frames with capped weighted quotas. When all
+    # remaining quotas round down, give one frame to the largest quota.
+    while remaining:
+        active = [i for i, n in enumerate(sizes) if n < ceiling]
+        total_weight = sum(max(1., weights[i]) for i in active)
+        quotas = {i: remaining * max(1., weights[i]) / total_weight for i in active}
+        added = 0
+        for i, quota in quotas.items():
+            count = min(ceiling - sizes[i], int(quota), remaining - added)
+            sizes[i] += count
+            added += count
+        if not added:
+            sizes[max(quotas, key=quotas.__getitem__)] += 1
+            added = 1
+        remaining -= added
+    return [n / fps for n in sizes]
 
 
 def speech_origins(starts: list[float], regions: list[tuple[float, float] | None],

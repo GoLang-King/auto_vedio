@@ -286,6 +286,7 @@ def analyze_chapter(
     token_limit: int = 12288,
     target_shots_override: int | None = None,
     max_shots: int = 12,
+    micro_scene: bool = False,
 ) -> StoryBible:
     """章节文本 → StoryBible。`usage_out` 回填真实 token 用量（成本核算用）。"""
     from storyvision.core.models.llm import _chat, _extract_json, llm_settings
@@ -295,8 +296,20 @@ def analyze_chapter(
     eff_max = max(12, min(180, int(max_shots or 12)))
     target = max(4, min(eff_max, int(target_shots_override))) if target_shots_override else _target_shots(text)
     _, coverage_brief = _coverage_brief(text, target, max_shots=eff_max)
+    if micro_scene:
+        target = eff_max = 1
+        coverage_brief = (
+            "只拍原文中一个可在数秒内完成的微场景：恰好一镜，逐字引用原文，"
+            "只保留一个可见动作；不概括全章，不要求景别或机位变化。允许无对白、无旁白。"
+        )
+    system = DIRECTOR_SYSTEM
+    if micro_scene:
+        system = system.split("硬性要求：", 1)[0] + (
+            "恰好一镜，参考用户指定的视觉媒介；只写一个可见动作。"
+            "首帧和动态提示词分别用英文；音频可留空。"
+        )
     base_messages: list[dict[str, Any]] = [
-        {"role": "system", "content": DIRECTOR_SYSTEM},
+        {"role": "system", "content": system},
         {"role": "user", "content": f"小说片段：\n\n{text}"},
         {"role": "user", "content": coverage_brief},
     ]
@@ -310,7 +323,9 @@ def analyze_chapter(
     retry_temperatures = (0.4, 0.55, 0.7, 0.8, 0.9)
     for attempt in range(max_retries + 1):
         messages = [dict(m) for m in base_messages]
-        if attempt:
+        if attempt and micro_scene:
+            messages.append({"role": "user", "content": f"上次校验失败：{str(last_err)[:300]}。{coverage_brief}"})
+        if attempt and not micro_scene:
             # Re-ask from the clean context instead of feeding the broken JSON back:
             # replaying a long malformed answer makes the small model copy its own
             # mistake (duplicate shot_id / empty image_prompt) verbatim.
@@ -344,7 +359,7 @@ def analyze_chapter(
             if isinstance(data, dict):
                 data = _normalize_shot_ids(data)
             bible = StoryBible.model_validate(data)
-            _enforce_director_rules(bible)
+            _enforce_director_rules(bible, micro_scene=micro_scene)
             for shot in bible.shots:
                 _repair_source_text(shot, text)
             if strict_source:
@@ -353,7 +368,7 @@ def analyze_chapter(
                 for shot in bible.shots:
                     if not shot.source_text.strip() or shot.source_text not in text:
                         raise ValueError(f"{shot.shot_id} 的 source_text 并非小说逐字引用")
-                issues = _quality_issues(bible, text, target)
+                issues = [] if micro_scene else _quality_issues(bible, text, target)
                 if issues:
                     if len(issues) < best_issue_count:
                         best_bible = bible.model_copy(deep=True)
@@ -391,11 +406,13 @@ def _normalize_shot_ids(data: dict) -> dict:
     return data
 
 
-def _enforce_director_rules(bible: StoryBible) -> None:
+def _enforce_director_rules(bible: StoryBible, *, micro_scene: bool = False) -> None:
     """结构完整性校验：不合格直接报错，不静默放行。"""
     if not bible.shots:
         raise ValueError("shots 为空")
-    if len(bible.shots) < 3:
+    if micro_scene and len(bible.shots) != 1:
+        raise ValueError("短任务必须恰好一镜")
+    if not micro_scene and len(bible.shots) < 3:
         raise ValueError(f"镜头数 {len(bible.shots)} 过少（要求 >=3）")
 
     ids = [s.shot_id for s in bible.shots]
@@ -403,7 +420,7 @@ def _enforce_director_rules(bible: StoryBible) -> None:
         raise ValueError("shot_id 重复")
 
     sizes = {s.shot_size for s in bible.shots}
-    if len(sizes) < 2:
+    if not micro_scene and len(sizes) < 2:
         raise ValueError(f"景别缺少变化：只有 {sizes}")
 
     for s in bible.shots:
