@@ -917,6 +917,7 @@ def _run_stage(wd: Path, stage: str, plan: dict, resume_state: str, take: dict |
                                  aspect=aspect,
                                  width=gen_w, height=gen_h,
                                  image_steps=9 if detail else 6, video_steps=None,
+                                 max_shots=max(12, len((plan.get("bible") or {}).get("shots") or [])),
                                  shot_seeds=shot_seeds,
                                  stop_after=stage if stage != "export" else "", reference_style=plan["reference"],
                                  prompt_only=cfg.get("mode") == "prompt",

@@ -15,7 +15,7 @@ import subprocess
 from typing import Any
 from uuid import uuid4
 
-from storyvision.adapters.crawlers.base import UA, CrawlerError, clean_text, external_session, looks_like_url
+from storyvision.adapters.crawlers.base import UA, CrawlerError, clean_text, external_session, extract_url
 from storyvision.adapters.crawlers.visual_refs import _douyin_search, _fmt_duration
 from storyvision.core.editors import assemble as ed
 from storyvision.core.editors.dewatermark import dewatermark_video
@@ -89,8 +89,11 @@ def search_platform_edits(query: str, *, sources: list[str] | None = None, limit
     if not q:
         raise CrawlerError("请输入搜索关键词，或粘贴抖音/B站视频链接", status_code=422)
     limit = max(2, min(int(limit or 10), 20))
-    if looks_like_url(q):
-        src = "douyin" if "douyin.com" in q.lower() else ("bilibili" if "bilibili.com" in q.lower() or "b23.tv" in q.lower() else "url")
+    link = extract_url(q)
+    if link:
+        low = link.lower()
+        src = "douyin" if ("douyin.com" in low or "iesdouyin.com" in low) else (
+            "bilibili" if "bilibili.com" in low or "b23.tv" in low else "url")
         label = {"douyin": "抖音链接", "bilibili": "哔哩哔哩链接", "url": "外部视频链接"}[src]
         return {
             "query": q,
@@ -103,7 +106,7 @@ def search_platform_edits(query: str, *, sources: list[str] | None = None, limit
                 "duration": 0,
                 "duration_text": "自动检测",
                 "cover": "",
-                "url": q,
+                "url": link,
                 "description": "将自动下载、去水印并按镜头切点拆分成可剪素材。",
             }],
             "providers": [{"key": src, "label": label, "status": "ok", "count": 1, "message": ""}],

@@ -42,6 +42,9 @@ def test_audio_selection_modes():
     with pytest.raises(CrawlerError) as track:
         music_mod.audio_selection("track", "")
     assert track.value.status_code == 422
+    with pytest.raises(CrawlerError) as mix:
+        music_mod.audio_selection("mix", "")
+    assert mix.value.status_code == 422
     with pytest.raises(CrawlerError):
         music_mod.audio_selection("karaoke", "")
     with pytest.raises(CrawlerError) as missing:
@@ -101,6 +104,7 @@ def test_crawler_http_contracts(monkeypatch, tmp_path):
     monkeypatch.setattr(api, "ARTIFACTS", tmp_path)
     submitted = []
     monkeypatch.setattr(api._workers, "submit", lambda *args: submitted.append(args))
+    monkeypatch.setattr(api._io_workers, "submit", lambda *args: submitted.append(args))
 
     def fake_search(query, sources=None, limit=12):
         return {"query": query, "results": [{"id": "1", "source": "qq", "name": "晴天",
@@ -121,6 +125,8 @@ def test_crawler_http_contracts(monkeypatch, tmp_path):
     # Material tasks reject "track" without a music asset and a single movie clip.
     base = {"topic": "雨夜", "commons": True, "planner": "template"}
     res = client.post("/api/materials", json={**base, "audio_mode": "track", "music_id": ""})
+    assert res.status_code == 422
+    res = client.post("/api/materials", json={**base, "audio_mode": "mix", "music_id": ""})
     assert res.status_code == 422
     res = client.post("/api/materials", json={**base, "audio_mode": "original", "media_clip_ids": ["0" * 16]})
     assert res.status_code == 422 and "至少选择 2 段" in res.json()["detail"]

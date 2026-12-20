@@ -82,6 +82,23 @@ def looks_like_url(text: str) -> bool:
     return bool(re.match(r"^https?://", (text or "").strip(), re.I))
 
 
+_URL_IN_TEXT = re.compile(r"https?://[^\s<>\"'“”‘’]+", re.I)
+_URL_TRAILING = ".,;:!?)]}）】》〉」』，。；：！？、"
+
+
+def extract_url(text: str) -> str:
+    """Return the first http(s) URL in text, stripping prose punctuation.
+
+    App share copy (Douyin/Bilibili) wraps the link in Chinese prose such as
+    ``7.43 复制打开抖音，看看… https://v.douyin.com/xxx/ :9pm``.  Treat the
+    embedded link as a link, not as search keywords.
+    """
+    match = _URL_IN_TEXT.search(text or "")
+    if not match:
+        return ""
+    return match.group(0).rstrip(_URL_TRAILING)
+
+
 def now() -> float:
     return time.time()
 

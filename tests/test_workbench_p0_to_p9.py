@@ -386,4 +386,12 @@ def test_ten_min_duration_eta_comfy_runner_and_crawler_persistence(monkeypatch, 
     origins = speech_origins([0.0, 4.0], [(0.1, 4.6), (0.1, 3.0)], [False, False])
     assert origins[1] + 0.1 >= origins[0] + 4.6 + 0.07
 
+    # 7) EdgeTTSBackend 命中预合成缓存时仍返回真实音色名；前端在 ComfyUI 8188 离线时自动切回 tela
+    from storyvision.plugins.tts_edge import EdgeTTSBackend
+    fake_mp3 = tmp_path / "cached.mp3"
+    fake_mp3.write_bytes(b"0" * 3000)
+    tts_res = EdgeTTSBackend().synthesize("测试台词", fake_mp3, voice_hint="低沉男声", gender_hint="男")
+    assert tts_res["cached"] is True and tts_res["voice"] == "zh-CN-YunjianNeural"
+    assert "8188 离线" in sjs and 'kfSel.value="tela"' in sjs
+
 

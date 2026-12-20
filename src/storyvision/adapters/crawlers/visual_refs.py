@@ -21,7 +21,9 @@ import math
 import re
 from typing import Any
 
-from .base import CrawlerError, clean_text, looks_like_url
+from storyvision.core.director.reference import MAX_REFERENCE_SECONDS
+
+from .base import CrawlerError, clean_text, extract_url
 
 _DOUYIN_EXCLUDE_RE = re.compile(
     r"(?:教程|教学|课程|直播|录播|游戏实况|游戏解说|reaction|盘点|排行榜|解说|预告|花絮|合集|"
@@ -55,7 +57,8 @@ def _douyin_search(query: str, limit: int) -> tuple[list[dict], dict]:
 
     limit = max(1, min(int(limit or 10), 20))
     try:
-        cards, provider = douyin.search_videos(query, limit=max(limit * 2, 12), max_duration=600)
+        cards, provider = douyin.search_videos(
+            query, limit=max(limit * 2, 12), max_duration=MAX_REFERENCE_SECONDS)
     except CrawlerError as exc:
         return [], {"key": "douyin", "label": "抖音", "status": "error",
                     "count": 0, "message": exc.message[:180]}
@@ -67,9 +70,10 @@ def _douyin_search(query: str, limit: int) -> tuple[list[dict], dict]:
         if _DOUYIN_EXCLUDE_RE.search(title + " " + desc):
             continue
         duration = float(card.get("duration") or 0)
-        if not (4 <= duration <= 600):
+        if not (4 <= duration <= MAX_REFERENCE_SECONDS):
             continue
-        haystack = (title + " " + desc).lower()
+        uploader = str(card.get("uploader") or "")
+        haystack = (title + " " + desc + " " + uploader).lower()
         hits = sum(1 for token in tokens if token in haystack) if tokens else 0
         # Preserve API relevance for equal token matches; social proof breaks ties.
         rank = hits * 5.0 + math.log10(int(card.get("digg_count") or 0) + 10) * 0.25 - order * 0.01
@@ -113,24 +117,28 @@ def _bili_search(query: str, limit: int) -> tuple[list[dict], dict]:
         if not title or _BILI_EXCLUDE_RE.search(title + " " + desc):
             continue
         duration = int(film_tools._parse_duration(row.get("duration")) or 0)
-        if not (4 <= duration <= 600):
+        if not (4 <= duration <= MAX_REFERENCE_SECONDS):
             continue
         seen.add(bvid)
-        haystack = (title + " " + desc).lower()
-        hits = sum(1 for token in tokens if token in haystack) if tokens else 0
         card = film_tools._bili_result_card(row)
+        uploader = str(card.get("uploader") or "")
+        haystack = (title + " " + desc + " " + uploader).lower()
+        hits = sum(1 for token in tokens if token in haystack) if tokens else 0
+        uploader_hits = sum(1 for token in tokens if token in uploader.lower()) if tokens else 0
         card.update({
             "reference_url": card["url"],
             "description": clean_text(desc, 220),
             "provider": "bilibili",
             "query_hits": hits,
         })
-        rank = hits * 3.0 + math.log10(int(card.get("play") or 0) + 10) * 0.7 - order * 0.005
+        rank = (hits * 3.0 + uploader_hits * 4.0
+                + math.log10(int(card.get("play") or 0) + 10) * 0.7 - order * 0.005)
         cards.append((rank, card))
     cards.sort(key=lambda item: item[0], reverse=True)
     selected = [card for _, card in cards[:limit]]
     provider.update(count=len(selected), status="ok" if selected else "empty",
-                    message="" if selected else "没有搜到 10 分钟以内的相关视频")
+                    message="" if selected else
+                    f"没有搜到 {MAX_REFERENCE_SECONDS // 60} 分钟以内的相关视频")
     return selected, provider
 
 
@@ -144,9 +152,10 @@ def _probe_reference_url(url: str) -> tuple[list[dict], list[dict]]:
     cards: list[dict] = []
     for row in rows:
         duration = float(row.get("duration") or 0)
-        if duration and duration > 600:
+        if duration and duration > MAX_REFERENCE_SECONDS:
             return [], [{"key": "url", "label": "视频链接", "status": "error",
-                         "message": f"该视频时长 {_fmt_duration(duration)}，参考片最长支持 10 分钟；请换一个短视频"}]
+                         "message": f"该视频时长 {_fmt_duration(duration)}，参考片最长支持 "
+                                    f"{MAX_REFERENCE_SECONDS // 60} 分钟；请换一个短视频"}]
         card = {
             **row,
             "reference_url": row.get("webpage_url") or row.get("url") or url,
@@ -166,9 +175,13 @@ def search_visual_refs(query: str, *, sources: list[str] | None = None, limit: i
     if not query:
         raise CrawlerError("请输入想参考的画面关键词或粘贴视频链接", status_code=422)
     limit = max(1, min(int(limit or 10), 20))
-    if looks_like_url(query):
-        cards, providers = _probe_reference_url(query)
-        return {"query": query, "results": cards[:limit], "providers": providers, "warnings": []}
+    link = extract_url(query)
+    if link:
+        cards, providers = _probe_reference_url(link)
+        warnings = [provider["message"] for provider in providers
+                    if provider.get("status") == "error" and provider.get("message")]
+        return {"query": query, "results": cards[:limit], "providers": providers,
+                "warnings": warnings[:3]}
     selected = [s.strip().lower() for s in (sources or ["bilibili", "douyin"]) if s and s.strip()]
     if not selected:
         selected = ["bilibili", "douyin"]

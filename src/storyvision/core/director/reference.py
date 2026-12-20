@@ -12,6 +12,8 @@ from pathlib import Path
 import numpy as np
 from pydantic import BaseModel, Field
 
+MAX_REFERENCE_SECONDS = 30 * 60
+
 
 class VisualReading(BaseModel):
     medium: str = Field(min_length=4, max_length=1200)
@@ -47,8 +49,8 @@ def analyze_reference(source: Path, frames_dir: Path, *, use_vision=False) -> di
     ]).stdout)
     streams = meta.get("streams", [])
     duration = float(meta["format"].get("duration") or 0)
-    if not streams or not 1 <= duration <= 600:
-        raise ValueError("参考片需包含可解码的视频，时长 1 秒至 10 分钟")
+    if not streams or not 1 <= duration <= MAX_REFERENCE_SECONDS:
+        raise ValueError(f"参考片需包含可解码的视频，时长 1 秒至 {MAX_REFERENCE_SECONDS // 60} 分钟")
     width, height = streams[0]["width"], streams[0]["height"]
     if not (16 <= width <= 4096 and 16 <= height <= 4096):
         raise ValueError("参考片分辨率超出范围")

@@ -163,7 +163,7 @@ def parse_imported_workflow(payload: dict[str, Any]) -> dict[str, Any]:
     mode = reusable.get("mode") if reusable.get("mode") in {"novel", "prompt"} else "novel"
     quality = reusable.get("quality") if reusable.get("quality") in {"standard", "detail"} else "standard"
     profile = reusable.get("profile") if reusable.get("profile") in {"480p", "720p", "1080p"} else "480p"
-    audio_mode = reusable.get("audio_mode") if reusable.get("audio_mode") in {"auto", "track", "original"} else "auto"
+    audio_mode = reusable.get("audio_mode") if reusable.get("audio_mode") in {"auto", "track", "original", "mix"} else "auto"
     return {
         "mode": mode,
         "style_route": str(reusable.get("style_route") or "auto"),

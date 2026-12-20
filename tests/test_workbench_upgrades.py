@@ -405,7 +405,7 @@ def test_visual_reference_search_uses_anonymous_bilibili_and_douyin(monkeypatch)
     monkeypatch.setattr(douyin, "search_videos", fake_douyin_search)
     dy_cards, dy_provider = visual_refs._douyin_search("大象席地而坐", 8)
     assert len(dy_cards) == 1 and dy_provider["status"] == "ok"
-    assert capture["query"] == "大象席地而坐" and capture["max_duration"] == 600
+    assert capture["query"] == "大象席地而坐" and capture["max_duration"] == 1800
     assert dy_cards[0]["stream_url"].startswith("https://v26.example/")
     assert len(dy_cards[0]["stream_urls"]) == 2
 
@@ -414,6 +414,86 @@ def test_visual_reference_search_uses_anonymous_bilibili_and_douyin(monkeypatch)
     assert merged["results"][1]["source"] == "douyin"
     assert all(provider["status"] == "ok" for provider in merged["providers"])
     assert merged["warnings"] == []
+
+
+def test_share_copy_extracts_embedded_video_url(monkeypatch):
+    from storyvision.adapters.crawlers.base import extract_url
+
+    share = (
+        "7.43 复制打开抖音，看看【古卷残灯的作品】【自制ai动画】聊斋系列之《陆判》（上） "
+        "本片取材... https://v.douyin.com/e9Ng10DA5xI/ :9pm 02/28 f@o.qE WMw:/"
+    )
+    assert extract_url(share) == "https://v.douyin.com/e9Ng10DA5xI/"
+    assert extract_url("雨夜霓虹 电影感") == ""
+    captured = {}
+    card = {
+        "source": "douyin", "source_label": "抖音", "id": "7716774470106500371",
+        "title": "【自制ai动画】聊斋系列之《陆判》（上）", "uploader": "古卷残灯",
+        "duration": 821.8, "duration_text": "13:41", "cover": "",
+        "url": "https://www.douyin.com/video/7716774470106500371",
+        "webpage_url": "https://www.douyin.com/video/7716774470106500371",
+        "description": "", "stream_url": "https://v26.example/play.mp4",
+        "stream_urls": ["https://v26.example/play.mp4"], "verified": True,
+    }
+
+    def fake_probe(url):
+        captured["url"] = url
+        return [dict(card)]
+
+    monkeypatch.setattr(movies, "_probe_url", fake_probe)
+    result = visual_refs.search_visual_refs(share, sources=["douyin"], limit=10)
+    assert captured["url"] == "https://v.douyin.com/e9Ng10DA5xI/"
+    assert result["results"][0]["id"] == card["id"]
+    assert result["results"][0]["reference_url"].endswith(card["id"])
+    assert result["warnings"] == []
+
+    movie_result = movies.search_movies(share, limit=4)
+    assert captured["url"] == "https://v.douyin.com/e9Ng10DA5xI/"
+    assert movie_result["results"][0]["id"] == card["id"]
+
+
+def test_visual_reference_keeps_long_series_episodes(monkeypatch):
+    rows = [
+        {"bvid": "BV1lupan0001", "title": "【自制ai动画】聊斋系列之《陆判》（上）",
+         "description": "古卷残灯 聊斋", "duration": "14:37", "author": "古卷残灯",
+         "play": 100, "pic": ""},
+        {"bvid": "BV1hourlong1", "title": "陆判 超长合集", "description": "聊斋",
+         "duration": "1:30:00", "author": "x", "play": 100, "pic": ""},
+    ]
+    from storyvision.adapters.crawlers import movies as film_tools
+    monkeypatch.setattr(film_tools, "_bili_search_raw", lambda query, **kw: rows)
+    cards, provider = visual_refs._bili_search("古卷残灯 陆判", 10)
+    assert provider["status"] == "ok"
+    assert [card["id"] for card in cards] == ["BV1lupan0001"]
+
+
+def test_reference_probe_uses_30_minute_limit(monkeypatch):
+    row = {
+        "source": "bilibili", "source_label": "哔哩哔哩", "id": "BV1lupan0001",
+        "title": "【自制ai动画】聊斋系列之《陆判》（上）",
+        "url": "https://www.bilibili.com/video/BV1lupan0001",
+        "webpage_url": "https://www.bilibili.com/video/BV1lupan0001",
+        "duration": 1003.4, "stream_url": "", "stream_urls": [],
+    }
+    monkeypatch.setattr(movies, "_probe_url", lambda url: [dict(row)])
+    cards, providers = visual_refs._probe_reference_url("https://www.bilibili.com/video/BV1lupan0001")
+    assert len(cards) == 1 and providers[0]["status"] == "ok"
+
+    monkeypatch.setattr(movies, "_probe_url", lambda url: [{**row, "duration": 1801}])
+    cards, providers = visual_refs._probe_reference_url("https://www.bilibili.com/video/BV1lupan0001")
+    assert cards == [] and providers[0]["status"] == "error"
+    assert "30 分钟" in providers[0]["message"]
+
+
+def test_reference_search_surfaces_probe_error(monkeypatch):
+    monkeypatch.setattr(movies, "_probe_url", lambda url: [{
+        "source": "douyin", "source_label": "抖音", "id": "7716774470106500371",
+        "title": "超长参考", "url": url, "webpage_url": url, "duration": 1801.0,
+    }])
+    result = visual_refs.search_visual_refs("https://v.douyin.com/e9Ng10DA5xI/", limit=10)
+    assert result["results"] == []
+    assert result["providers"][0]["status"] == "error"
+    assert any("30 分钟" in warning for warning in result["warnings"])
 
 
 def test_net_retry_backoff_and_cookie_and_stream_download(monkeypatch, tmp_path):
@@ -499,7 +579,7 @@ def test_douyin_h5_card_parser_stream_fallback_and_search_retry(monkeypatch):
     assert card["stream_url"] == "https://v26.example/play/tos/a.mp4"
     assert any("aweme.snssdk.com/aweme/v1/play/" in u for u in card["stream_urls"])
     assert all("/playwm/" not in u for u in card["stream_urls"])
-    # Image notes, zero-duration cards and >10 minute videos are not references.
+    # Image notes, zero-duration cards and videos over the caller's cap are not references.
     assert douyin.aweme_to_card({**aweme, "aweme_type": 68, "video": {"duration": 0}}) is None
     long_video = {**aweme, "video": {**aweme["video"], "duration": 900_000}}
     assert douyin.aweme_to_card(long_video, max_duration=600) is None
@@ -607,6 +687,15 @@ def test_reference_from_url_route_and_worker(monkeypatch, tmp_path):
     assert (path / "state.json").is_file()
     state = json.loads((path / "state.json").read_text("utf-8"))
     assert state["status"] == "queued"
+
+    # The route also accepts a whole app share copy and stores only its link.
+    share = client.post("/api/references/from-url", json={
+        "url": "7.43 复制打开抖音 https://v.douyin.com/e9Ng10DA5xI/ :9pm",
+        "source": "douyin", "title": "陆判", "duration": 821.8, "vision": False})
+    assert share.status_code == 202
+    share_path = tmp_path / "_references" / share.json()["reference_id"]
+    share_state = json.loads((share_path / "state.json").read_text("utf-8"))
+    assert share_state["url"] == "https://v.douyin.com/e9Ng10DA5xI/"
 
     # Run the worker directly with a fake yt-dlp download and fake analyzer.
     from storyvision.adapters.crawlers import movies as movie_mod

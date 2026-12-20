@@ -21,7 +21,7 @@ from typing import Any
 
 import requests
 
-from .base import CrawlerError, asset_dir, atomic_write_json, clean_text, external_session, local_session, looks_like_url, read_json
+from .base import CrawlerError, asset_dir, atomic_write_json, clean_text, external_session, extract_url, local_session, read_json
 from .tools import ensure_tool, local_get, tool_base
 
 SOURCE_LABELS = {
@@ -200,8 +200,9 @@ def search_music(query: str, sources: list[str] | None = None, limit: int = 12) 
     results: list[MusicResult] = []
 
     # A direct share link can be pasted here; go-music-dl parses supported URLs itself.
-    if looks_like_url(query):
-        cards, warns = _music_dl_search(query, requested)
+    link = extract_url(query)
+    if link:
+        cards, warns = _music_dl_search(link, requested)
         warnings.update(warns)
         results.extend(cards)
         if not results:
@@ -432,15 +433,15 @@ def music_file(music_id: str) -> Path:
 def audio_selection(mode: str = "auto", music_id: str = "") -> dict[str, Any]:
     """Validate the audio mode shared by novel2video and AI auto-edit."""
     mode = (mode or "auto").strip().lower()
-    if mode not in {"auto", "track", "original"}:
-        raise CrawlerError("配乐模式应为 auto / track / original", status_code=422)
-    if mode == "track":
+    if mode not in {"auto", "track", "original", "mix"}:
+        raise CrawlerError("配乐模式应为 auto / track / original / mix", status_code=422)
+    if mode in {"track", "mix"}:
         if not (music_id or "").strip():
             raise CrawlerError("请先在配乐搜索中选用一首音乐，或切换为“不配乐/自动配乐”", status_code=422)
         record = resolve_music(music_id.strip())
         public = {k: record.get(k) for k in (
             "music_id", "id", "source", "source_label", "name", "artist", "album",
             "duration", "cover", "url", "bytes", "ext", "note", "downloaded_at")}
-        return {"audio_mode": "track", "music_id": record["music_id"],
+        return {"audio_mode": mode, "music_id": record["music_id"],
                 "bgm_path": record["path"], "music": public}
     return {"audio_mode": mode, "music_id": "", "bgm_path": "", "music": None}

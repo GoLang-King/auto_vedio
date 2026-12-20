@@ -83,10 +83,9 @@ class EdgeTTSBackend:
     ) -> dict:
         """合成一段语音到 out_path（mp3），返回元信息。"""
         out_path.parent.mkdir(parents=True, exist_ok=True)
+        voice = voice or pick_voice(voice_hint, gender_hint)
         if out_path.exists() and out_path.stat().st_size > 2000:
             return {"path": str(out_path), "cached": True, "voice": voice}
-
-        voice = voice or pick_voice(voice_hint, gender_hint)
         t0 = time.monotonic()
         try:
             import edge_tts

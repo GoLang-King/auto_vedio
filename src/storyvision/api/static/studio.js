@@ -1544,10 +1544,14 @@ api("/api/workflow/comfy").then(info=>{
   const nInfo=br.total_nodes ? ` · ${br.total_nodes} 节点` : "";
   const apiText=apiInfo.reachable
     ? ` · 实时 API 在线（${(apiInfo.checkpoints||[]).length} 底模 / ${(apiInfo.loras||[]).length} LoRA 补丁）`
-    : "";
+    : " · 实时 API 未启动（8188 离线，关键帧默认走 Tela + pi‑H3 1.5）";
+  const kfSel=$("keyframe-backend");
+  if(kfSel && !apiInfo.reachable && !task){
+    kfSel.value="tela";
+  }
   node.textContent=br.available
     ? `内建视觉补丁与 2.5D 运镜就绪 · 已连本地 ComfyUI${vInfo}${nInfo}${apiText} · 主渲染保持 Tela + pi‑H3 1.5`
-    : "内建视觉理解、2.5D 加速与后处理补丁就绪（支持工作流 JSON 导入导出 · 主渲染保持 Tela + pi‑H3 1.5）";
+    : `内建视觉理解、2.5D 加速与后处理补丁就绪${apiText}（支持工作流 JSON 导入导出 · 主渲染保持 Tela + pi‑H3 1.5）`;
 }).catch(()=>{});
 
 // 绑定跨页持久化监听（小说生视频 ↔ AI 自动剪辑无缝切换不丢草稿和进度）

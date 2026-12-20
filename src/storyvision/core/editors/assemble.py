@@ -185,7 +185,7 @@ def normalize_clip(
             vf = f"{vf_base},setpts={slow_ratio:.5f}*PTS,fps={fps},tpad=stop_mode=clone:stop=-1,format=yuv420p"
         else:
             vf = f"{vf_base},fps={fps},tpad=stop_mode=clone:stop=-1,format=yuv420p"
-        vargs = video_encode_args(crf=crf if False else 18, preset="fast", width=width, height=height)
+        vargs = video_encode_args(crf=18, preset="fast", width=width, height=height)
         cmd = [
             "ffmpeg", "-y", "-ss", f"{start:.3f}", "-i", str(src),
             "-vf", vf + finish, "-t", f"{duration:.3f}", "-r", str(fps),
