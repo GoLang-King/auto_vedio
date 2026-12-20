@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>StoryVision · 素材生成视频</title>
+<link rel="stylesheet" href="/studio.css">
+<script src="/production.js" defer></script>
+<style>
+main{max-width:1050px;margin:auto;padding:24px}fieldset{border:1px solid var(--edge);padding:16px;margin-bottom:14px}
+#assets{display:grid;grid-template-columns:repeat(auto-fill,minmax(195px,1fr));gap:12px;padding:0;list-style:none}
+#assets li{border:1px solid var(--edge);padding:10px;overflow-wrap:anywhere}
+#assets img,#assets video,#movie{width:100%;max-height:480px;object-fit:contain}
+#movie:not([src]){display:none}#status,#upload-status{white-space:pre-line}
+</style>
+</head>
+<body>
+<header class="topbar"><a class="wordmark" href="/">STORY<span>VISION</span></a><nav aria-label="工作区">
+<a href="/">小说生视频</a><a href="/materials">AI 自动剪辑</a><a href="/production" aria-current="page">素材生成视频</a></nav></header>
+<main>
+<h1>素材生成视频</h1>
+<p>输入创意、剧本或分镜。工作台自动规划人物与场景、生成关键帧和动态镜头，并在通过技术质检后导出。</p>
+<form id="create">
+<fieldset><legend>制作设置</legend>
+<label>片名<input id="title" maxlength="100"></label>
+<label>创意、剧本或分镜<textarea id="concept" required rows="5" minlength="12" maxlength="40000" placeholder="例如：雨夜，一个人举起灯笼，灯光照亮小巷的雨珠。"></textarea></label>
+<label>导演要求<textarea id="brief" rows="2" maxlength="2800"></textarea></label>
+<div class="form-grid">
+<label>视觉路线<select id="style">
+<option value="drama">都市真人</option><option value="animation">二维手绘</option><option value="documentary">真人纪实 / 文艺</option>
+<option value="noir">真人悬疑</option><option value="stylized3d">风格化三维</option><option value="collage">拼贴</option>
+</select></label>
+<label>目标秒数<input id="seconds" type="number" min="3" max="1200" value="5" required></label>
+<label>画幅<select id="aspect"><option value="16:9">16:9</option><option value="9:16">9:16</option></select></label>
+<label>声音<select id="sound"><option value="ambient">自动声音和配乐</option><option value="silent">不配乐（无对白则静音）</option></select></label>
+</div>
+<label>本地参考视频<input id="references" type="file" accept="video/*,.mkv" multiple></label>
+<p>参考片只测色彩与节奏，不发送给外部视觉服务，也不进入最终时间线。</p>
+</fieldset>
+<button id="submit" class="primary" type="submit">开始自动制作</button>
+<p id="upload-status" role="status"></p>
+</form>
+<label>制作历史<select id="history"><option value="">选择项目</option></select></label>
+<section id="job" hidden>
+<h2 id="job-title"></h2>
+<p id="status" role="status"></p>
+<button type="button" id="pause">本阶段后暂停</button>
+<button type="button" id="resume">继续</button>
+<button type="button" id="cancel">本阶段后取消</button>
+<a id="download" hidden>下载 MP4</a>
+<a id="handoff" hidden>下载 OTIO 工程</a>
+<video id="movie" preload="metadata" controls playsinline></video>
+<h3>资产与镜头关系</h3>
+<ul id="assets"></ul>
+</section>
+</main>
+</body></html>

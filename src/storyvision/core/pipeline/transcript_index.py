@@ -215,6 +215,7 @@ def default_srt_from_references(analyses: list[dict], *, topic: str = "") -> dic
 
 def index_media_segments(
     media_dir: Path, *, subtitle_text: str = "", target_shot_s: float | None = None, topic: str = "",
+    whole_shots: bool = False,
 ) -> list[dict]:
     """为素材目录中的全部视频生成可勾选、可手调入出点的片段索引。"""
     root = media_dir.resolve()
@@ -252,7 +253,17 @@ def index_media_segments(
             segs = extract_embedded_subtitles(vid)
             if segs:
                 source = "embedded"
-        if not segs:
+        if whole_shots:
+            from storyvision.core.pipeline.shot_boundaries import detect_cuts, shot_segments
+            try:
+                shot_cuts = detect_cuts(vid, dur)
+            except (OSError, ValueError) as exc:
+                out.append({"file": vid.name, "title": clean_name, "duration": dur, "source": "shot_error",
+                            "error": str(exc)[:180], "segments": []})
+                continue
+            source = "shot"
+            segs = shot_segments(shot_cuts, dur, segs, topic)
+        elif not segs:
             source, segs = detect_speech_segments(vid, duration=dur, target_step=target_shot_s)
 
         clamped: list[dict] = []
@@ -272,6 +283,7 @@ def index_media_segments(
                 "duration": round(en - st, 2),
                 "speaker": seg.get("speaker", ""),
                 "text": txt,
+                **({"preview_text": seg["preview_text"], "anchors": seg["anchors"]} if whole_shots else {}),
             })
         out.append({
             "file": vid.name,

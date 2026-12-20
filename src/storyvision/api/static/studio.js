@@ -1127,7 +1127,7 @@ async function watchEdit(id){
     await delay(1500);
   }
 }
-const SEG_SRC={srt:"字幕",embedded:"内嵌字幕",silence:"语音停顿",window:"时间窗"};
+const SEG_SRC={srt:"字幕",embedded:"内嵌字幕",silence:"语音停顿",window:"时间窗",shot:"完整镜头（估测）",shot_error:"未读取"};
 function filesFingerprint(files){return files.map(f=>`${f.name}:${f.size}:${f.lastModified}`).join("|");}
 async function ensureMediaBin(files, statusId){
   const fp=filesFingerprint(files);
@@ -1146,18 +1146,21 @@ function renderSegments(){
   box.replaceChildren();
   const clearBtn=$("edit-clear-segs");
   if(clearBtn) clearBtn.hidden=!segItems.length;
+  let selectedCount=0;
   for(const item of segItems){
+    if(item.error)box.append(el("p",item.error));
     const head=el("p",`${item.title}（${item.duration}s · 来源：${SEG_SRC[item.source]||item.source}）`);
     head.style.cssText="margin:10px 0 4px;font-size:12px;font-weight:700;color:#e4dcff";
     box.append(head);
     for(const seg of item.segments){
-      const row=el("div"); row.className="seg-item"; row.dataset.file=seg.file;
-      const chk=el("input"); chk.type="checkbox"; chk.checked=true; chk.className="seg-check"; chk.setAttribute("aria-label","选用此片段");
+      const row=el("div"); row.className="seg-item"; row.dataset.file=seg.file; row.dataset.whole=item.source==="shot"?"1":"";
+      const chk=el("input"); chk.type="checkbox"; chk.checked=selectedCount++<60; chk.className="seg-check"; chk.setAttribute("aria-label","选用此片段");
       const inpS=el("input"); inpS.type="number"; inpS.step="0.1"; inpS.min="0"; inpS.max=String(item.duration); inpS.value=String(seg.start); inpS.className="seg-start"; inpS.title="入点（秒）";
       const inpE=el("input"); inpE.type="number"; inpE.step="0.1"; inpE.min="0.5"; inpE.max=String(item.duration); inpE.value=String(seg.end); inpE.className="seg-end"; inpE.title="出点（秒）";
       const inpT=el("input"); inpT.type="text"; inpT.maxLength=120; inpT.value=seg.text || ""; inpT.placeholder="本段字幕文案（可选）"; inpT.className="seg-text";
       const meta=el("div"); meta.className="seg-meta";
       meta.append(el("span",`入点(s) / 出点(s)`), el("span",seg.speaker ? `说话人：${seg.speaker}` : `来源：${SEG_SRC[item.source]||item.source}`));
+      if(seg.preview_text)meta.append(el("span","字幕线索："+seg.preview_text));
       row.append(chk, inpS, inpE, inpT, meta);
       box.append(row);
     }
@@ -1174,7 +1177,7 @@ function collectSelectedSegments(){
     if(!Number.isFinite(start) || !Number.isFinite(end) || end<=start+0.45){
       throw Error(`片段 ${row.dataset.file} 的出点必须大于入点至少 0.5 秒`);
     }
-    out.push({file:row.dataset.file, start, end, caption});
+    out.push({file:row.dataset.file, start, end, caption,keep_whole:row.dataset.whole==="1"});
   }
   return out;
 }
@@ -1282,10 +1285,12 @@ async function analyzeMediaSegments(autoTriggered=false){
   if(btn) btn.disabled=true;
   try{
     const bid=files.length ? await ensureMediaBin(files, "edit-seg-status") : segBinId;
-    status("edit-seg-status","正在提取字幕与音频停顿切点…",false);
+    const whole_shots=$("edit-segment-policy")?.value==="shot";
+    status("edit-seg-status",whole_shots?"正在检测画面硬切点，并结合字幕线索…":"正在提取字幕与音频停顿切点…",false);
     const res=await api(`/api/media-bins/${bid}/segments`,{
       method:"POST",
       data:{
+        whole_shots,
         subtitle_text:subtitleUserEdited ? ($("edit-subtitle-text")?.value || "") : "",
         reference_ids:references.map(x=>x.id),
         topic:$("topic")?.value || "",
@@ -1297,7 +1302,7 @@ async function analyzeMediaSegments(autoTriggered=false){
       $("edit-subtitle-text").value=res.default_srt;
     }
     const total=segItems.reduce((n,it)=>n+it.segments.length,0);
-    status("edit-seg-status",total ? `已自动识别 ${total} 个候选片段并生成默认字幕与入出点，可自由微调后导出` : "未识别到可切分视频片段（若仅上传图片将走自动规划）",!total && !autoTriggered);
+    status("edit-seg-status",total ? `已识别 ${total} 个候选片段，可调整入出点后导出` : "未识别到可切分视频片段（若仅上传图片将走自动规划）",!total && !autoTriggered);
     scheduleSaveWorkspace();
   }catch(err){status("edit-seg-status",err.message,true);}
   finally{if(btn) btn.disabled=false;}

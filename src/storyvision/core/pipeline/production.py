@@ -67,6 +67,8 @@ class ProductionOptions:
     reviewed_plan: bool = False
     prompt_only: bool = False
     reference_style: dict | None = None
+    visual_medium: dict | None = None
+    strict_generated_assets: bool = False
     force_seed: int | None = None
     preview_seed_shot: str = ""
     shot_seeds: dict[str, int] = field(default_factory=dict)
@@ -237,6 +239,7 @@ def _ensure_dirs(wd: Path) -> dict[str, Path]:
         "input": wd / "input",
         "characters": wd / "characters",
         "scenes": wd / "scenes",
+        "props": wd / "props",
         "keyframes": wd / "keyframes",
         "clips": wd / "generated_clips",
         "audio": wd / "audio",
@@ -290,6 +293,13 @@ def _record_keyframe_refs(logs: Path, *, wd_root: Path, sid: str, refs: list[Pat
     tmp.replace(path)
 
 
+def _locked_medium(prompt: str, opts: ProductionOptions) -> str:
+    route = opts.visual_medium or {}
+    if route.get("medium"):
+        return prompt + f"\nRequired visual medium: {route['medium']}. Keep it throughout; never switch medium."
+    return prompt
+
+
 def _build_keyframe_prompt(
     shot: Shot, bible: StoryBible, opts: ProductionOptions
 ) -> str:
@@ -301,7 +311,7 @@ def _build_keyframe_prompt(
     parts: list[str] = []
     # 1. 本镜主体与动作（导演给的英文提示词，含构图意图）
     if opts.reviewed_plan:
-        return shot.image_prompt
+        return _locked_medium(shot.image_prompt, opts)
     if shot.image_prompt:
         parts.append(shot.image_prompt)
     elif shot.visual:
@@ -515,6 +525,7 @@ def _run_stages(
             )
 
     global_look = (rep.bible.look.prompt() if rep.bible.look else "") or rep.bible.style or opts.style_suffix
+    global_look = _locked_medium(global_look, opts)
     # 若本机同时运行了空闲 ComfyUI，且当前关键帧走 Tela，则先礼貌释放 ComfyUI 缓存显存
     if not use_comfy_kf and (opts.image_backend == "tela" or opts.video_backend == "tela"):
         try:
@@ -620,6 +631,36 @@ def _run_stages(
             tasks.done(opts.task_id, stage, sid, output=str(r.path), elapsed=r.elapsed_s)
     rep.timings["scenes"] = time.monotonic() - t0
 
+    # Generate only props actually bound to planned shots; keep their visual anchors local.
+    prop_paths = {}
+    if opts.strict_generated_assets and any(s.props for s in rep.bible.shots):
+        used = {pid for s in rep.bible.shots for pid in s.props}
+        for prop in rep.bible.props:
+            if prop.id not in used:
+                continue
+            path = dirs["props"] / f"{prop.id}.png"
+            if not (tasks.is_done(opts.task_id, "prop", prop.id) and path.is_file()):
+                if opts.reuse_only or img is None:
+                    raise RuntimeError(f"{prop.id} 缺道具底图")
+                tasks.start(opts.task_id, "prop", prop.id)
+                req = ImageRequest(
+                    prompt=f"Single object on a neutral surface, object reference sheet without labels. "
+                           f"{prop.specification}. {global_look}",
+                    negative="text, people, watermark, duplicate objects",
+                    kind="prop", label=prop.id, width=opts.width, height=opts.height,
+                    seed=_seed_of(f"{opts.task_id}:prop:{prop.id}"), steps=opts.image_steps,
+                )
+                result = img.generate(req, dirs["props"])
+                if result.error or not result.path:
+                    reason = result.error or "未返回道具图"
+                    tasks.fail(opts.task_id, "prop", prop.id, reason[:300])
+                    raise RuntimeError(f"{prop.id} 道具生成失败：{reason[:200]}")
+                tasks.done(opts.task_id, "prop", prop.id, output=str(result.path), elapsed=result.elapsed_s)
+                rep.gpu_seconds += result.elapsed_s
+                cm.local_gpu("prop", "tela", seconds=result.elapsed_s, model="h3_int8",
+                             note=f"道具定型 {prop.id}")
+            if path.is_file():
+                prop_paths[prop.id] = path
     # ---------- 4. 关键帧 ----------
     t0 = time.monotonic()
     for shot in rep.bible.shots:
@@ -641,6 +682,7 @@ def _run_stages(
         if sc and sc.ref_image and Path(sc.ref_image).exists():
             refs.append(Path(sc.ref_image))
 
+        refs.extend(prop_paths[pid] for pid in shot.props if pid in prop_paths)
         # 角色身份锚点：refmod 走 tela 原生角色修饰器，其余走参考图
         refmods: list[str] = []
         if ident is not None and opts.ref_mode == "refmod":
@@ -1001,7 +1043,7 @@ def _run_stages(
             else opts.shot_seeds.get(f"clip:{sid}", opts.shot_seeds.get(sid, _seed_of(f"{opts.task_id}:clip:{sid}")))
         )
         if opts.reviewed_plan and opts.rework_shot != sid:
-            motion_text = shot.video_prompt
+            motion_text = _locked_medium(shot.video_prompt, opts)
             if tail_frame:
                 motion_text += "\nLand on the supplied ending frame without changing identity or props."
         else:
@@ -1154,6 +1196,8 @@ def _run_stages(
     picture_findings = delivery_gate.check_pictures(
         [shot.shot_id for shot in ordered], rep.clips, clip_sources,
         require_video_origin=opts.reviewed_plan,
+        reference_hashes=set((opts.reference_style or {}).get("reference_only_sha256", [])),
+        strict_render=opts.strict_generated_assets,
     )
     for finding in picture_findings:
         if finding.needs_retake:

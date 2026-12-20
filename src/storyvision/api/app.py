@@ -125,6 +125,7 @@ class MaterialSegment(BaseModel):
     start: float = Field(ge=0)
     end: float = Field(gt=0)
     caption: str = Field(default="", max_length=120)
+    keep_whole: bool = False
 
 
 class MaterialTask(BaseModel):
@@ -244,7 +245,9 @@ def _run_material(task_id: str, body: MaterialTask) -> None:
                 )
                 for seg in body.selected_segments
             ]
-            plan = _scale_plan_duration(EditBrief(title=body.topic.strip(), beats=beats))
+            plan = EditBrief(title=body.topic.strip(), beats=beats)
+            if not any(seg.keep_whole for seg in body.selected_segments):
+                plan = _scale_plan_duration(plan)
             report = edit_material(
                 plan, wd, local=local, own=body.own, commons=False, width=width, height=height, reference_style=style,
                 audio_mode=audio["audio_mode"], bgm_path=audio["bgm_path"],
@@ -317,6 +320,10 @@ def create_material(body: MaterialTask) -> dict:
         for seg in body.selected_segments:
             if seg.end <= seg.start + 0.45:
                 raise HTTPException(422, f"片段 {seg.file} 的出点必须大于入点至少 0.5 秒")
+        if body.target_duration_s and any(seg.keep_whole for seg in body.selected_segments):
+            total = sum(seg.end - seg.start for seg in body.selected_segments)
+            if abs(total - body.target_duration_s) > 1 / 24:
+                raise HTTPException(422, f"完整镜头总长 {total:.2f} 秒；不能按目标强行截断，可留空目标时长")
     if body.media_bin:
         from storyvision.api.material_bin import bin_path
         body.library = str(bin_path(body.media_bin).resolve())
@@ -542,6 +549,7 @@ def task_detail(task_id: str) -> dict:
         "stages": stages,
         "assets": {
             "characters": listing("characters", (".png",)),
+            "props": listing("props", (".png",)),
             "scenes": listing("scenes", (".png",)),
             "keyframes": listing("keyframes", (".png",)),
             "clips": listing("generated_clips", (".mp4",)),
@@ -628,7 +636,7 @@ def get_file(task_id: str, rel_path: str):
     relative = target.relative_to(wd)
     material_files = {"material-edit.mp4", "credits.txt", "subtitle.srt", "edl.json",
                       "manifest.json", "qc.json", "report.json"}
-    shown_dirs = {"characters", "scenes", "keyframes", "generated_clips", "final", "cover", "subtitles", "audio", "takes"}
+    shown_dirs = {"props", "characters", "scenes", "keyframes", "generated_clips", "final", "cover", "subtitles", "audio", "takes"}
     shown_exts = {".mp4", ".png", ".jpg", ".webp", ".mp3", ".wav", ".srt", ".ass"}
     if relative.parts and relative.parts[0] == "takes" and target.suffix.lower() not in {".png", ".mp4"}:
         raise HTTPException(404, "产物不存在")
@@ -693,3 +701,7 @@ def main() -> None:  # pragma: no cover - 入口
     import uvicorn
 
     uvicorn.run(app, host="127.0.0.1", port=int(os.getenv("STORYVISION_WEB_PORT", "8767")))
+
+from storyvision.api.production import router as production_router, resume_pending  # noqa: E402
+app.include_router(production_router)
+app.on_event("startup")(resume_pending)

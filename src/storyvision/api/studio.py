@@ -43,7 +43,9 @@ def read_references(refs: list[dict] | None = None, notes: str = "") -> dict | N
     refs = refs or []
     if len(refs) > 4:
         raise HTTPException(422, "一次最多四段参考片")
+    from storyvision.core.pipeline.takes import file_sha
     gathered = []
+    hashes = []
     for ref in refs:
         rid = ref.get("id", "")
         role = ref.get("role", "overall")
@@ -54,10 +56,15 @@ def read_references(refs: list[dict] | None = None, notes: str = "") -> dict | N
         if not path.is_file():
             raise HTTPException(409, f"{rid} 尚未分析完成")
         analysis = json.loads(path.read_text("utf-8"))
-        if not analysis.get("visual"):
-            raise HTTPException(409, f"{rid} 缺少视觉细节分析；需配置视觉模型并重新分析")
+        if role == "character" and not analysis.get("visual"):
+            raise HTTPException(409, f"{rid} 缺少人物视觉分析；可改用整体或调色角色")
         gathered.append((rid, analysis, role))
-    return merge_references(gathered, notes)
+        if (source := wd / "source.video").is_file():
+            hashes.append(file_sha(source))
+    merged = merge_references(gathered, notes)
+    if merged and hashes:
+        merged["reference_only_sha256"] = hashes
+    return merged
 
 
 def read_reference(ref_id: str, notes: str = "") -> dict | None:
@@ -520,6 +527,7 @@ def _run_plan(wd: Path, body: PlanInput, ref: dict | None, refs: list[dict] | No
                 body.story, workdir=wd, title=body.title, brief=body.brief,
                 reference=ref, budget=body.budget_cny, route=route_context(body.style_route),
                 target_duration_s=body.target_duration_s,
+                design_props=(wd / "production_job.json").is_file(),
                 progress=lambda phase: _save(wd / "studio_state.json", {
                     "status": "planning", "phase": phase, "owner": os.getpid(),
                     "started_at": started_at, "updated_at": time.time(),
@@ -828,6 +836,8 @@ def _run_stage(wd: Path, stage: str, plan: dict, resume_state: str, take: dict |
     from storyvision.core.pipeline import takes as take_store
     from storyvision.core.taskstore import TaskStore
     from storyvision.core.director.bible import StoryBible
+    from storyvision.core.director.routes import route_context
+    from storyvision.core.config import load_config
     cfg = json.loads((wd / "input/studio.json").read_text("utf-8"))
     state_path = wd / "studio_state.json"
     try:
@@ -915,6 +925,8 @@ def _run_stage(wd: Path, stage: str, plan: dict, resume_state: str, take: dict |
         opts = ProductionOptions(workdir=wd, task_id=wd.name, reviewed_plan=True,
                                  profile=cfg["profile"], budget_cny=cfg["budget_cny"],
                                  aspect=aspect, target_duration_s=cfg.get("target_duration_s"),
+                                 visual_medium=route_context(cfg.get("style_route") or "auto"),
+                                 strict_generated_assets=(wd / "production_job.json").is_file(),
                                  width=gen_w, height=gen_h,
                                  image_steps=9 if detail else 6, video_steps=None,
                                  max_shots=max(12, len((plan.get("bible") or {}).get("shots") or [])),
@@ -923,6 +935,7 @@ def _run_stage(wd: Path, stage: str, plan: dict, resume_state: str, take: dict |
                                  prompt_only=cfg.get("mode") == "prompt",
                                  enable_audio_director=audio_mode != "original",
                                  bgm_path=audio_cfg["bgm_path"],
+                                 music_dir=str(load_config()["audio"].get("music_dir") or ""),
                                  allow_synth_music=audio_mode not in {"track", "mix"},
                                  render_mode=str(cfg.get("render_mode") or "hybrid"),
                                  keyframe_backend=str(cfg.get("keyframe_backend") or "tela"),
@@ -959,6 +972,8 @@ def advance(task_id: str, body: StageInput):
     from storyvision.core.director.atelier import validate_plan
     from storyvision.core.director.bible import StoryBible
     wd = _studio(task_id)
+    if (wd / "production_job.json").is_file():
+        raise HTTPException(409, "此项目由素材生成工作台管理")
     with _lock:
         state = _state(wd)["status"]
         if state not in {"keyframes": {"prompts"}, "clips": {"frames"}, "export": {"clips", "qc_failed"}}[body.stage]:
@@ -1005,6 +1020,8 @@ class TakeInput(PromptEdit):
 def redo(task_id: str, shot_id: str, body: TakeInput):
     from storyvision.api.app import _lock, _read_json, _workers
     wd = _studio(task_id)
+    if (wd / "production_job.json").is_file():
+        raise HTTPException(409, "此项目由素材生成工作台管理")
     with _lock:
         if _state(wd)["status"] not in {"frames", "clips", "done", "qc_failed"}:
             raise HTTPException(409, "先生成关键帧，或等待当前工序完成")
@@ -1058,6 +1075,8 @@ def redo_asset(task_id: str, kind: Literal["character", "scene"], asset_id: str,
     from storyvision.core.pipeline.takes import asset_impact
 
     wd = _studio(task_id)
+    if (wd / "production_job.json").is_file():
+        raise HTTPException(409, "此项目由素材生成工作台管理")
     with _lock:
         cur = _state(wd)["status"]
         if cur not in {"frames", "clips", "done", "qc_failed"}:
@@ -1093,6 +1112,8 @@ def rerender_impacted(task_id: str, body: ImpactRerenderInput):
     from storyvision.core.pipeline.takes import asset_impact
 
     wd = _studio(task_id)
+    if (wd / "production_job.json").is_file():
+        raise HTTPException(409, "此项目由素材生成工作台管理")
     with _lock:
         cur = _state(wd)["status"]
         if cur not in {"frames", "clips", "done", "qc_failed"}:
@@ -1119,6 +1140,8 @@ def restore_take(task_id: str, body: TakeRestoreInput):
     from storyvision.core.pipeline import takes as take_store
 
     wd = _studio(task_id)
+    if (wd / "production_job.json").is_file():
+        raise HTTPException(409, "此项目由素材生成工作台管理")
     with _lock:
         cur = _state(wd)["status"]
         if cur not in {"frames", "clips", "done", "qc_failed"}:

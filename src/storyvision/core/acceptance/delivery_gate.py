@@ -20,6 +20,7 @@ class Finding:
     def needs_retake(self) -> bool:
         return self.severity == "block" and self.code in {
             "clip_missing", "clip_unreadable", "clip_not_video", "still_fallback",
+            "reference_only", "frozen_clip",
         }
 
 
@@ -71,6 +72,7 @@ def speech_status(path: Path | None) -> Literal["ready", "unavailable", "timeout
 
 def check_pictures(
     shot_ids: list[str], clips: dict[str, Path], sources: dict, *, require_video_origin: bool,
+    reference_hashes: set[str] | None = None, strict_render: bool = False,
 ) -> list[Finding]:
     """Check each planned clip, including cached clips; don't infer motion from content."""
     findings: list[Finding] = []
@@ -84,6 +86,11 @@ def check_pictures(
         if path is None or not path.is_file():
             findings.append(Finding(sid, "clip_missing", "缺少镜头视频"))
             continue
+        if reference_hashes:
+            from storyvision.core.pipeline.takes import file_sha
+            if file_sha(path) in reference_hashes:
+                findings.append(Finding(sid, "reference_only", "参考原件只供分析，禁止进入生成时间线"))
+                continue
         try:
             stream, seconds = _stream(_probe(path, "V:0"))
         except subprocess.TimeoutExpired:
@@ -97,6 +104,26 @@ def check_pictures(
             findings.append(Finding(sid, "clip_not_video", "没有可用的连续视频流"))
             continue
         mode = (sources.get(sid) or {}).get("mode")
+        if strict_render:
+            if mode not in {"tela", "wan"}:
+                findings.append(Finding(sid, "still_fallback", "自动制作只接受有生成来源的真实视频"))
+                continue
+            try:
+                decode = subprocess.run(
+                    ["ffmpeg", "-v", "info", "-nostdin", "-xerror", "-threads", "2",
+                     "-i", str(path), "-map", "0:V:0", "-an",
+                     "-vf", "freezedetect=n=-55dB:d=1.5", "-f", "null", "-"],
+                    capture_output=True, text=True, timeout=60,
+                )
+            except (OSError, subprocess.TimeoutExpired):
+                findings.append(Finding(sid, "clip_unreadable", "镜头完整解码超时或不可用"))
+                continue
+            if decode.returncode:
+                findings.append(Finding(sid, "clip_unreadable", "镜头未能完整解码"))
+                continue
+            if "freeze_start:" in decode.stderr:
+                findings.append(Finding(sid, "frozen_clip", "镜头存在持续冻结区间"))
+                continue
         if mode == "ken_burns":
             findings.append(Finding(sid, "still_fallback", "关键帧动态化，不是图生视频",
                                     "block" if require_video_origin else "warn"))

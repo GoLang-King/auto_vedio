@@ -287,6 +287,8 @@ def analyze_chapter(
     target_shots_override: int | None = None,
     max_shots: int = 12,
     micro_scene: bool = False,
+    design_props: bool = False,
+    compact_shots: int | None = None,
 ) -> StoryBible:
     """章节文本 → StoryBible。`usage_out` 回填真实 token 用量（成本核算用）。"""
     from storyvision.core.models.llm import _chat, _extract_json, llm_settings
@@ -296,18 +298,34 @@ def analyze_chapter(
     eff_max = max(12, min(180, int(max_shots or 12)))
     target = max(4, min(eff_max, int(target_shots_override))) if target_shots_override else _target_shots(text)
     _, coverage_brief = _coverage_brief(text, target, max_shots=eff_max)
-    if micro_scene:
+    fixed = 1 if micro_scene else compact_shots
+    if fixed == 1:
         target = eff_max = 1
         coverage_brief = (
             "只拍原文中一个可在数秒内完成的微场景：恰好一镜，逐字引用原文，"
             "只保留一个可见动作；不概括全章，不要求景别或机位变化。允许无对白、无旁白。"
         )
+    if fixed and fixed > 1:
+        target = eff_max = fixed
+        coverage_brief = (
+            f"在很短的时间内完成一个连续事件，不要改编完整章；恰好 {fixed} 镜。"
+            "每镜只含一个清楚可见的动作或反应，来源必须逐字引用。"
+            "若有对白只保留必要短句，优先用表演和环境声。"
+        )
     system = DIRECTOR_SYSTEM
-    if micro_scene:
+    if fixed:
         system = system.split("硬性要求：", 1)[0] + (
-            "恰好一镜，参考用户指定的视觉媒介；只写一个可见动作。"
+            f"恰好 {fixed} 镜，参考用户指定的视觉媒介；每镜只写一个可见动作。"
             "首帧和动态提示词分别用英文；音频可留空。"
         )
+    if fixed == 1:
+        system = system.replace("恰好 1 镜", "恰好一镜")
+    if design_props:
+        system += ('\n在 JSON 顶层新增 props 数组: [{"id":"P1","name":"原文关键道具名",'
+                   '"specification":"English silhouette, material, scale, palette and distinctive features"}]。'
+                   '每个镜头新增 props 数组，仅放实际可见道具的 ID；同一道具复用 ID。'
+                   '只为原文中会承载可见动作或叙事的道具制作资产。没有关键道具时用空数组；'
+                   '不要把背景家具或灯具凑入清单。')
     base_messages: list[dict[str, Any]] = [
         {"role": "system", "content": system},
         {"role": "user", "content": f"小说片段：\n\n{text}"},
@@ -323,9 +341,9 @@ def analyze_chapter(
     retry_temperatures = (0.4, 0.55, 0.7, 0.8, 0.9)
     for attempt in range(max_retries + 1):
         messages = [dict(m) for m in base_messages]
-        if attempt and micro_scene:
+        if attempt and fixed:
             messages.append({"role": "user", "content": f"上次校验失败：{str(last_err)[:300]}。{coverage_brief}"})
-        if attempt and not micro_scene:
+        if attempt and not fixed:
             # Re-ask from the clean context instead of feeding the broken JSON back:
             # replaying a long malformed answer makes the small model copy its own
             # mistake (duplicate shot_id / empty image_prompt) verbatim.
@@ -359,7 +377,7 @@ def analyze_chapter(
             if isinstance(data, dict):
                 data = _normalize_shot_ids(data)
             bible = StoryBible.model_validate(data)
-            _enforce_director_rules(bible, micro_scene=micro_scene)
+            _enforce_director_rules(bible, compact_shots=fixed)
             for shot in bible.shots:
                 _repair_source_text(shot, text)
             if strict_source:
@@ -368,7 +386,7 @@ def analyze_chapter(
                 for shot in bible.shots:
                     if not shot.source_text.strip() or shot.source_text not in text:
                         raise ValueError(f"{shot.shot_id} 的 source_text 并非小说逐字引用")
-                issues = [] if micro_scene else _quality_issues(bible, text, target)
+                issues = [] if fixed else _quality_issues(bible, text, target)
                 if issues:
                     if len(issues) < best_issue_count:
                         best_bible = bible.model_copy(deep=True)
@@ -406,13 +424,17 @@ def _normalize_shot_ids(data: dict) -> dict:
     return data
 
 
-def _enforce_director_rules(bible: StoryBible, *, micro_scene: bool = False) -> None:
+def compact_shot_count(seconds: float | None) -> int | None:
+    return None if seconds is None or seconds > 18 else (1 if seconds <= 6 else 2 if seconds <= 12 else 3)
+
+
+def _enforce_director_rules(bible: StoryBible, *, compact_shots: int | None = None) -> None:
     """结构完整性校验：不合格直接报错，不静默放行。"""
     if not bible.shots:
         raise ValueError("shots 为空")
-    if micro_scene and len(bible.shots) != 1:
-        raise ValueError("短任务必须恰好一镜")
-    if not micro_scene and len(bible.shots) < 3:
+    if compact_shots and len(bible.shots) != compact_shots:
+        raise ValueError("短任务必须恰好一镜" if compact_shots == 1 else f"短任务必须恰好 {compact_shots} 镜")
+    if not compact_shots and len(bible.shots) < 3:
         raise ValueError(f"镜头数 {len(bible.shots)} 过少（要求 >=3）")
 
     ids = [s.shot_id for s in bible.shots]
@@ -420,7 +442,7 @@ def _enforce_director_rules(bible: StoryBible, *, micro_scene: bool = False) -> 
         raise ValueError("shot_id 重复")
 
     sizes = {s.shot_size for s in bible.shots}
-    if not micro_scene and len(sizes) < 2:
+    if compact_shots != 1 and len(sizes) < 2:
         raise ValueError(f"景别缺少变化：只有 {sizes}")
 
     for s in bible.shots:
@@ -445,3 +467,10 @@ def _enforce_director_rules(bible: StoryBible, *, micro_scene: bool = False) -> 
         for cid in s.characters:
             if cid not in char_ids:
                 raise ValueError(f"{s.shot_id} 引用不存在的角色 {cid}")
+
+    prop_ids = {p.id for p in bible.props}
+    if len(prop_ids) != len(bible.props):
+        raise ValueError("道具 ID 重复")
+    for s in bible.shots:
+        if len(set(s.props)) != len(s.props) or not set(s.props) <= prop_ids:
+            raise ValueError(f"{s.shot_id} 道具依赖无效")

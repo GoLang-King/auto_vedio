@@ -62,6 +62,12 @@ class Scene(BaseModel):
         return ", ".join(parts)
 
 
+class Prop(BaseModel):
+    id: SafeId
+    name: str = Field(min_length=1, max_length=100)
+    specification: str = Field(min_length=1, max_length=600)
+
+
 class Dialogue(BaseModel):
     speaker: str
     line: str
@@ -98,6 +104,7 @@ class Shot(BaseModel):
     shot_id: SafeId
     scene_id: str = ""
     characters: list[str] = Field(default_factory=list)
+    props: list[SafeId] = Field(default_factory=list, max_length=8)
     shot_size: str = Field(default="中景", description="远/全/中/近/特写")
     camera_angle: str = Field(default="平视")
     camera_movement: str = Field(default="固定")
@@ -136,6 +143,7 @@ class StoryBible(BaseModel):
     logline: str = ""
     characters: list[Character] = Field(default_factory=list)
     scenes: list[Scene] = Field(default_factory=list)
+    props: list[Prop] = Field(default_factory=list, max_length=120)
     timeline: list[TimelineEvent] = Field(default_factory=list)
     shots: list[Shot] = Field(default_factory=list)
     look: StyleBible | None = None

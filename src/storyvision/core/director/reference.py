@@ -404,6 +404,16 @@ def prompt_reference_block(context: dict | None) -> str:
                   if visual.get(field) and "not applicable" not in visual[field].lower()]
         if fields:
             lines.append(f"Reference {n}, role {role}: " + "; ".join(fields))
+        elif item.get("measured"):
+            raw = item["measured"]
+            measurements = []
+            if role in {"overall", "lighting", "grade"} and raw.get("palette"):
+                measurements.append("measured tonal palette " + ", ".join(
+                    f"{name} {value}" for name, value in raw["palette"].items()))
+            if role in {"overall", "camera"} and raw.get("median_shot_seconds"):
+                measurements.append(f"approximate median shot length {raw['median_shot_seconds']} s")
+            if measurements:
+                lines.append(f"Reference {n} (measurements only; no identity or content): " + "; ".join(measurements))
     if note := context.get("user_style_notes"):
         lines.append("User's style directions: " + note)
     return "\n".join(lines)

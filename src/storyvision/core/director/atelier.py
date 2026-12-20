@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 
 from storyvision.core.config import load_config
 from storyvision.core.cost import BudgetExceeded, CostManager, UNIT_TOKEN_IN, UNIT_TOKEN_OUT
-from storyvision.core.director.analyze import _enforce_director_rules, analyze_chapter
+from storyvision.core.director.analyze import _enforce_director_rules, analyze_chapter, compact_shot_count
 from storyvision.core.director.bible import StoryBible
 from storyvision.core.models import llm
 
@@ -44,7 +44,7 @@ FIELDS = (
 def validate_plan(bible: StoryBible, story: str, *, prompt_only: bool = False,
                   max_shots: int = 12, target_duration_s: float | None = None) -> None:
     if not prompt_only:
-        _enforce_director_rules(bible, micro_scene=target_duration_s is not None and target_duration_s <= 6)
+        _enforce_director_rules(bible, compact_shots=compact_shot_count(target_duration_s))
     elif len(bible.shots) < 1:
         raise ValueError("直接提示词制作至少应有一镜")
     if len(bible.shots) > max_shots:
@@ -58,7 +58,8 @@ def validate_plan(bible: StoryBible, story: str, *, prompt_only: bool = False,
 
 def make_plan(story: str, *, workdir: Path, title: str, brief: str,
               reference: dict | None, budget: float | None = None, progress=lambda _: None,
-              route: dict | None = None, target_duration_s: float | None = None) -> dict:
+              route: dict | None = None, target_duration_s: float | None = None,
+              design_props: bool = False) -> dict:
     wd = workdir
     settings = llm.llm_settings()
     cfg = load_config()
@@ -94,10 +95,12 @@ def make_plan(story: str, *, workdir: Path, title: str, brief: str,
                       completion_tokens=usage["completion_tokens"])
         cm.write(ledger, ledger.with_name("COST_REPORT.md"))
 
-    style = {"creative_brief": brief, "reference": reference or {}, "style_route": route or {}}
+    # Provenance hashes are for local export validation, not a director-model input.
+    visual_context = {k: v for k, v in (reference or {}).items() if k != "reference_only_sha256"}
+    style = {"creative_brief": brief, "reference": visual_context, "style_route": route or {}}
     desired_shots: int | None = None
     max_allowed = 12
-    micro_scene = target_duration_s is not None and target_duration_s <= 6
+    compact_shots = compact_shot_count(target_duration_s)
     if target_duration_s:
         want = float(target_duration_s)
         # Keep each shot in the 4.5-7.5s narrative sweet spot by scaling shot count for long videos
@@ -109,9 +112,10 @@ def make_plan(story: str, *, workdir: Path, title: str, brief: str,
             f"用户设定目标成片总时长约 {round(want, 1)} 秒（约 {desired_shots} 个镜头，每镜 4.0–7.5 秒）。"
             "每镜必须配齐与本镜时长匹配的连贯生动中文旁白或对白（约 4 字/秒），杜绝大段沉默空白。"
         )
-        if micro_scene:
-            desired_shots = max_allowed = 1
-            extra_dur = f"只拍一镜、成片 {want:g} 秒：选原文中的一个动作或反应；允许只用环境声。"
+        if compact_shots:
+            desired_shots = max_allowed = compact_shots
+            extra_dur = (f"成片 {want:g} 秒、恰好 {compact_shots} 镜："
+                         "选原文中的一个动作或反应形成连续小事件；允许只用环境声。")
         style["creative_brief"] = f"{brief}\n{extra_dur}".strip() if brief else extra_dur
     progress("第一轮 · 改编、角色档案、场景和分镜")
     if desired_shots and desired_shots > 14 and len(story) >= 200:
@@ -132,12 +136,13 @@ def make_plan(story: str, *, workdir: Path, title: str, brief: str,
                 act_ctx["locked_cast_and_scenes"] = {
                     "characters": [c.model_dump() for c in merged_bible.characters],
                     "scenes": [sc.model_dump() for sc in merged_bible.scenes],
+                    "props": [p.model_dump() for p in merged_bible.props],
                     "note": "请优先复用已有角色 ID 与场景 ID，保持人物服装外观完全连续；仅在出现新角色/新地点时新增 ID。",
                 }
             part = analyze_chapter(
                 chunk_text, **settings, max_retries=2, before_call=before, after_call=after,
                 director_context=act_ctx, strict_source=True, token_limit=16384,
-                target_shots_override=per_act, max_shots=max(12, per_act + 2),
+                target_shots_override=per_act, max_shots=max(12, per_act + 2), design_props=design_props,
             )
             if merged_bible is None:
                 merged_bible = part
@@ -171,10 +176,27 @@ def make_plan(story: str, *, workdir: Path, title: str, brief: str,
                         scene_map[sc.id] = sc.id
                         merged_bible.scenes.append(sc)
                         scene_by_name[sc.name] = sc.id
+                prop_by_name = {p.name: p.id for p in merged_bible.props}
+                used_prop_ids = set(prop_by_name.values())
+                prop_map = {}
+                for prop in part.props:
+                    if prop.name in prop_by_name:
+                        prop_map[prop.id] = prop_by_name[prop.name]
+                        continue
+                    index = len(used_prop_ids) + 1
+                    prop_id = f"P{index}"
+                    while prop_id in used_prop_ids:
+                        index += 1
+                        prop_id = f"P{index}"
+                    prop_map[prop.id] = prop_id
+                    used_prop_ids.add(prop_id)
+                    prop_by_name[prop.name] = prop_id
+                    merged_bible.props.append(prop.model_copy(update={"id": prop_id}))
                 for sh in part.shots:
                     merged_bible.shots.append(sh.model_copy(update={
                         "scene_id": scene_map.get(sh.scene_id, sh.scene_id),
                         "characters": [char_map.get(cid, cid) for cid in sh.characters],
+                        "props": [prop_map.get(pid, pid) for pid in sh.props],
                     }))
                 merged_bible.timeline.extend(part.timeline)
         assert merged_bible is not None
@@ -185,8 +207,12 @@ def make_plan(story: str, *, workdir: Path, title: str, brief: str,
         bible = analyze_chapter(
             story, **settings, max_retries=2, before_call=before, after_call=after,
             director_context=style, strict_source=True, token_limit=16384,
-            target_shots_override=desired_shots, max_shots=max_allowed, micro_scene=micro_scene,
+            target_shots_override=desired_shots, max_shots=max_allowed, compact_shots=compact_shots, design_props=design_props,
         )
+    used_props = {pid for shot in bible.shots for pid in shot.props}
+    bible.props = [p for p in bible.props if p.id in used_props]
+    if len(bible.props) > 120:
+        raise ValueError("剧情使用的独立道具超过 120 个，需缩小单项目的制作规模")
     if target_duration_s and bible.shots:
         want = float(target_duration_s)
         cur_total = sum(max(2.0, float(s.duration or 3.5)) for s in bible.shots)

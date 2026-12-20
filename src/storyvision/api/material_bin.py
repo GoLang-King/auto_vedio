@@ -79,6 +79,7 @@ async def add_media(bin_id: str, request: Request, name: str):
 
 class SegmentIndexInput(BaseModel):
     subtitle_text: str = Field(default="", max_length=200000)
+    whole_shots: bool = False
     reference_ids: list[str] = Field(default_factory=list, max_length=4)
     topic: str = Field(default="", max_length=100)
 
@@ -112,11 +113,12 @@ def media_bin_segments(bin_id: str, body: SegmentIndexInput | None = None):
     analyses = _reference_analyses(body.reference_ids if body else [])
     cuts = [float(a["median_shot_seconds"]) for a in analyses if a.get("median_shot_seconds")]
     target_shot_s = round(statistics.median(cuts), 2) if cuts else None
-    items = index_media_segments(path, subtitle_text=text, target_shot_s=target_shot_s, topic=topic)
+    items = index_media_segments(path, subtitle_text=text, target_shot_s=target_shot_s, topic=topic,
+                                 whole_shots=body.whole_shots if body else False)
     return {
         "bin_id": bin_id,
         "items": items,
-        "default_srt": segments_to_srt(items),
+        "default_srt": "" if body and body.whole_shots else segments_to_srt(items),
         "reference_step_s": target_shot_s,
     }
 
