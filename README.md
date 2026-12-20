@@ -110,9 +110,9 @@ OpenTimelineIO 的编辑器中打开 `timeline.otio`；若编辑器要求重定�
 
 ### 视觉参考搜索（B站 / 抖音）
 
-- 右侧「视觉参考」面板新增搜索框：输入画面关键词（如「雨夜 电影感」「冷窗光 特写」）可同时搜索哔哩哔哩与抖音的视频作为参考；也支持直接粘贴视频链接或 App 分享文案（自动提取其中的链接并精确解析，不走关键词搜索）。
+- 右侧「视觉参考」面板新增搜索框：输入画面关键词（如「雨夜 电影感」「冷窗光 特写」）可同时搜索哔哩哔哩与抖音的视频作为参考；也支持直接粘贴视频链接或 App 分享文案。**链接和关键词可以同时出现**：会先解析链接得到精确卡片，再提取分享文案里的关键词搜索并合并去重，链接卡片始终排在最前。
 - **B 站**使用 WBI 签名搜索 + curl_cffi 浏览器 TLS/HTTP2 指纹 + buvid cookie 预热，遇到 412/429/空响应自动换会话与 WBI/旧接口双路重试；会过滤音乐/壁纸/教程/解说，只保留 30 分钟以内、与关键词相关的视频，系列长片上下集不再被时长过滤掉。
-- **抖音**使用 `so.douyin.com` 的移动 H5 匿名搜索接口：自动通过公开的 ttwid 联合注册获取匿名会话，**无需登录账号、无需 Cookie、无需人机验证**；每次查询换新匿名会话，命中 `verify_check/antispam_check` 自动重试，失败可走 `STORYVISION_PROXY_POOL` 代理池。结果自带无水印直链与 `aweme.snssdk.com/aweme/v1/play/` 回退直链，抖音官方 web 搜索的“登录后才能搜索”限制不再影响本项目。
+- **抖音**使用 `so.douyin.com` 的移动 H5 视频搜索链路：先打开 SSR 搜索页取得匿名 `ttwid` 与 `search_webid`，再调用 `msite/item/single` 接口；每次请求带 `a_bogus` 签名（内置纯 Python bdms 移植）以及 `msToken`/`verifyFp`，并轮换 Android 设备与浏览器身份。无需登录账号/Cookie；命中 `verify_check/antispam_check` 会自动换身份、换代理重试。代理池支持 `storyvision.yaml: crawler.proxy_pool`、`STORYVISION_PROXY_POOL` 环境变量、代理文件，以及失败冷却/轮换；`/api/crawler/proxy-pool` 可查看状态。结果使用播放流 `play_addr`/`bit_rate`，不读取 `download_addr`，所以作者关闭“保存本地/允许下载”不影响抓取（私密、图文和已删除作品除外）。
 - 点「采用为参考」后：抖音直链用 curl_cffi 流式下载（直链过期会自动从公开分享页重新解析），B 站用 yt-dlp 下载 ≤720p 视频+音频轨；随后走原有抽帧、调色盘、切点与可选视觉模型分析流程。分析进度和失败原因会直接显示在参考片面板。
 
 ## AI 自动剪辑
@@ -168,8 +168,9 @@ OpenTimelineIO 的编辑器中打开 `timeline.otio`；若编辑器要求重定�
 | --- | --- |
 | `adapters/crawlers/net.py` | 统一 curl_cffi 浏览器指纹会话、代理池轮换、403/408/412/425/429/5xx 指数退避+抖动重试、验证页/空响应识别、Netscape/env Cookie 解析、流式直链下载与完整性校验。 |
 | `adapters/crawlers/bilibili.py` | B 站 WBI 签名（`w_rid`/`wts`，密钥缓存 6h）、buvid3/buvid4 cookie 预热、串行节流、412/429/-352/-412/-799/-509 自动换会话并回退旧接口；view 结果缓存。 |
-| `adapters/crawlers/douyin.py` | 公共 `ttwid` 联合注册 → H5 msite 搜索（无登录/Cookie/验证码）→ 解析 `douyin.doctype_aweme_video` 卡片；处理 `verify_check`/`antispam_check`/`service_empty`；收集无水印 `play_addr`、`play_addr_h264` 与 `snssdk/v1/play` 直链；解析 `v.douyin.com` 短链与 `iesdouyin` 分享页。 |
-| `movies.py` / `visual_refs.py` | 电影、片段、视觉参考搜索统一经新客户端；抖音 URL 走公开分享页解析与直链下载，不再报 “Fresh cookies are needed”。 |
+| `adapters/crawlers/douyin.py` | 公共 `ttwid` 注册 → H5 SSR 搜索页取 `search_webid` → H5 视频搜索 API（附带 `a_bogus` 签名、设备身份轮换、代理池重试）→ 解析 `raw_data.aweme_info` 卡片；收集播放流 `play_addr`/`bit_rate`/`snssdk/v1/play`（不依赖“保存本地”开关，不使用带水印 `download_addr`）；解析 `v.douyin.com` 短链与 `iesdouyin` 分享页。 |
+| `adapters/crawlers/abogus.py` / `_sm3.py` | 抖音 bdms `a_bogus` 纯 Python 签名器（SM3 + 载荷编码，Apache-2.0 归属见文件头）；H5 搜索请求签名参数。 |
+| `movies.py` / `visual_refs.py` | 电影、片段、视觉参考搜索统一经新客户端；视觉参考搜索支持「链接 + 关键词」混合输入（链接优先、关键词结果合并去重）；抖音 URL 走公开分享页解析与直链下载，不再报 “Fresh cookies are needed”。 |
 | `core/pipeline/shot_splitter.py` | 平台混剪搜索与拆镜导入同样走新通道，抖音视频无需登录即可下载、去水印并拆成单镜。 |
 
 重试策略参考了 Scrapy `RetryMiddleware`/`AutoThrottle` 的退避与节流思想（指数退避+随机抖动+每域串行间隔），WBI 算法遵循 bilibili-API-collect 文档，抖音分享页与 H5 接口兼容匿名 guest 访问；核心下载仍复用 yt-dlp（LibreTV HLS / B 站 / YouTube）与 curl_cffi 直链流。
@@ -190,7 +191,7 @@ OpenTimelineIO 的编辑器中打开 `timeline.otio`；若编辑器要求重定�
 - 角色片段定位在无 LLM/VLM 环境下是启发式：完整片优先匹配 SRT/VTT 字幕关键词并吸附场景切点；无字幕时按“片名 + 提示词关键词”检索 B 站短视频片段。结果始终展示命中字幕/标题与来源，不能保证画面语义完全正确。
 - 自动剪辑使用已选电影片段时，至少选择 2 段；片段与上传文件二选一。音频模式为“不配乐”时保留片段原始音节拍对齐，不叠加 BGM。若 AI 规划所需的 LLM relay 不可用，任务会自动回退为固定分段规划（并在任务目录写入 `planner_fallback.txt`），不会让剪辑直接失败。
 - 电影搜索结果会附带精简的 `clip_title`（去掉“完整版/年份”等词），角色片段检索使用该标题而不是 B 站点击诱饵式长标题，避免关键词被带偏。
-- LibreTV 聚合的是公开采集源，源可用性与片源清理会随时间变化；每次搜索实时查询并在源失败时自动降级，不硬编码单个影片 ID。抖音 H5 接口仍可能随平台策略调整；此时会自动更换匿名 ttwid 会话/简化关键词重试，极端 IP 风控可用 `STORYVISION_PROXY_POOL` 配置代理池，界面会明确提示失败原因，不会伪造结果。
+- LibreTV 聚合的是公开采集源，源可用性与片源清理会随时间变化；每次搜索实时查询并在源失败时自动降级，不硬编码单个影片 ID。抖音 H5 接口仍可能随平台策略调整；此时会自动更换匿名身份/ttwid 会话、简化关键词并轮换代理池，极端 IP 风控可在 `storyvision.yaml` 的 `crawler.proxy_pool` 或 `STORYVISION_PROXY_POOL` 配置代理池，界面会明确提示失败原因，不会伪造结果。
 
 ### 工作台历史与视频预览
 

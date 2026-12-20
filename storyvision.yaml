@@ -74,3 +74,11 @@ audio:
   music_dir: ""
   allow_synth_music: true
   duck_db: -9.0
+
+crawler:
+  # 代理池：按顺序轮换，失败进入冷却；支持 http://、socks5://、host:port、user:pass@host:port。
+  # 环境变量 STORYVISION_PROXY_POOL（逗号分隔）优先级最高；也可以把每行一个代理写进 proxy_file。
+  proxy_pool:
+    - "http://127.0.0.1:7897"
+  proxy_file: ""
+  proxy_cooldown_s: 45

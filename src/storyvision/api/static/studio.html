@@ -140,10 +140,10 @@
 <label class="crawl-chip"><input type="checkbox" value="bilibili" checked><span>哔哩哔哩</span></label>
 <label class="crawl-chip"><input type="checkbox" value="douyin" checked><span>抖音</span></label>
 </div>
-<div class="crawl-search-row"><input id="ref-search-q" type="search" maxlength="1000" placeholder="例如：雨夜霓虹 电影感 / 冷窗光 特写，或粘贴抖音/B站链接或分享文案" autocomplete="off" aria-label="搜索参考视频"><button id="ref-search-btn" class="crawl-primary" type="button">搜索</button></div>
+<div class="crawl-search-row"><input id="ref-search-q" type="search" maxlength="1000" placeholder="输入画面关键词，或粘贴抖音/B站链接/分享文案（可同时包含关键词，自动解析链接并搜索）" autocomplete="off" aria-label="搜索参考视频"><button id="ref-search-btn" class="crawl-primary" type="button">搜索</button></div>
 <p id="ref-search-status" class="crawl-status" role="status"></p>
 <div id="ref-search-results" class="crawl-results ref-results"></div>
-<p class="crawl-note">选中后会自动下载 30 分钟以内的视频并抽帧分析：抖音走 H5 匿名搜索 + 无水印直链（无需登录/Cookie，失败自动换会话重试），B站走 WBI 签名搜索；也可直接粘贴抖音/B站视频链接或整段分享文案（会自动提取其中的链接）。</p>
+<p class="crawl-note">选中后会自动下载 30 分钟以内的视频并抽帧分析：抖音走 H5 SSR 会话 + a_bogus 签名搜索，自动轮换匿名身份并支持代理池重试，播放直链不依赖作者“保存本地”开关；B站走 WBI 签名搜索。可直接粘贴抖音/B站视频链接或整段分享文案；文案里同时带关键词时会先解析链接再按关键词搜索并合并去重。</p>
 </div>
 <label>本地视频参考（最多 4 段，搜到的在线参考已自动分析）<input id="ref-file" type="file" accept="video/*,.mkv" multiple></label>
 <label class="check"><input id="vision" type="checkbox" checked> 使用已配置的视觉模型读取细节</label>

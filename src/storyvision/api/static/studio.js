@@ -475,7 +475,7 @@ async function searchRefs(){
   const sources=[...document.querySelectorAll("#ref-search-sources input:checked")].map(x=>x.value);
   if(!sources.length){setRefSearchStatus("请至少勾选哔哩哔哩或抖音。","error");return;}
   button.disabled=true;
-  setRefSearchStatus("正在搜索参考视频…（自动识别分享文案里的链接；B站 WBI 签名 + 抖音 H5 免登录通道，自动重试反爬）");
+  setRefSearchStatus("正在搜索参考视频…（自动识别分享文案里的链接，并同时搜索链接+关键词；B站 WBI 签名 + 抖音 H5 a_bogus 签名与代理池自动重试）");
   $("ref-search-results").replaceChildren();
   try{
     const params=new URLSearchParams({q:query,limit:"10"});

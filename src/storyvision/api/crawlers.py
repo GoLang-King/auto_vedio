@@ -77,7 +77,7 @@ def _sources(raw: list[str]) -> list[str]:
 @router.get("/status")
 def crawler_status() -> dict[str, Any]:
     from storyvision.adapters.crawlers.tools import tool_status
-    from storyvision.adapters.crawlers import guard
+    from storyvision.adapters.crawlers import guard, net as net_mod
 
     can_movie = True
     try:
@@ -97,7 +97,15 @@ def crawler_status() -> dict[str, Any]:
             "last_check": guard_state.get("last_check"),
             "last_error": guard_state.get("last_error"),
         },
+        "proxy_pool": net_mod.proxy_pool_status(),
     }
+
+
+@router.get("/proxy-pool")
+def crawler_proxy_pool() -> dict[str, Any]:
+    from storyvision.adapters.crawlers import net as net_mod
+
+    return net_mod.proxy_pool_status()
 
 
 @router.get("/guard/status")

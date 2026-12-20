@@ -441,6 +441,13 @@ def test_share_copy_extracts_embedded_video_url(monkeypatch):
         return [dict(card)]
 
     monkeypatch.setattr(movies, "_probe_url", fake_probe)
+    monkeypatch.setattr(
+        visual_refs, "_run_platform_search",
+        lambda query, selected, limit: (
+            [],
+            [{"key": "douyin", "label": "抖音", "status": "ok", "count": 0, "message": ""}],
+        ),
+    )
     result = visual_refs.search_visual_refs(share, sources=["douyin"], limit=10)
     assert captured["url"] == "https://v.douyin.com/e9Ng10DA5xI/"
     assert result["results"][0]["id"] == card["id"]
@@ -450,6 +457,54 @@ def test_share_copy_extracts_embedded_video_url(monkeypatch):
     movie_result = movies.search_movies(share, limit=4)
     assert captured["url"] == "https://v.douyin.com/e9Ng10DA5xI/"
     assert movie_result["results"][0]["id"] == card["id"]
+
+
+def test_visual_reference_combines_share_link_and_keyword(monkeypatch):
+    from storyvision.adapters.crawlers import movies as film_tools
+
+    share = (
+        "8.25 复制打开抖音，看看【Ai马的作品】你如果说谎你就会爆炸？# 情感 # 光山 # 遗憾... "
+        "https://v.douyin.com/fkDOb7oHsnA/ u@F.uf :4pm lcN:/ 05/28"
+    )
+    assert visual_refs._keyword_from_share_text(share) == "你如果说谎你就会爆炸"
+    link_card = {
+        "source": "douyin", "source_label": "抖音", "id": "7719899505893625107",
+        "title": "你如果说谎你就会爆炸？#情感 #光山 #遗憾", "uploader": "Ai马",
+        "duration": 89.7, "duration_text": "1:29",
+        "url": "https://www.douyin.com/video/7719899505893625107",
+        "webpage_url": "https://www.douyin.com/video/7719899505893625107",
+        "stream_url": "https://v26.example/play.mp4",
+        "stream_urls": ["https://v26.example/play.mp4"],
+    }
+    keyword_card = {
+        **link_card,
+        "id": "7718012308983922405",
+        "title": "说谎就会原地爆炸？！",
+        "url": "https://www.douyin.com/video/7718012308983922405",
+        "webpage_url": "https://www.douyin.com/video/7718012308983922405",
+    }
+    captured = {}
+
+    def fake_probe(url):
+        captured["probe"] = url
+        return [dict(link_card)]
+
+    def fake_search(query, selected, limit):
+        captured["query"] = query
+        return [dict(link_card), dict(keyword_card)], [
+            {"key": "douyin", "label": "抖音", "status": "ok", "count": 2, "message": ""}
+        ]
+
+    monkeypatch.setattr(film_tools, "_probe_url", fake_probe)
+    monkeypatch.setattr(visual_refs, "_run_platform_search", fake_search)
+    result = visual_refs.search_visual_refs(share, sources=["douyin"], limit=5)
+    assert captured["probe"] == "https://v.douyin.com/fkDOb7oHsnA/"
+    assert captured["query"] == "你如果说谎你就会爆炸"
+    assert [row["id"] for row in result["results"]] == [
+        "7719899505893625107", "7718012308983922405",
+    ]  # link first, keyword duplicate removed
+    assert [p["key"] for p in result["providers"]] == ["url", "douyin"]
+    assert result["warnings"] == []
 
 
 def test_visual_reference_keeps_long_series_episodes(monkeypatch):
@@ -585,20 +640,31 @@ def test_douyin_h5_card_parser_stream_fallback_and_search_retry(monkeypatch):
     assert douyin.aweme_to_card(long_video, max_duration=600) is None
 
     monkeypatch.setattr(douyin, "_register_session", lambda: object())
+    monkeypatch.setattr(
+        douyin, "_prepare_h5_search",
+        lambda session, keyword: ("7721440000000000001", "sid-1"),
+    )
     monkeypatch.setattr(douyin.time, "sleep", lambda seconds: None)
-    calls: list[str] = []
+    calls: list[tuple[str, bool]] = []
 
-    def fake_raw(session, keyword, count, offset=0):
-        calls.append(keyword)
+    def fake_item(session, keyword, identity, count, **kwargs):
+        calls.append((keyword, bool(identity.get("user_agent"))))
         if len(calls) == 1:
             return {"business_data": [], "business_config": {
-                "search_nil_info": {"search_nil_type": "verify_check"}}}
-        return {"business_data": [{"data": {"aweme_info": aweme}}], "business_config": {}}
+                "search_nil_info": {"search_nil_type": "verify_check"}}}, True
+        raw = json.dumps(
+            {"type": 1, "aweme_info": {**aweme, "prevent_download": True}},
+            ensure_ascii=False,
+        )
+        return {"business_data": [{"data": {"raw_data": raw}}], "business_config": {}}, True
 
-    monkeypatch.setattr(douyin, "_raw_search", fake_raw)
+    monkeypatch.setattr(douyin, "_raw_item_search", fake_item)
     cards, provider = douyin.search_videos("大象席地而坐", limit=5)
     assert len(calls) == 2 and len(cards) == 1
-    assert provider["status"] == "ok" and provider["transport"] == "h5-msite-ttwid"
+    # The author's "保存本地"/download switch does not hide the play stream.
+    assert cards[0]["id"] == "7256712431001537846" and cards[0]["prevent_download"] is True
+    assert provider["status"] == "ok" and provider["transport"] == "h5-item-ssr-a_bogus"
+    assert provider["signed"] is True
     assert "max_duration" not in provider
 
 

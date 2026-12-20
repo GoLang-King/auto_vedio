@@ -38,6 +38,16 @@ _BILI_EXCLUDE_RE = re.compile(
     r"禁片|尺度|性感|全果|色情|成人|偷窥|床戏|一脱成名|限制级|美女色诱)",
     re.I,
 )
+_SHARE_BOILERPLATE_RE = re.compile(
+    r"(?:复制打开抖音|复制此链接|复制打开|打开抖音|抖音搜索|抖音|看看|分享|"
+    r"打开|复制|本片取材|短链|链接)"
+)
+_SHARE_AUTHOR_BRACKET_RE = re.compile(r"【[^】]*(?:的作品|作者|发布)[^】]*】")
+_SHARE_HASHTAG_RE = re.compile(r"#\s*[^\s#，。！？,.!?]+")
+_SHARE_STOPWORDS = {
+    "u", "f", "pm", "lcn", "http", "https", "www", "com", "douyin",
+    "抖音", "分享", "打开", "复制",
+}
 
 
 def _fmt_duration(seconds: float) -> str:
@@ -49,6 +59,83 @@ def _fmt_duration(seconds: float) -> str:
 
 def _query_tokens(query: str) -> list[str]:
     return [w for w in re.findall(r"[\u3400-\u9fff]{2,}|[a-z0-9]{3,}", (query or "").lower()) if w]
+
+
+def _keyword_from_share_text(text: str) -> str:
+    """Extract searchable keywords from a Douyin/Bilibili share copy.
+
+    Example::
+
+        8.25 复制打开抖音，看看【Ai马的作品】你如果说谎你就会爆炸？#
+        情感 # 光山 # 遗憾... https://v.douyin.com/xxx/ u@F.uf :4pm
+
+    -> ``你如果说谎你就会爆炸``.  The URL itself is resolved separately, so
+    the same search box handles ``link + keyword`` together.
+    """
+    value = re.sub(r"https?://\S+", " ", str(text or ""))
+    value = _SHARE_AUTHOR_BRACKET_RE.sub(" ", value)
+    value = value.replace("【", " ").replace("】", " ")
+    value = _SHARE_HASHTAG_RE.sub(" ", value)
+    value = _SHARE_BOILERPLATE_RE.sub(" ", value)
+    words: list[str] = []
+    for token in re.findall(r"[\u4e00-\u9fffA-Za-z][\u4e00-\u9fffA-Za-z0-9]*", value):
+        if re.fullmatch(r"\d+", token):
+            continue
+        if re.fullmatch(r"[A-Za-z0-9]+", token) and len(token) <= 3:
+            continue
+        if token.lower() in _SHARE_STOPWORDS:
+            continue
+        words.append(token)
+    return " ".join(dict.fromkeys(words))[:180].strip()
+
+
+def _run_platform_search(query: str, selected: list[str], limit: int) -> tuple[list[dict], list[dict]]:
+    tasks: dict[str, Any] = {}
+    if "bilibili" in selected:
+        tasks["bilibili"] = _bili_search
+    if "douyin" in selected:
+        tasks["douyin"] = _douyin_search
+    results: dict[str, list[dict]] = {}
+    provider_map: dict[str, dict] = {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2, thread_name_prefix="ref-search") as pool:
+        futures = {key: pool.submit(fn, query, limit) for key, fn in tasks.items()}
+        for key, future in futures.items():
+            try:
+                cards, provider = future.result(timeout=45)
+            except Exception as exc:  # noqa: BLE001
+                cards, provider = [], {"key": key, "label": key, "status": "error",
+                                       "count": 0, "message": str(exc)[:160]}
+            results[key] = cards
+            provider_map[key] = provider
+    providers = [provider_map[key] for key in ("bilibili", "douyin") if key in provider_map]
+    bili = list(results.get("bilibili") or [])
+    dy = list(results.get("douyin") or [])
+    merged: list[dict] = []
+    # Interleave platforms so the first screen is not single-source.
+    while bili or dy:
+        if bili:
+            merged.append(bili.pop(0))
+        if dy:
+            merged.append(dy.pop(0))
+    return merged, providers
+
+
+def _dedupe_cards(cards: list[dict], limit: int) -> list[dict]:
+    out: list[dict] = []
+    seen: set[str] = set()
+    for card in cards:
+        keys = {
+            str(card.get("id") or ""),
+            str(card.get("reference_url") or ""),
+            str(card.get("url") or ""),
+        } - {""}
+        if keys & seen:
+            continue
+        seen.update(keys)
+        out.append(card)
+        if len(out) >= limit:
+            break
+    return out
 
 
 def _douyin_search(query: str, limit: int) -> tuple[list[dict], dict]:
@@ -176,47 +263,50 @@ def search_visual_refs(query: str, *, sources: list[str] | None = None, limit: i
         raise CrawlerError("请输入想参考的画面关键词或粘贴视频链接", status_code=422)
     limit = max(1, min(int(limit or 10), 20))
     link = extract_url(query)
-    if link:
+    selected = [s.strip().lower() for s in (sources or ["bilibili", "douyin"]) if s and s.strip()]
+    if not selected:
+        selected = ["bilibili", "douyin"]
+    keyword = _keyword_from_share_text(query) if link else query
+    if link and not keyword:
         cards, providers = _probe_reference_url(link)
         warnings = [provider["message"] for provider in providers
                     if provider.get("status") == "error" and provider.get("message")]
         return {"query": query, "results": cards[:limit], "providers": providers,
                 "warnings": warnings[:3]}
-    selected = [s.strip().lower() for s in (sources or ["bilibili", "douyin"]) if s and s.strip()]
-    if not selected:
-        selected = ["bilibili", "douyin"]
-    tasks: dict[str, Any] = {}
-    if "bilibili" in selected:
-        tasks["bilibili"] = _bili_search
-    if "douyin" in selected:
-        tasks["douyin"] = _douyin_search
-    results: dict[str, list[dict]] = {}
-    provider_map: dict[str, dict] = {}
-    # Run both platforms concurrently; Douyin registers a fresh ttwid while
-    # Bilibili signs its WBI search, so total latency is max(both), not sum.
-    with concurrent.futures.ThreadPoolExecutor(max_workers=2, thread_name_prefix="ref-search") as pool:
-        futures = {key: pool.submit(fn, query, limit) for key, fn in tasks.items()}
-        for key, future in futures.items():
-            try:
-                cards, provider = future.result(timeout=35)
-            except Exception as exc:  # noqa: BLE001
-                cards, provider = [], {"key": key, "label": key, "status": "error",
-                                       "count": 0, "message": str(exc)[:160]}
-            results[key] = cards
-            provider_map[key] = provider
-    providers = [provider_map[key] for key in ("bilibili", "douyin") if key in provider_map]
+    if not link:
+        merged, providers = _run_platform_search(keyword, selected, limit)
+        warnings = [
+            provider["message"] for provider in providers
+            if provider.get("message") and provider.get("status") in {"blocked", "error"}
+        ]
+        return {"query": query, "results": merged[:limit], "providers": providers,
+                "warnings": warnings[:3]}
+
+    # Combined link + keyword input: resolve the pasted share link and search
+    # the remaining share text concurrently, then put the exact link card first
+    # and dedupe keyword cards against it.
+    link_cards: list[dict] = []
+    link_providers: list[dict] = []
+    search_cards: list[dict] = []
+    search_providers: list[dict] = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2, thread_name_prefix="ref-combined") as pool:
+        future_link = pool.submit(_probe_reference_url, link)
+        future_search = pool.submit(_run_platform_search, keyword, selected, limit)
+        try:
+            link_cards, link_providers = future_link.result(timeout=25)
+        except Exception as exc:  # noqa: BLE001
+            link_providers = [{"key": "url", "label": "视频链接", "status": "error",
+                               "count": 0, "message": str(exc)[:160]}]
+        try:
+            search_cards, search_providers = future_search.result(timeout=50)
+        except Exception as exc:  # noqa: BLE001
+            search_providers = [{"key": "search", "label": "关键词搜索", "status": "error",
+                                 "count": 0, "message": str(exc)[:160]}]
+    providers = link_providers + search_providers
     warnings = [
         provider["message"] for provider in providers
         if provider.get("message") and provider.get("status") in {"blocked", "error"}
     ]
-    bili = list(results.get("bilibili") or [])
-    dy = list(results.get("douyin") or [])
-    merged: list[dict] = []
-    # Interleave platforms so the first screen is not single-source.
-    while bili or dy:
-        if bili:
-            merged.append(bili.pop(0))
-        if dy:
-            merged.append(dy.pop(0))
-    return {"query": query, "results": merged[:limit], "providers": providers,
+    merged = _dedupe_cards(link_cards + search_cards, limit)
+    return {"query": query, "results": merged, "providers": providers,
             "warnings": warnings[:3]}

@@ -38,6 +38,12 @@ _DEFAULTS: dict[str, Any] = {
         "services": {},
     },
     "audio": {"music_dir": "", "allow_synth_music": True, "duck_db": -9.0},
+    # 爬虫代理池：YAML 列表或逗号分隔字符串；STORYVISION_PROXY_POOL 环境变量优先。
+    "crawler": {
+        "proxy_pool": [],
+        "proxy_file": "",
+        "proxy_cooldown_s": 45,
+    },
 }
 
 
