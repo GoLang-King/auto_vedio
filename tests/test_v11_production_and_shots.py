@@ -118,3 +118,13 @@ def test_short_novel_budget_is_enforced_after_plan_review():
     validate_plan(bible, text, target_duration_s=10)
     with pytest.raises(ValueError, match="恰好 3 镜"):
         validate_plan(bible, text, target_duration_s=15)
+
+
+def test_final_download_uses_scoped_relative_urls(tmp_path):
+    (tmp_path / "final").mkdir()
+    path = tmp_path / "final/final.mp4"
+    path.write_bytes(b"file")
+    assert production._relative_output(tmp_path, str(path)) == "final/final.mp4"
+    assert production._relative_output(tmp_path, "final/final.mp4") == "final/final.mp4"
+    assert production._relative_output(tmp_path, "final/missing.mp4") is None
+    assert production._relative_output(tmp_path, "../outside.mp4") is None

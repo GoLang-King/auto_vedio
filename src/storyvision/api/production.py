@@ -307,6 +307,16 @@ def _inventory(detail: dict) -> list[dict]:
     return assets
 
 
+def _relative_output(wd: Path, value: str | None) -> str | None:
+    if not value:
+        return None
+    target = (wd / value).resolve()
+    final_dir = (wd / "final").resolve()
+    if target.is_relative_to(final_dir) and target.is_file() and target.suffix == ".mp4":
+        return target.relative_to(wd).as_posix()
+    return None
+
+
 @router.get("/api/production/{task_id}")
 def production_status(task_id: str):
     wd = _project(task_id)
@@ -315,7 +325,7 @@ def production_status(task_id: str):
     report = detail["report"] or {}
     return {"task_id": task_id, **_public(state),
             "assets": _inventory(detail), "reference_trace": detail["reference_trace"],
-            "final": report.get("final") if state["status"] in {"done", "qc_failed"} else None,
+            "final": _relative_output(wd, report.get("final")) if state["status"] in {"done", "qc_failed"} else None,
             "qc": report.get("qc"), "progress": detail.get("progress"),
             "handoff": report.get("edit_bundle", False)}
 
