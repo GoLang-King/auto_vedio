@@ -60,6 +60,10 @@ def _open(url: str):
     return build_opener(_Redirect()).open(Request(url, headers={"User-Agent": AGENT}), timeout=20)
 
 
+class CommonsSearchBusy(ValueError):
+    """The upstream search backend has reported temporary overload."""
+
+
 def commons_search(query: str, *, limit: int = 8, kind: str = "video") -> list[Asset]:
     props = "url|mime|extmetadata|size"
     params = dict(action="query", format="json", formatversion=2,
@@ -69,6 +73,8 @@ def commons_search(query: str, *, limit: int = 8, kind: str = "video") -> list[A
         params["iiurlwidth"] = 960
     with _open(COMMONS + "?" + urlencode(params)) as response:
         payload = json.loads(response.read(3_000_000))
+    if payload.get("error", {}).get("code") == "cirrussearch-too-busy-error":
+        raise CommonsSearchBusy("cirrussearch-too-busy-error")
     if "error" in payload:
         raise ValueError(f"Wikimedia 检索失败：{payload['error'].get('code', 'unknown')}")
     candidates = []

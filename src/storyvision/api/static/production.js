@@ -1,6 +1,7 @@
 "use strict";
 const $=id=>document.getElementById(id);
 let current=new URL(location.href).searchParams.get("task") || "";
+let searchGeneration=0;
 let timer, signature="", requestToken="", requestBody="", lastData=null;
 const files=(t,p)=>"/api/tasks/"+encodeURIComponent(t)+"/file/"+p.split("/").map(encodeURIComponent).join("/");
 const labels={queued:"排队",running:"制作中",paused:"暂停",canceled:"已取消",done:"已导出",qc_failed:"未通过技术质检",failed:"失败",
@@ -99,6 +100,8 @@ async function watch(id){
   }
 }
 function openTask(id){
+  searchGeneration++;
+  $("public-results").replaceChildren();
   current=id;
   const u=new URL(location.href);
   if(id)u.searchParams.set("task",id);else u.searchParams.delete("task");
@@ -157,12 +160,33 @@ $("new-project").onclick=()=>{
   $("sidebar-status").textContent="新项目";$("upload-status").textContent="";
   requestBody="";$("title").focus();
 };
+function localSearch(query, kind, message=""){
+  const box=$("public-results");
+  box.replaceChildren(...(message?[node("li",message)]:[]));
+  const term=query.trim().toLowerCase();
+  const matches=lastData?.task_id===current
+    ? lastData.assets.filter(a=>["reference_"+kind,"source_"+kind].includes(a.kind)
+      && a.url && a.name.toLowerCase().includes(term))
+    : [];
+  if(!matches.length)box.append(node("li","当前项目没有匹配的已导入素材；可在下方上传本地参考。"));
+  for(const a of matches){
+    const link=node("a",a.name);link.href=a.url;link.target="_blank";link.rel="noopener noreferrer";
+    const li=node("li");li.append(link,node("small"," · 已导入当前项目"));box.append(li);
+  }
+}
+$("local-search").onclick=()=>{
+  searchGeneration++;
+  localSearch($("public-query").value,$("public-kind").value);
+};
 $("public-search").onclick=async()=>{
+  const generation=++searchGeneration;
+  const query=$("public-query").value,kind=$("public-kind").value;
   const box=$("public-results");
   box.replaceChildren(node("li","检索中…"));
   try{
-    const q=new URLSearchParams({q:$("public-query").value,kind:$("public-kind").value});
+    const q=new URLSearchParams({q:query,kind});
     const result=await api("/api/production-public-references?"+q);
+    if(generation!==searchGeneration)return;
     box.replaceChildren(...result.items.map(a=>{
       const li=node("li");
       const u=new URL(a.page);
@@ -172,7 +196,7 @@ $("public-search").onclick=async()=>{
       li.append(node("small"," · "+a.license));return li;
     }));
     if(!result.items.length)box.append(node("li","未找到可用结果；可直接导入本地参考。"));
-  }catch(e){box.replaceChildren(node("li",e.message));}
+  }catch(e){if(generation===searchGeneration)localSearch(query,kind,e.message);}
 };
 refreshHistory().catch(e=>$("upload-status").textContent=e.message);
 watch(current);

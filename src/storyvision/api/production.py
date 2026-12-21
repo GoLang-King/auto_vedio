@@ -432,13 +432,16 @@ def library_file(task_id: str, asset_id: str):
 
 @router.get("/api/production-public-references")
 def public_references(q: str, kind: Literal["video", "image"] = "video"):
-    from storyvision.adapters.assets.search import commons_search
+    from storyvision.adapters.assets.search import CommonsSearchBusy, commons_search
     if not 2 <= len(q.strip()) <= 100:
         raise HTTPException(422, "请输入 2–100 字的检索词")
     try:
         rows = commons_search(q.strip(), limit=8, kind=kind)
+    except CommonsSearchBusy as exc:
+        raise HTTPException(503, "Wikimedia Commons 搜索服务繁忙；可稍后重试、搜索当前项目素材或上传本地参考",
+                            headers={"Retry-After": "60"}) from exc
     except (ValueError, OSError) as exc:
-        raise HTTPException(503, "公共参考目录暂不可用，本地参考和项目不受影响") from exc
+        raise HTTPException(503, "公共参考目录暂不可用；可搜索当前项目素材或上传本地参考") from exc
     return {"items": [{k: getattr(row, k) for k in ("title", "page", "license", "author")} for row in rows]}
 
 

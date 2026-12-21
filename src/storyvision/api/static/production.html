@@ -3,7 +3,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>StoryVision · 素材生成视频</title>
 <link rel="stylesheet" href="/studio.css">
-<script src="/production.js?v=independent-library-1" defer></script>
+<script src="/production.js?v=commons-fallback-1" defer></script>
 <style>
 .build-shell{display:grid;grid-template-columns:minmax(180px,230px) minmax(0,1fr) minmax(230px,310px);gap:18px;margin:auto;padding:20px;max-width:1680px}
 .build-shell>aside,.build-shell>main{min-width:0}.build-panel{background:var(--panel);border:1px solid var(--edge);border-radius:14px;padding:16px;margin-bottom:14px}
@@ -46,7 +46,7 @@ fieldset{border:1px solid var(--edge);padding:16px;margin-bottom:14px}#assets{di
 <aside class="build-inspector">
 <section class="build-panel"><h2>视觉参考</h2><label>检索公开授权参考<input id="public-query" maxlength="100"></label>
 <label>媒体类别<select id="public-kind"><option value="video">视频</option><option value="image">图片</option></select></label>
-<button id="public-search" type="button">搜索 Wikimedia Commons</button><ul id="public-results" aria-live="polite"></ul>
+<button id="public-search" type="button">搜索 Wikimedia Commons</button> <button id="local-search" type="button">搜索当前项目素材</button><ul id="public-results" aria-live="polite"></ul>
 <label>本地参考视频<input id="references" type="file" accept="video/*,.mkv" multiple></label>
 <label>本地参考图片<input id="reference-images" type="file" accept="image/png,image/jpeg" multiple></label>
 <label>参考继承维度<select id="reference-role"><option value="overall">整体测色与节奏</option><option value="lighting">光照与明暗</option><option value="grade">色彩与调色</option><option value="camera">切点与节奏</option></select></label>
