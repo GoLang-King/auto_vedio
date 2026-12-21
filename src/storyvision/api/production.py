@@ -15,10 +15,11 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from storyvision.api import studio
+from storyvision.api import production_media, studio
 from storyvision.core.director.routes import ROUTES
 
 router = APIRouter()
+router.include_router(production_media.router)
 _jobs = ThreadPoolExecutor(max_workers=1, thread_name_prefix="asset-production")
 _lock = RLock()
 _active: set[Path] = set()
@@ -29,12 +30,17 @@ _TERMINAL = {"done", "qc_failed", "failed", "canceled"}
 
 class ProductionInput(BaseModel):
     title: str = Field(default="", max_length=100)
-    concept: str = Field(min_length=12, max_length=40000)
+    concept: str = Field(default="", max_length=40000)
+    input_kind: Literal["concept", "prompt", "script", "storyboard", "media"] = "concept"
+    cinematography: str = Field(default="", max_length=500)
+    asset_cap: int | None = Field(default=None, ge=4, le=600)
+    draft_id: str = Field(default="", max_length=25)
+    reference_role: Literal["overall", "lighting", "camera", "grade"] = "overall"
     brief: str = Field(default="", max_length=2800)
     style: str = "drama"
     seconds: float = Field(default=5, ge=3, le=1200)
     aspect: Literal["16:9", "9:16"] = "16:9"
-    sound: Literal["ambient", "silent"] = "ambient"
+    sound: Literal["ambient", "silent", "uploaded"] = "ambient"
     palette_guide: bool = False
     reference_ids: list[str] = Field(default_factory=list, max_length=4)
     # Repeated submissions from the same browser must not create new GPU work.
@@ -127,7 +133,21 @@ def _execute(wd: Path) -> None:
                     cfg["story"] = (wd / "input/story.txt").read_text("utf-8")
                     body = studio.PlanInput.model_validate(cfg)
                     ref = _references(body, digest=True)
+                    ref = production_media.prepare(wd, cfg.get("production_reference_role", "overall"),
+                                                   cfg.get("notes", ""), ref)
                     studio._run_plan(wd, body, ref)
+                    if studio._state(wd)["status"] == "prompts":
+                        plan = _read(wd / "input/plan.json")
+                        bible = plan["bible"]
+                        assets = sum(len(bible.get(k, [])) for k in ("characters", "scenes", "props"))
+                        planned = assets + 2 * len(bible.get("shots", []))
+                        budget = cfg.get("production_asset_cap")
+                        if budget is not None and planned > budget:
+                            studio._save(wd / "studio_state.json", {"status": "draft_failed",
+                                         "error": f"分镜需 {planned} 项必要资产，超过本项目上限 {budget}；未开始 GPU 推理"})
+                        else:
+                            with _lock:
+                                _save(wd, _control(wd), planned_assets=planned)
                 else:
                     plan = _read(wd / "input/plan.json")
                     studio._save(wd / "studio_state.json", {
@@ -152,6 +172,17 @@ def _execute(wd: Path) -> None:
                     if attempt != 0:
                         _save(wd, state, status="failed")
                         return
+                    if phase == "keyframes":
+                        qc_path = wd / "logs/production_image_qc.json"
+                        if qc_path.is_file():
+                            ids = [sid for sid, row in _read(qc_path).items() if row["status"] == "fail"]
+                            cfg_path = wd / "input/studio.json"
+                            cfg = _read(cfg_path)
+                            seeds = cfg.setdefault("shot_seeds", {})
+                            for sid in ids:
+                                key = f"keyframe:{sid}"
+                                seeds[key] = (int(seeds.get(key, uuid4().int % (2 ** 31))) + 1) % (2 ** 31)
+                            studio._save(cfg_path, cfg)
                     if phase == "clips":
                         ids = _retake_failed_clips(wd)
                         if ids:
@@ -221,7 +252,7 @@ def production_script():
 
 @router.post("/api/production", status_code=202)
 def submit_production(req: ProductionInput):
-    if req.style not in ROUTES or len(req.concept.strip()) < 12:
+    if req.style not in ROUTES or (len(req.concept.strip()) < 12 and req.input_kind != "media"):
         raise HTTPException(422, "请选择视觉路线，并输入至少 12 字的创意、剧本或分镜")
     from storyvision.api.app import _workdir
     salt = sha256(req.request_id.encode()).hexdigest()[:24]
@@ -235,13 +266,25 @@ def submit_production(req: ProductionInput):
             if state["fingerprint"] != fingerprint:
                 raise HTTPException(409, "相同提交标识对应不同输入")
             return {"task_id": tid}
+        if req.draft_id:
+            draft_rows = production_media._rows(production_media._draft(req.draft_id))
+        else:
+            draft_rows = []
+        if req.sound == "uploaded" and not any(row["role"] == "music" for row in draft_rows):
+            raise HTTPException(422, "请选择独立项目的配乐文件")
+        if req.input_kind == "media" and not any(row["role"].startswith("source_") for row in draft_rows):
+            raise HTTPException(422, "素材起步需要一份获授权的图片或视频，不是仅供参考的素材")
+        creative = req.concept.strip() or "使用项目中已授权的画面素材建立一个可见动作：保留材质和色彩，构成有明确开头和结束的短片。"
+        budget_note = f" Total character, scene, prop, keyframe and clip count must be at most {req.asset_cap}." if req.asset_cap is not None else ""
         body = studio.PlanInput(
-            title=req.title.strip() or req.concept.strip()[:45],
-            story=req.concept.strip(),
+            title=req.title.strip() or creative[:45],
+            story=creative,
             brief=("Autonomous production from the supplied concept/script. Use a small, coherent cast, "
                    "stage physical action for the requested runtime, do not invent platform UI or title overlays. "
                    "Keep performances visual; leave narration and dialogue empty unless essential. "
-                   "Do not reproduce anyone or any frame from Reference Only clips. " + req.brief),
+                   "Do not reproduce anyone or any frame from Reference Only clips. "
+                   + f" Input format: {req.input_kind}." + budget_note + " " + req.brief),
+            notes=req.cinematography,
             style_route=req.style, target_duration_s=req.seconds, aspect=req.aspect,
             render_mode="tela_full", keyframe_backend="tela", palette_guide=req.palette_guide,
             audio_mode="original" if req.sound == "silent" else "auto",
@@ -249,7 +292,12 @@ def submit_production(req: ProductionInput):
         )
         _references(body)
         # Recoverable initial state: controller record is committed last.
-        studio._save(wd / "input/studio.json", body.model_dump(exclude={"story", "prompt"}))
+        production_media.import_draft(wd, req.draft_id)
+        studio._save(wd / "input/studio.json", {
+            **body.model_dump(exclude={"story", "prompt"}), "production_input_kind": req.input_kind,
+            "production_reference_role": req.reference_role, "production_asset_cap": req.asset_cap,
+            "production_sound": req.sound,
+        })
         (wd / "input/story.txt").write_text(body.story, "utf-8")
         studio._save(wd / "studio_state.json", {"status": "planning", "owner": os.getpid()})
         _save(wd, {}, title=body.title, fingerprint=fingerprint, status="queued",
@@ -323,9 +371,29 @@ def production_status(task_id: str):
     wd = _project(task_id)
     state = _control(wd)
     detail = studio.studio_detail(task_id)
+    media_rows = production_media.library(wd)
+    refs_used = wd / "logs/keyframe_refs.json"
+    actual = _read(refs_used) if refs_used.is_file() else {}
+    assets = _inventory(detail)
+    inventory = {item["id"]: item for item in assets}
+    for row in media_rows:
+        aid, role = row["id"], row["role"]
+        assets.append({"id": aid, "kind": role, "name": row["name"], "status": "ready",
+                       "origin": "reference_only" if role.startswith("reference") else "user_asset",
+                       "url": f"/api/production/{task_id}/library/{aid}", "depends_on": []})
+        for sid, payload in actual.items():
+            if any(f"/{aid}/" in path for path in payload.get("refs", {})):
+                k = inventory.get("keyframe:" + sid)
+                if k:
+                    k["depends_on"].append(aid)
     report = detail["report"] or {}
     return {"task_id": task_id, **_public(state),
-            "assets": _inventory(detail), "reference_trace": detail["reference_trace"],
+            "assets": assets, "reference_trace": detail["reference_trace"],
+            "shots": [{"id": s["shot_id"], "text": s.get("visual") or s.get("action"),
+                       "seconds": s.get("duration")} for s in ((detail.get("plan") or {}).get("bible") or {}).get("shots", [])],
+            "music": next((a for a in assets if a["kind"] == "music"), None),
+            "image_qc": _read(wd / "logs/production_image_qc.json") if (wd / "logs/production_image_qc.json").is_file() else {},
+            "input_qc": _read(wd / "logs/production_input_qc.json") if (wd / "logs/production_input_qc.json").is_file() else {},
             "final": _relative_output(wd, report.get("final")) if state["status"] in {"done", "qc_failed"} else None,
             "qc": report.get("qc"), "progress": detail.get("progress"),
             "handoff": report.get("edit_bundle", False)}
@@ -348,3 +416,65 @@ def production_action(task_id: str, action: Literal["pause", "cancel", "resume"]
             if wd not in _active or state["status"] in {"queued", "paused", "failed"}:
                 _save(wd, state, status="paused" if action == "pause" else "canceled")
         return _public(state)
+
+
+@router.get("/api/production/{task_id}/library/{asset_id}")
+def library_file(task_id: str, asset_id: str):
+    wd = _project(task_id)
+    row = next((x for x in production_media.library(wd) if x["id"] == asset_id), None)
+    if not row:
+        raise HTTPException(404, "素材不属于此项目")
+    path = production_media.asset_path(wd, row).resolve()
+    if not path.is_relative_to((wd / "production_library").resolve()) or not path.is_file():
+        raise HTTPException(404, "素材不可读")
+    return FileResponse(path, headers={"X-Content-Type-Options": "nosniff"})
+
+
+@router.get("/api/production-public-references")
+def public_references(q: str, kind: Literal["video", "image"] = "video"):
+    from storyvision.adapters.assets.search import commons_search
+    if not 2 <= len(q.strip()) <= 100:
+        raise HTTPException(422, "请输入 2–100 字的检索词")
+    try:
+        rows = commons_search(q.strip(), limit=8, kind=kind)
+    except (ValueError, OSError) as exc:
+        raise HTTPException(503, "公共参考目录暂不可用，本地参考和项目不受影响") from exc
+    return {"items": [{k: getattr(row, k) for k in ("title", "page", "license", "author")} for row in rows]}
+
+
+@router.post("/api/production/{task_id}/retake/{kind}/{sid}", status_code=202)
+def retake(task_id: str, kind: Literal["clip", "keyframe"], sid: str):
+    from storyvision.core.pipeline.takes import archive
+    from storyvision.core.taskstore import TaskStore
+    wd = _project(task_id)
+    with _lock:
+        state = _control(wd)
+        if wd in _active or state["status"] not in {"done", "qc_failed", "failed", "paused"}:
+            raise HTTPException(409, "项目正在运行，或尚无可复用的制作阶段")
+        plan_path = wd / "input/plan.json"
+        if not plan_path.is_file():
+            raise HTTPException(409, "项目没有已保存的分镜")
+        if sid not in {s["shot_id"] for s in _read(plan_path)["bible"]["shots"]}:
+            raise HTTPException(404, "分镜不存在")
+        if not (wd / "keyframes" / f"{sid}.png").is_file():
+            raise HTTPException(409, "目标镜头没有已生成的首帧")
+        archive(wd, "shot", sid, reason="素材工作台单项返工")
+        cfg_path = wd / "input/studio.json"
+        cfg = _read(cfg_path)
+        seeds = cfg.setdefault("shot_seeds", {})
+        key = kind + ":" + sid
+        seeds[key] = (int(seeds.get(key, uuid4().int % (2 ** 31))) + 1) % (2 ** 31)
+        studio._save(cfg_path, cfg)
+        ts = TaskStore(wd / "tasks.db")
+        try:
+            with ts.conn:
+                for stage, group, suffix in [("clip", "generated_clips", ".mp4"),
+                                              ("keyframe", "keyframes", ".png")][:2 if kind == "keyframe" else 1]:
+                    ts.conn.execute("DELETE FROM tasks WHERE task_id=? AND stage=? AND shot_id=?", (task_id, stage, sid))
+                    (wd / group / (sid + suffix)).unlink(missing_ok=True)
+        finally:
+            ts.close()
+        studio._save(wd / "studio_state.json", {"status": "prompts" if kind == "keyframe" else "frames"})
+        _save(wd, state, desired="run", status="queued", phase="keyframes" if kind == "keyframe" else "clips", error="")
+        _schedule(wd)
+        return {"status": "queued", "shot_id": sid}

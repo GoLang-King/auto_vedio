@@ -924,6 +924,15 @@ def _run_stage(wd: Path, stage: str, plan: dict, resume_state: str, take: dict |
             aspect = "9:16"
             gen_w, gen_h = (544, 960) if detail else (480, 864)
         private_sources = {}
+        prepared_media = wd / "input/production_media_prepared.json"
+        media_rows = (json.loads(prepared_media.read_text("utf-8"))["items"]
+                      if prepared_media.is_file() else [])
+        for media in media_rows:
+            if media["role"] == "reference_video":
+                private_sources[media["id"]] = media["path"]
+        custom_bgm = next((m["path"] for m in media_rows if m["role"] == "music"), "")
+        if cfg.get("production_sound") != "uploaded":
+            custom_bgm = ""
         for reference in cfg.get("references") or ([{"id": cfg["reference_id"]}] if cfg.get("reference_id") else []):
             rid = str(reference.get("id", ""))
             if re.fullmatch(r"v[a-f0-9]{16}", rid):
@@ -935,6 +944,7 @@ def _run_stage(wd: Path, stage: str, plan: dict, resume_state: str, take: dict |
                                  aspect=aspect, target_duration_s=cfg.get("target_duration_s"),
                                  visual_medium=route_context(cfg.get("style_route") or "auto"),
                                  private_reference_sources=private_sources,
+                                 local_visual_inputs=[m["condition"] for m in media_rows if m.get("condition")],
                                  palette_guide=bool(cfg.get("palette_guide")),
                                  strict_generated_assets=(wd / "production_job.json").is_file(),
                                  width=gen_w, height=gen_h,
@@ -944,7 +954,7 @@ def _run_stage(wd: Path, stage: str, plan: dict, resume_state: str, take: dict |
                                  stop_after=stage if stage != "export" else "", reference_style=plan["reference"],
                                  prompt_only=cfg.get("mode") == "prompt",
                                  enable_audio_director=audio_mode != "original",
-                                 bgm_path=audio_cfg["bgm_path"],
+                                 bgm_path=custom_bgm or audio_cfg["bgm_path"],
                                  music_dir=str(load_config()["audio"].get("music_dir") or ""),
                                  allow_synth_music=audio_mode not in {"track", "mix"},
                                  render_mode=str(cfg.get("render_mode") or "hybrid"),

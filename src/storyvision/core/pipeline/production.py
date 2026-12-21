@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 import fcntl
 from contextlib import contextmanager
 from urllib.parse import urlsplit
@@ -69,6 +70,7 @@ class ProductionOptions:
     reference_style: dict | None = None
     private_reference_sources: dict[str, str] = field(default_factory=dict)
     palette_guide: bool = False
+    local_visual_inputs: list[str] = field(default_factory=list)
     visual_medium: dict | None = None
     strict_generated_assets: bool = False
     force_seed: int | None = None
@@ -669,6 +671,41 @@ def _run_stages(
     if opts.palette_guide and opts.image_backend == "tela" and not use_comfy_kf and opts.ref_mode != "latent":
         from storyvision.core.director.palette_board import make_palette_board
         palette_board = make_palette_board(opts.reference_style, dirs["tmp"] / "style_guides")
+    input_qc: dict[str, dict] = {}
+    if opts.strict_generated_assets:
+        from storyvision.core.acceptance.image_asset import inspect_image
+        from storyvision.core.pipeline.takes import archive
+        candidates = []
+        for ch in rep.bible.characters:
+            if ch.ref_image and Path(ch.ref_image).is_file():
+                candidates.append(("character", ch.id, Path(ch.ref_image)))
+        for scene in rep.bible.scenes:
+            if scene.ref_image and Path(scene.ref_image).is_file():
+                candidates.append(("scene", scene.id, Path(scene.ref_image)))
+        candidates.extend(("prop", pid, path) for pid, path in prop_paths.items())
+        candidates.extend(("source", "", Path(path)) for path in opts.local_visual_inputs[:4] if Path(path).is_file())
+        bad_inputs = []
+        for kind, ident, path in candidates:
+            rel = path.relative_to(opts.workdir).as_posix() if path.is_relative_to(opts.workdir) else path.name
+            try:
+                row = inspect_image(path)
+            except (OSError, subprocess.TimeoutExpired):
+                row = {"status": "fail", "detail": "图像质检超时或失败"}
+            input_qc[rel] = row
+            if row["status"] == "fail":
+                bad_inputs.append(rel)
+                if kind in {"character", "scene", "prop"} and path.parent == dirs[{"character":"characters", "scene":"scenes", "prop":"props"}[kind]]:
+                    if kind in {"character", "scene"}:
+                        archive(opts.workdir, kind, ident, reason="未通过素材图像质检")
+                    else:
+                        path.replace(dirs["tmp"] / f"failed-prop-{ident}-{time.time_ns()}.png")
+                    path.unlink(missing_ok=True)
+                    tasks.fail(opts.task_id, kind, ident, row["detail"])
+        input_qc_path = dirs["logs"] / "production_input_qc.part"
+        input_qc_path.write_text(json.dumps(input_qc, ensure_ascii=False, indent=2), "utf-8")
+        input_qc_path.replace(dirs["logs"] / "production_input_qc.json")
+        if bad_inputs:
+            raise RuntimeError("入模图片未通过技术质检：" + "、".join(bad_inputs))
     for shot in rep.bible.shots:
         stage, sid = "keyframe", shot.shot_id
         kf_path = dirs["keyframes"] / f"{shot.shot_id}.png"
@@ -689,6 +726,10 @@ def _run_stages(
             refs.append(Path(sc.ref_image))
 
         refs.extend(prop_paths[pid] for pid in shot.props if pid in prop_paths)
+        for source in opts.local_visual_inputs[:4]:
+            source = Path(source)
+            if source.is_file():
+                refs.append(source)
         if palette_board is not None:
             refs.append(palette_board)
         # 角色身份锚点：refmod 走 tela 原生角色修饰器，其余走参考图
@@ -759,6 +800,27 @@ def _run_stages(
             bus.emit("stage.keyframe", {"shot_id": shot.shot_id, "path": str(r.path)})
     rep.timings["keyframes"] = time.monotonic() - t0
 
+    if opts.strict_generated_assets:
+        from storyvision.core.acceptance.image_asset import inspect_image
+        from storyvision.core.pipeline.takes import archive
+        qc = {}
+        for sid, image in list(rep.keyframes.items()):
+            try:
+                status = inspect_image(image)
+            except (OSError, subprocess.TimeoutExpired):
+                status = {"status": "fail", "detail": "图像质检超时或失败"}
+            qc[sid] = status
+            if status["status"] != "pass":
+                archive(opts.workdir, "shot", sid, reason="关键帧未通过图像技术质检")
+                tasks.fail(opts.task_id, "keyframe", sid, status["detail"])
+                (dirs["keyframes"] / f"{sid}.png").unlink(missing_ok=True)
+                del rep.keyframes[sid]
+        tmp_qc = dirs["logs"] / "production_image_qc.part"
+        tmp_qc.write_text(json.dumps(qc, ensure_ascii=False, indent=2), "utf-8")
+        tmp_qc.replace(dirs["logs"] / "production_image_qc.json")
+        failed = [sid for sid, status in qc.items() if status["status"] == "fail"]
+        if failed:
+            raise RuntimeError("首帧技术质检未通过，已保留候选版本：" + "、".join(failed))
     if opts.stop_after == "keyframes":
         if len(rep.keyframes) != len(rep.bible.shots):
             raise RuntimeError("关键帧不完整：" + "; ".join(rep.errors[-4:]))
