@@ -4,12 +4,13 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from storyvision.core.config import load_config
 from storyvision.core.cost import BudgetExceeded, CostManager, UNIT_TOKEN_IN, UNIT_TOKEN_OUT
 from storyvision.core.director.analyze import _enforce_director_rules, analyze_chapter, compact_shot_count
-from storyvision.core.director.bible import StoryBible
+from storyvision.core.director.bible import MotionSpec, StoryBible
+from storyvision.core.director.motion import reviewed_action
 from storyvision.core.models import llm
 
 
@@ -25,6 +26,17 @@ class ShotDesign(BaseModel):
     video_prompt: str = Field(min_length=100, max_length=6000)
     continuity: str = Field(min_length=10, max_length=1000)
     review: str = Field(default="", max_length=1500)
+    motion: MotionSpec | None = None
+
+    @field_validator("motion", mode="before")
+    @classmethod
+    def optional_action_contract(cls, raw):
+        if isinstance(raw, dict):
+            try:
+                return MotionSpec.model_validate(raw)
+            except ValidationError:
+                return None  # The reviewed natural-language prompt remains valid.
+        return raw if isinstance(raw, MotionSpec) else None
 
 
 FIELDS = (
@@ -252,11 +264,17 @@ def make_plan(story: str, *, workdir: Path, title: str, brief: str,
             ids = [s.shot_id for s in targets]
             sample = {"shots": [{"shot_id": sid, **{k: "..." for k in ShotDesign.model_fields}}
                                 for sid in ids]}
+            for row in sample["shots"]:
+                row["motion"] = {k: "..." for k in MotionSpec.model_fields}
             messages = [
                 {"role": "system", "content": (
                     f"You are a short-drama {stage}. Only design these target shots: {ids}. "
                     f"Return JSON in exactly this shape: {json.dumps(sample)}. "
                     f"Field definitions: {FIELDS} "
+                    "Fill motion as an object with initial, event, result, camera, atmosphere. "
+                    "The result must be visibly reached in this shot, not 'begins to', a mood, or an offscreen event. "
+                    "For a handoff name who grips the object and who releases it; keep the same object attached to the correct fingers. "
+                    "Make camera instructions compatible with the single planned move and with the physical action. "
                     "Do not introduce plot or copy identities from reference. Reference supplies visual language only. "
                     "Use verifiable details rather than adjective lists. Maintain original cast and layouts. "
                     "Keep image prompt static; video prompt should not ask the renderer to paint text or cut. "
@@ -330,13 +348,13 @@ def make_plan(story: str, *, workdir: Path, title: str, brief: str,
                 reference_block,
             ])
             shot.video_prompt = (
-                f"{row.video_prompt}\nFraming contract: {shot.shot_size}; camera angle: {shot.camera_angle}; "
+                f"{reviewed_action(row.motion, row.video_prompt)}\nFraming contract: {shot.shot_size}; camera angle: {shot.camera_angle}; "
                 f"camera movement: {shot.camera_movement}; duration: {shot.duration:.1f}s."
                 f"\nContinuity: {row.continuity}"
             ) + (
                 "\n" + reference_block if reference_block else "")
             shot.continuity = row.continuity
-            shot.motion = None
+            shot.motion = row.motion
             design[shot.shot_id] = row.model_dump(exclude={"image_prompt", "video_prompt"})
     validate_plan(bible, story, max_shots=max(60, len(bible.shots)), target_duration_s=target_duration_s)
     return {"bible": bible.model_dump(), "design": design, "usage": calls, "warnings": warnings,

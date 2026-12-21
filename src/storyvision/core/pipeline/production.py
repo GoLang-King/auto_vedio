@@ -67,6 +67,8 @@ class ProductionOptions:
     reviewed_plan: bool = False
     prompt_only: bool = False
     reference_style: dict | None = None
+    private_reference_sources: dict[str, str] = field(default_factory=dict)
+    palette_guide: bool = False
     visual_medium: dict | None = None
     strict_generated_assets: bool = False
     force_seed: int | None = None
@@ -663,6 +665,10 @@ def _run_stages(
                 prop_paths[prop.id] = path
     # ---------- 4. 关键帧 ----------
     t0 = time.monotonic()
+    palette_board = None
+    if opts.palette_guide and opts.image_backend == "tela" and not use_comfy_kf and opts.ref_mode != "latent":
+        from storyvision.core.director.palette_board import make_palette_board
+        palette_board = make_palette_board(opts.reference_style, dirs["tmp"] / "style_guides")
     for shot in rep.bible.shots:
         stage, sid = "keyframe", shot.shot_id
         kf_path = dirs["keyframes"] / f"{shot.shot_id}.png"
@@ -683,6 +689,8 @@ def _run_stages(
             refs.append(Path(sc.ref_image))
 
         refs.extend(prop_paths[pid] for pid in shot.props if pid in prop_paths)
+        if palette_board is not None:
+            refs.append(palette_board)
         # 角色身份锚点：refmod 走 tela 原生角色修饰器，其余走参考图
         refmods: list[str] = []
         if ident is not None and opts.ref_mode == "refmod":
@@ -1199,6 +1207,13 @@ def _run_stages(
         reference_hashes=set((opts.reference_style or {}).get("reference_only_sha256", [])),
         strict_render=opts.strict_generated_assets,
     )
+    if opts.private_reference_sources:
+        from storyvision.core.acceptance.reference_match import scan_clips
+        blocked = {f.shot_id for f in picture_findings if f.severity == "block"}
+        picture_findings.extend(scan_clips(
+            {sid: p for sid, p in rep.clips.items() if sid not in blocked},
+            {rid: Path(p) for rid, p in opts.private_reference_sources.items()},
+            dirs["tmp"] / "reference_fingerprints"))
     for finding in picture_findings:
         if finding.needs_retake:
             tasks.fail(opts.task_id, "clip", finding.shot_id, finding.detail)
@@ -1220,13 +1235,21 @@ def _run_stages(
     _emit_sub("normalize", 15, max(8.0, len(ordered) * 1.0), f"正在统一画幅、帧率与参考调色（0/{len(ordered)}）")
     for idx_n, shot in enumerate(ordered, 1):
         source = rep.clips[shot.shot_id]
-        slack = ed.probe_duration(source) - shot_durs[shot.shot_id]
-        lead = min(.20, max(0., slack / 2))
+        source_seconds = ed.probe_duration(source)
+        duration = shot_durs[shot.shot_id]
+        slack = source_seconds - duration
+        # A native Tela clip with a real second endpoint should reach it.
+        # Compress only the small 17k+5 rounding overshoot. Never pad longer
+        # material to pretend the prescribed final action happened.
+        tail = dirs["keyframes"] / f"{shot.shot_id}_end.png"
+        preserve = (tail.is_file() and clip_sources.get(shot.shot_id, {}).get("mode") == "tela"
+                    and opts.fps == 24 and ed.anchor_time_scale(source_seconds, duration, opts.fps) is not None)
+        lead = 0.0 if preserve else min(.20, max(0., slack / 2))
         n = ed.normalize_clip(
             rep.clips[shot.shot_id], norm_dir / f"{shot.shot_id}.mp4",
             width=norm_w, height=norm_h, fps=opts.fps,
             duration=shot_durs[shot.shot_id], start=lead, grade="subtle", reference_style=opts.reference_style,
-            is_image=False,
+            is_image=False, preserve_anchors=preserve,
         )
         norm_clips.append(n)
         _emit_sub("normalize", 15 + int(idx_n / max(1, len(ordered)) * 25),

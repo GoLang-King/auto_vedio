@@ -1,7 +1,7 @@
 """Build explicit first-frame-conditioned H3 prompts; keep one physical event per shot."""
 from __future__ import annotations
 
-from storyvision.core.director.bible import Shot, StoryBible
+from storyvision.core.director.bible import MotionSpec, Shot, StoryBible
 
 _CAMERA = {
     "固定": "locked tripod, no pan, no zoom, no reframing",
@@ -40,3 +40,18 @@ def compile_motion(shot: Shot, bible: StoryBible, *, seconds: float, tail: bool 
                  " Keep key light direction, color temperature, facial identity, and prop geometry locked without flicker."
                  " One single clear physical action, no scene jumps, no cuts, no new props, no text.")
     return "\n".join(parts)
+
+
+def reviewed_action(spec: MotionSpec | None, fallback: str) -> str:
+    """Compile an observable completion, not a montage of abstract intentions."""
+    if not spec or not all(x.strip() for x in (spec.initial, spec.event, spec.result)):
+        return fallback
+    lines = [f"Start in this visible state: {spec.initial.strip()}",
+             f"Perform one continuous physical action: {spec.event.strip()}",
+             f"By the end, clearly show this completed state and settle: {spec.result.strip()}"]
+    if spec.camera.strip():
+        lines.append(f"Camera: {spec.camera.strip()}")
+    if spec.atmosphere.strip():
+        lines.append(f"Secondary movement only: {spec.atmosphere.strip()}")
+    lines.append("Keep people and props recognizable throughout. Do not cut or introduce objects.")
+    return "\n".join(lines)

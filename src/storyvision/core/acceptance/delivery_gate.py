@@ -20,7 +20,7 @@ class Finding:
     def needs_retake(self) -> bool:
         return self.severity == "block" and self.code in {
             "clip_missing", "clip_unreadable", "clip_not_video", "still_fallback",
-            "reference_only", "frozen_clip",
+            "reference_only", "frozen_clip", "reference_visual_copy",
         }
 
 

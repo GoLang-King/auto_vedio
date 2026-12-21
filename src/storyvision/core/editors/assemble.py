@@ -148,6 +148,14 @@ def probe_streams(path: str | Path) -> list[dict]:
         return []
 
 
+def anchor_time_scale(src_seconds: float, seconds: float, fps: int) -> float | None:
+    """Resample a small native frame-count overshoot without trimming the endpoints."""
+    src_frames, dst_frames = round(src_seconds * fps), round(seconds * fps)
+    if dst_frames < 2 or src_frames <= dst_frames or (src_frames - dst_frames) / dst_frames > .08:
+        return None
+    return (dst_frames - 1) / (src_frames - 1)
+
+
 def normalize_clip(
     src: str | Path,
     dst: Path,
@@ -161,6 +169,7 @@ def normalize_clip(
     start: float = 0.,
     grade: str = "",
     reference_style: dict | None = None,
+    preserve_anchors: bool = False,
 ) -> Path:
     """把任意素材归一成统一分辨率/帧率/时长的片段。
 
@@ -217,7 +226,11 @@ def normalize_clip(
         # 避免把 4.8s 的真动态镜头尾部 2.3s 冻成死图：若源视频略短于目标时长（1.0–1.8×），
         # 用平滑慢放 setpts 让画面自然运动铺满全镜，仅在极端不足时做极短尾帧缓冲。
         src_dur = max(0.0, probe_duration(src) - start)
-        if 0.5 < src_dur < duration - 0.08 and (duration / src_dur) <= 1.85:
+        anchor_scale = anchor_time_scale(src_dur, duration, fps) if preserve_anchors and start == 0 else None
+        if anchor_scale is not None:
+            vf = (f"{vf_base},setpts={anchor_scale:.10f}*(PTS-STARTPTS),"
+                  f"fps={fps}:start_time=0:round=near,tpad=stop_mode=clone:stop=-1,format=yuv420p")
+        elif 0.5 < src_dur < duration - 0.08 and (duration / src_dur) <= 1.85:
             slow_ratio = min(1.85, (duration + 0.04) / src_dur)
             vf = f"{vf_base},setpts={slow_ratio:.5f}*PTS,fps={fps},tpad=stop_mode=clone:stop=-1,format=yuv420p"
         else:
@@ -225,8 +238,9 @@ def normalize_clip(
         vargs = video_encode_args(crf=18, preset="fast", width=width, height=height)
         cmd = [
             "ffmpeg", "-y", "-ss", f"{start:.3f}", "-i", str(src),
-            "-vf", vf + finish, "-t", f"{duration:.3f}", "-r", str(fps),
-            *vargs, "-an", str(dst),
+            "-vf", vf + finish,
+            *(["-frames:v", str(frames)] if anchor_scale is not None else ["-t", f"{duration:.3f}"]),
+            "-r", str(fps), *vargs, "-an", str(dst),
         ]
     try:
         run(cmd)

@@ -34,6 +34,7 @@ main{max-width:1050px;margin:auto;padding:24px}fieldset{border:1px solid var(--e
 <label>声音<select id="sound"><option value="ambient">自动声音和配乐</option><option value="silent">不配乐（无对白则静音）</option></select></label>
 </div>
 <label>本地参考视频<input id="references" type="file" accept="video/*,.mkv" multiple></label>
+<label><input id="palette-guide" type="checkbox"> 实验：把测得的色板作为图像条件</label>
 <p>参考片只测色彩与节奏，不发送给外部视觉服务，也不进入最终时间线。</p>
 </fieldset>
 <button id="submit" class="primary" type="submit">开始自动制作</button>

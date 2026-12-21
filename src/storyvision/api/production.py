@@ -35,6 +35,7 @@ class ProductionInput(BaseModel):
     seconds: float = Field(default=5, ge=3, le=1200)
     aspect: Literal["16:9", "9:16"] = "16:9"
     sound: Literal["ambient", "silent"] = "ambient"
+    palette_guide: bool = False
     reference_ids: list[str] = Field(default_factory=list, max_length=4)
     # Repeated submissions from the same browser must not create new GPU work.
     request_id: str = Field(pattern=r"^[a-f0-9]{32}$")
@@ -89,7 +90,7 @@ def _retake_failed_clips(wd: Path) -> list[str]:
     plan = _read(wd / "input/plan.json")
     allowed = {s["shot_id"] for s in plan["bible"]["shots"]}
     ids = sorted({f["shot_id"] for f in gate.get("findings", [])
-                  if f["shot_id"] in allowed and f["code"] in {"frozen_clip", "clip_unreadable"}})
+                  if f["shot_id"] in allowed and f["code"] in {"frozen_clip", "clip_unreadable", "reference_visual_copy"}})
     if not ids:
         return ids
     cfg = _read(cfg_path)
@@ -242,7 +243,7 @@ def submit_production(req: ProductionInput):
                    "Keep performances visual; leave narration and dialogue empty unless essential. "
                    "Do not reproduce anyone or any frame from Reference Only clips. " + req.brief),
             style_route=req.style, target_duration_s=req.seconds, aspect=req.aspect,
-            render_mode="tela_full", keyframe_backend="tela",
+            render_mode="tela_full", keyframe_backend="tela", palette_guide=req.palette_guide,
             audio_mode="original" if req.sound == "silent" else "auto",
             references=[{"id": rid, "role": "overall"} for rid in dict.fromkeys(req.reference_ids)],
         )

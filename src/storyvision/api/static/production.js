@@ -97,7 +97,7 @@ $("create").addEventListener("submit",async event=>{
   event.preventDefault();$("submit").disabled=true;
   try{
     const form={title:$("title").value,concept:$("concept").value,brief:$("brief").value,seconds:Number($("seconds").value),
-      style:$("style").value,aspect:$("aspect").value,sound:$("sound").value};
+      style:$("style").value,aspect:$("aspect").value,sound:$("sound").value,palette_guide:$("palette-guide").checked};
     const list=[...$("references").files];
     const sig=JSON.stringify([form,list.map(f=>[f.name,f.size,f.lastModified])]);
     if(sig!==requestBody){

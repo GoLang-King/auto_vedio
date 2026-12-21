@@ -413,6 +413,7 @@ class PlanInput(BaseModel):
     render_mode: Literal["hybrid", "tela_full", "fast_25d"] = "hybrid"
     aspect: Literal["9:16", "16:9"] = "9:16"
     keyframe_backend: Literal["tela", "comfyui"] = "tela"
+    palette_guide: bool = False
 
 
 class PromptEdit(BaseModel):
@@ -922,10 +923,19 @@ def _run_stage(wd: Path, stage: str, plan: dict, resume_state: str, take: dict |
         else:
             aspect = "9:16"
             gen_w, gen_h = (544, 960) if detail else (480, 864)
+        private_sources = {}
+        for reference in cfg.get("references") or ([{"id": cfg["reference_id"]}] if cfg.get("reference_id") else []):
+            rid = str(reference.get("id", ""))
+            if re.fullmatch(r"v[a-f0-9]{16}", rid):
+                source = _root() / "_references" / rid / "source.video"
+                if source.is_file():
+                    private_sources[rid] = str(source.resolve())
         opts = ProductionOptions(workdir=wd, task_id=wd.name, reviewed_plan=True,
                                  profile=cfg["profile"], budget_cny=cfg["budget_cny"],
                                  aspect=aspect, target_duration_s=cfg.get("target_duration_s"),
                                  visual_medium=route_context(cfg.get("style_route") or "auto"),
+                                 private_reference_sources=private_sources,
+                                 palette_guide=bool(cfg.get("palette_guide")),
                                  strict_generated_assets=(wd / "production_job.json").is_file(),
                                  width=gen_w, height=gen_h,
                                  image_steps=9 if detail else 6, video_steps=None,
@@ -990,6 +1000,8 @@ def advance(task_id: str, body: StageInput):
                     raise HTTPException(409, "修改图片提示词后请先重做该关键帧")
                 if not change.image_prompt.strip() or not change.video_prompt.strip():
                     raise HTTPException(422, "提示词不可为空")
+                if s.video_prompt != change.video_prompt:
+                    s.motion = None
                 s.image_prompt, s.video_prompt = change.image_prompt, change.video_prompt
         cfg = _read_json(wd / "input/studio.json") or {}
         if body.audio_mode is not None or body.music_id:
