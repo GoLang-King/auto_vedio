@@ -190,11 +190,12 @@ $("public-search").onclick=async()=>{
     box.replaceChildren(...result.items.map(a=>{
       const li=node("li");
       const u=new URL(a.page);
-      if(u.protocol==="https:"&&u.hostname==="commons.wikimedia.org"){
+      if(u.protocol==="https:"&&!u.username&&!u.password&&(result.provider==="openverse"||u.hostname==="commons.wikimedia.org")){
         const link=node("a",a.title);link.href=u.href;link.target="_blank";link.rel="noopener noreferrer";li.append(link);
       } else li.append(node("span",a.title));
-      li.append(node("small"," · "+a.license));return li;
+      li.append(node("small"," · "+a.license+(a.author?" · "+a.author:"")));return li;
     }));
+    if(result.fallback)box.prepend(node("li","Commons 暂不可用；以下为 Openverse 图片索引。使用前请在原始来源页核对授权。"));
     if(!result.items.length)box.append(node("li","未找到可用结果；可直接导入本地参考。"));
   }catch(e){if(generation===searchGeneration)localSearch(query,kind,e.message);}
 };

@@ -113,6 +113,39 @@ def commons_search(query: str, *, limit: int = 8, kind: str = "video") -> list[A
     return candidates
 
 
+
+def openverse_images(query: str, *, limit: int = 8) -> list[Asset]:
+    """Search indexed image attribution pages; never fetch upstream media."""
+    params = urlencode(dict(q=query, page_size=limit, license="cc0,pdm,by",
+                            mature="false"))
+    req = Request("https://api.openverse.org/v1/images/?" + params, headers={"User-Agent": AGENT})
+    # Do not follow the index to third-party asset hosts server-side.
+    with build_opener(_Redirect()).open(req, timeout=12) as response:
+        payload = json.loads(response.read(1_000_000))
+    rows = []
+    for item in payload.get("results", []):
+        license_code = item.get("license")
+        version = item.get("license_version")
+        if license_code == "by" and version in ("2.0", "2.5", "3.0", "4.0"):
+            license_name = LICENSES[f"cc by {version}"]
+            license_url = f"https://creativecommons.org/licenses/by/{version}/"
+        elif license_code == "cc0" and version == "1.0":
+            license_name, license_url = "CC0-1.0", "https://creativecommons.org/publicdomain/zero/1.0/"
+        elif license_code == "pdm" and version == "1.0":
+            license_name, license_url = "Public Domain Mark", "https://creativecommons.org/publicdomain/mark/1.0/"
+        else:
+            continue
+        title = item.get("title") or ""
+        author = item.get("creator") or ""
+        page = item.get("foreign_landing_url") or ""
+        parsed = urlparse(page)
+        if (parsed.scheme != "https" or not parsed.hostname or parsed.username or
+                not title.strip() or (license_code == "by" and not author.strip())):
+            continue
+        rows.append(Asset(_text(title), "openverse", "image", license_name, page,
+                          _text(author), license_url))
+    return rows
+
 def local_assets(root: Path, *, own: bool = False) -> list[Asset]:
     root = root.expanduser().resolve(strict=True)
     if not root.is_dir():

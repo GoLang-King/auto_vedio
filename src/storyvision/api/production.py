@@ -432,17 +432,26 @@ def library_file(task_id: str, asset_id: str):
 
 @router.get("/api/production-public-references")
 def public_references(q: str, kind: Literal["video", "image"] = "video"):
-    from storyvision.adapters.assets.search import CommonsSearchBusy, commons_search
+    from storyvision.adapters.assets.search import CommonsSearchBusy, commons_search, openverse_images
     if not 2 <= len(q.strip()) <= 100:
         raise HTTPException(422, "请输入 2–100 字的检索词")
+    provider, fallback = "wikimedia", False
     try:
         rows = commons_search(q.strip(), limit=8, kind=kind)
-    except CommonsSearchBusy as exc:
-        raise HTTPException(503, "Wikimedia Commons 搜索服务繁忙；可稍后重试、搜索当前项目素材或上传本地参考",
-                            headers={"Retry-After": "60"}) from exc
     except (ValueError, OSError) as exc:
-        raise HTTPException(503, "公共参考目录暂不可用；可搜索当前项目素材或上传本地参考") from exc
-    return {"items": [{k: getattr(row, k) for k in ("title", "page", "license", "author")} for row in rows]}
+        if kind == "video":
+            if isinstance(exc, CommonsSearchBusy):
+                raise HTTPException(503, "Wikimedia Commons 搜索服务繁忙；可稍后重试、搜索当前项目素材或上传本地参考",
+                                    headers={"Retry-After": "60"}) from exc
+            raise HTTPException(503, "公共视频目录暂不可用；可搜索当前项目素材或上传本地参考") from exc
+        try:
+            rows = openverse_images(q.strip())
+        except (ValueError, OSError) as backup_exc:
+            raise HTTPException(503, "Commons 与 Openverse 公共图片检索不可用；可搜索当前项目素材或上传本地参考",
+                                headers={"Retry-After": "60"}) from backup_exc
+        provider, fallback = "openverse", True
+    return {"provider": provider, "fallback": fallback,
+            "items": [{k: getattr(row, k) for k in ("title", "page", "license", "license_url", "author")} for row in rows]}
 
 
 @router.post("/api/production/{task_id}/retake/{kind}/{sid}", status_code=202)
