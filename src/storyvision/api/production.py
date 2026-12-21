@@ -444,10 +444,12 @@ def public_references(q: str, kind: Literal["video", "image"] = "video"):
                 raise HTTPException(503, "Wikimedia Commons 搜索服务繁忙；可稍后重试、搜索当前项目素材或上传本地参考",
                                     headers={"Retry-After": "60"}) from exc
             raise HTTPException(503, "公共视频目录暂不可用；可搜索当前项目素材或上传本地参考") from exc
+        rows = []
+    if kind == "image" and not rows:
         try:
             rows = openverse_images(q.strip())
         except (ValueError, OSError) as backup_exc:
-            raise HTTPException(503, "Commons 与 Openverse 公共图片检索不可用；可搜索当前项目素材或上传本地参考",
+            raise HTTPException(503, "Commons 未返回可用图片，Openverse 检索失败；可搜索当前项目素材或上传本地参考",
                                 headers={"Retry-After": "60"}) from backup_exc
         provider, fallback = "openverse", True
     return {"provider": provider, "fallback": fallback,

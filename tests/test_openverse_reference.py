@@ -34,3 +34,11 @@ def test_openverse_does_not_replace_video_and_reports_provider(monkeypatch):
         public_references("rain", "video")
     assert err.value.status_code == 503
     assert err.value.headers["Retry-After"] == "60"
+
+
+def test_openverse_used_when_commons_returns_no_eligible_images(monkeypatch):
+    monkeypatch.setattr(search, "commons_search", lambda *a, **kw: [])
+    row = search.Asset("Found", "openverse", "image", "CC0-1.0")
+    monkeypatch.setattr(search, "openverse_images", lambda _: [row])
+    assert public_references("rain", "image")["items"][0]["title"] == "Found"
+    assert public_references("rain", "video")["provider"] == "wikimedia"
