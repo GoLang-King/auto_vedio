@@ -1,0 +1,35 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>StoryVision · 快速上手</title><link rel="stylesheet" href="./site.css"></head><body>
+<header><a href="#top" class="brand">STORY<span>VISION</span> <small>快速上手</small></a><a href="https://github.com/JavaKing84/auto_vedio">GitHub ↗</a></header>
+<div class="layout"><aside><b>跑起来</b><a href="#top">概览</a><a href="#req">环境要求</a><a href="#install">安装与启动</a><a href="#first">第一个任务</a><b>配置与验证</b><a href="#llm">配置文本模型</a><a href="#gpu">检查 GPU 与 Tela</a><a href="#cli">命令行模式</a><b>排查</b><a href="#faq">常见问题</a></aside>
+<main id="top"><p class="eyebrow">STORYVISION / 本地优先创作工作台</p><h1>十分钟，把它跑起来。</h1><p class="lead">这一页只讲一件事：在 YOUR-MACHINE 上把 StoryVision 的 Web 工作台启动起来，并完成第一个任务。环境要求 → 安装 → 启动 → 配置模型 → 验证 GPU，全部命令可直接复制。</p>
+<div class="notice">本页是静态文档，托管在 GitHub Pages。真正的工作台跑在你自己的电脑上：<code>http://127.0.0.1:8767/</code>。Pages 不会运行模型，也不会读取你本机素材。</div>
+<section><h2>0. 它是什么</h2><p>StoryVision 把小说改编成短剧视频，或把你上传的素材剪成成片。流程拆成可逐段检查的节点：<b>小说 → 分镜 → 提示词 → 关键帧 → 逐镜视频 → 成片</b>，每个节点都能停下来审看、修改、返工。画面在本机 GPU 上由 Tela + MiniMax H3 FL2VA INT8 + pi-H3 DWD 渲染。</p><div class="cards"><article><h3>小说生视频</h3><p>贴一段小说，导演模型拆分镜，摄影模型写提示词，逐镜生成关键帧和视频，最后配音、字幕、导出。</p></article><article><h3>AI 自动剪辑</h3><p>输入主题、上传素材，系统规划片段、选镜、裁竖屏、调色、混音，导出 MP4 和片段来源。</p></article><article><h3>直接提示词</h3><p>已有提示词时走单镜入口：不经过小说导演 LLM，直接生成镜头卡 → 关键帧 → 视频。</p></article></div></section>
+<section id="req"><h2>1. 环境要求</h2><table><thead><tr><th>组件</th><th>是否必须</th><th>说明</th></tr></thead><tbody><tr><td>Python 3.10+</td><td>必须</td><td>项目声明 <code>requires-python &gt;= 3.10</code>。</td></tr><tr><td>FFmpeg + ffprobe</td><td>必须</td><td>分轨、字幕、导出全靠它。Ubuntu/Debian：<code>sudo apt install ffmpeg</code>。</td></tr><tr><td>中文字体</td><td>必须</td><td>字幕与合成渲染需要。</td></tr><tr><td>OpenAI 兼容文本模型</td><td>必须</td><td>负责分镜与提示词。默认配置指向本机 relay（见第 5 节），也可接 DeepSeek / GLM 等任意兼容端点。</td></tr><tr><td>NVIDIA 独显 + Tela 权重</td><td>小说模式必须</td><td>完整小说模式在本机 GPU 渲染关键帧与视频；8GB 显存建议从标准档开始。<b>素材剪辑的固定模板模式不要求 GPU。</b></td></tr></tbody></table><p>仓库不含模型权重、参考片、素材或成片，首次生成前需要自行准备文本模型端点与（小说模式的）Tela 权重。</p></section>
+<section id="install"><h2>2. 安装与启动</h2><pre><code>git clone https://github.com/JavaKing84/auto_vedio.git
+cd auto_vedio
+python3 -m venv .venv
+.venv/bin/pip install -e '.[web]'
+./run_demo.sh web</code></pre><p><code>run_demo.sh</code> 会自动补装依赖（若本地环境缺失）、检查 FFmpeg/ffprobe，然后启动服务。浏览器打开 <code>http://127.0.0.1:8767/</code> 即进入工作台。</p><p>端口被占用时换一个即可：</p><pre><code>STORYVISION_WEB_PORT=8768 ./run_demo.sh web</code></pre><figure><img src="./assets/01-input.png" alt="StoryVision 小说输入界面"><figcaption>启动成功后看到的工作台入口：小说输入、风格路线与两条创作入口。</figcaption></figure></section>
+<section id="first"><h2>3. 第一个任务</h2><p>以「小说改编」为例，全程逐节点确认，任何一步不满意都可以停下返工：</p><ol><li>进入「小说生视频」，选择「小说改编」，填片名和一段<b>有事件变化</b>的短正文（可先用仓库自带的 <code>examples/lighthouse.txt</code> 试跑）。</li><li>选视觉路线：自动、写实短剧、悬疑电影、二维动画等。参考片可以不传。</li><li>按「创建分镜与提示词」。导演模型拆分镜，摄影与连续性步骤补人物、场景、光影、镜头与色调——这一步不产生视频，可以放心多改。</li><li>展开镜头卡，检查「原文摘录」「图片提示词」「视频提示词」，不满意直接编辑。</li><li>按「确认提示词 · 生成关键帧」，逐张检查人物脸、服装、道具和光线；画错优先重做图。</li><li>按「确认关键帧 · 生成逐镜视频」。这一步才调用本机 GPU（Tela + pi-H3），可逐镜重做。</li><li>按「确认镜头 · 剪辑导出」，系统配声、混音、排字幕、拼接，网页内直接播放和下载 MP4。</li></ol><figure><img src="./assets/04-output.png" alt="工作台内播放与下载成片"><figcaption>五镜短片生成完成后，在工作台直接播放与下载；技术 QC 通过不代表内容满意，人物与动作仍需人工审看。</figcaption></figure><p>已有提示词？切到「直接粘贴提示词」（至少 20 字），跳过小说改编，直接走镜头卡 → 关键帧 → 视频。</p></section>
+<section id="llm"><h2>4. 配置文本模型</h2><p>配置优先级：<code>STORYVISION_*</code> 环境变量 &gt; <code>storyvision.yaml</code> &gt; 代码内置默认。仓库自带的 <code>storyvision.yaml</code> 默认指向本机 relay（<code>http://127.0.0.1:8899/v1</code>，模型 <code>qwen4-35b-a3b</code>）；换成任何 OpenAI 兼容端点都可以：</p><pre><code>export STORYVISION_LLM_BASE_URL=http://127.0.0.1:8899/v1
+export STORYVISION_LLM_MODEL=qwen4-35b-a3b
+# 服务需要密钥时，在 Git 之外的环境里设置 STORYVISION_LLM_API_KEY
+./run_demo.sh web</code></pre><p>DeepSeek 官方 Flash 当前 API 模型 ID 是 <code>deepseek-flash</code>；GLM/Qwen 等按接入服务实际提供的模型名填写。工作台会展示服务端实际返回的模型与 Token。</p><p>多参考片的语义分析另用视觉端点（需支持 Chat Completions 的 <code>image_url</code>）；不配置则直接使用无参考创作：</p><pre><code>export STORYVISION_VLM_BASE_URL=http://127.0.0.1:8899/v1
+export STORYVISION_VLM_MODEL=qwen4-35b-a3b
+# 需要时设置 STORYVISION_VLM_API_KEY</code></pre></section>
+<section id="gpu"><h2>5. 检查 GPU 与 Tela</h2><p>小说模式开始生成前，先确认渲染环境：</p><pre><code>tela doctor
+nvidia-smi --query-gpu=name,memory.total --format=csv</code></pre><p>在「生成逐镜视频」期间运行下面这条，进程名出现 <code>tela</code> 且占用 NVIDIA 显存，才是真正跑在独显上的证据：</p><pre><code>nvidia-smi --query-compute-apps=pid,process_name,used_gpu_memory --format=csv</code></pre><p>再检查工作目录下的 <code>logs/clip_sources.json</code>：<code>mode=tela</code>、实际 checkpoint 与 DWD adapter 文件名、<code>dwd_log_detected=true</code> 是正常渲染；出现 <code>ken_burns</code> 说明那一镜是动态静帧，不是 Tela 生成。8GB 显存建议先用标准档，精细档单镜试验后再用。</p></section>
+<section id="cli"><h2>6. 命令行模式</h2><p>不想开浏览器时，三条命令直接出结果：</p><pre><code># Web 工作台（默认）
+./run_demo.sh web
+
+# 小说制作：默认用 examples/lighthouse.txt → artifacts/demo-novel，片名「灯塔的第一束光」
+./run_demo.sh novel
+
+# 自定义：./run_demo.sh novel 原文.txt 制作目录 片名
+./run_demo.sh novel my-story.txt artifacts/my-novel 我的短片
+
+# 素材剪辑：默认主题「瀑布」→ artifacts/demo-material
+./run_demo.sh material 瀑布</code></pre><p>CLI 保留 Toonflow JSON 导入、单镜修订和不重跑模型的重剪能力。</p></section>
+<section id="faq"><h2>7. 常见问题</h2><details><summary>端口 8767 被占用怎么办？</summary><p><code>STORYVISION_WEB_PORT=8768 ./run_demo.sh web</code>，换一个端口启动。</p></details><details><summary>提示找不到 FFmpeg / ffprobe？</summary><p>Ubuntu/Debian 执行 <code>sudo apt install ffmpeg</code>。<code>run_demo.sh</code> 启动时会检查，缺失会直接报错退出。</p></details><details><summary>浏览器关掉后任务会消失吗？</summary><p>不会。任务在本机后台运行，文件与阶段记录保存在 <code>artifacts/web</code> 或 <code>STORYVISION_WEB_DIR</code> 指定目录，页面的制作记录可以重新打开。GPU 阶段请等待完成后再重启服务。</p></details><details><summary>没有 GPU 能玩吗？</summary><p>可以跑「AI 自动剪辑」的固定模板模式，不需要 GPU；完整小说模式需要 Tela + 权重 + 独显。</p></details><details><summary>1080p 是原生生成的吗？</summary><p>不是。当前 8GB 本地路线主要生成 480×864，720p/1080p 是放大输出，不会凭空增加纹理细节。</p></details><details><summary>模型连不上 / 一直报错？</summary><p>核对 <code>base_url</code>、<code>model</code>、<code>api_key</code> 是否与服务端一致；工作台会显示服务端实际返回的模型与 Token，以它为准。密钥请放在 Git 之外的环境变量里。</p></details><details><summary>状态显示已完成，成片仍不满意？</summary><p>技术 QC 只检查解码、黑帧、音频与字幕等。人物表演、动作因果和叙事质量需要逐镜审看，优先从关键帧开始定位问题。</p></details></section>
+<footer>StoryVision · 文档静态托管于 GitHub Pages · <a href="https://github.com/JavaKing84/auto_vedio">仓库与完整说明</a></footer>
+</main></div></body></html>

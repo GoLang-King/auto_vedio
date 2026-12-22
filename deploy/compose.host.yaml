@@ -1,0 +1,34 @@
+# Linux Docker Engine（host 网络）：只把 StoryVision Web 放进容器；
+# Tela + pi-H3 1.5 继续由宿主机 tela-serve.service 提供（127.0.0.1:8765）。
+# 不配置 ports、不分配 GPU、不在容器内启动任何推理进程或加载模型。
+#
+# 用法（在仓库根目录）：
+#   export STORYVISION_WEB_IMAGE='storyvision-web:local'
+#   docker compose -p storyvision-web-host -f deploy/compose.host.yaml up -d --build
+# 容器默认监听 127.0.0.1:8767；若宿主机 storyvision-web.service 仍在运行会端口冲突，
+# 先停宿主机 Web（systemctl --user stop storyvision-web.service）或设 STORYVISION_WEB_PORT 避让。
+services:
+  storyvision-web:
+    image: "${STORYVISION_WEB_IMAGE:?set STORYVISION_WEB_IMAGE to the built StoryVision Web image}"
+    build:
+      context: ..
+      dockerfile: deploy/web.Dockerfile
+    network_mode: host
+    restart: unless-stopped
+    # 与宿主机用户同 UID/GID，保证写回 ./artifacts 的文件属主一致
+    user: "${STORYVISION_UID:-1000}:${STORYVISION_GID:-1000}"
+    # 只读 /proc 以校验宿主机 tela serve 的启动参数（供状态面板显示）；不授予 GPU/设备访问
+    pid: host
+    environment:
+      STORYVISION_TELA_API_URL: "${STORYVISION_TELA_API_URL:-http://127.0.0.1:8765}"
+      STORYVISION_TELA_MODE: "http"
+      STORYVISION_WEB_PORT: "${STORYVISION_WEB_PORT:-8767}"
+      TELA_MODELS: "/home/user/.tela/models"
+      HOME: "/tmp/storyvision-home"
+    volumes:
+      # 宿主机配置只读覆盖镜像内兜底配置；tela.mode: http 与 api_url 以此为准
+      - ../storyvision.yaml:/app/storyvision.yaml:ro
+      # Web 任务与产物目录（与宿主机 Web 共用同一批任务记录）
+      - ../artifacts:/app/artifacts
+      # 模型目录只读挂载：仅让状态面板校验文件字节数，不会加载/启动模型
+      - /home/user/.tela/models:/home/user/.tela/models:ro

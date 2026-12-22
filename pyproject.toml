@@ -1,24 +1,46 @@
 [project]
 name = "storyvision"
-version = "0.1.0"
+version = "0.2.0"
 description = "本地优先的小说短片制作工具：素材留在本机、坏一镜只返工一镜"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
 authors = [{ name = "YG" }]
 dependencies = [
-    "instructor>=1.0",
     "pydantic>=2.0",
     "typer>=0.12",
     "rich>=13.0",
+    "pyyaml>=6.0",
+    "numpy>=1.26",
+    "edge-tts>=7.0",
+    "requests>=2.31",
 ]
 
 [project.optional-dependencies]
 qc = ["ffmpeg-python>=0.2"]
-dev = ["pytest>=8.0", "ruff>=0.4"]
+web = ["fastapi>=0.110", "uvicorn>=0.27", "yt-dlp>=2025.1.1", "curl_cffi>=0.10"]
+crawl = ["yt-dlp>=2025.1.1", "requests>=2.31", "curl_cffi>=0.10"]
+visual-quality = [
+    "torch>=2.4",
+    "torchvision>=0.19",
+    "spandrel>=0.4",
+    "opencv-python-headless>=4.9",
+    "pillow>=10.0",
+    "scipy>=1.12",
+    "safetensors>=0.4",
+    "lpips>=0.1.4",
+]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.4",
+    # Older Starlette and HTTP-specific fixtures use httpx; newer TestClient uses httpx2.
+    "httpx>=0.27,<1",
+    "httpx2>=2",
+]
 
 [project.scripts]
 storyvision = "storyvision.cli.main:app"
+storyvision-web = "storyvision.api.app:main"
 
 [build-system]
 requires = ["hatchling"]

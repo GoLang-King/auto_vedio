@@ -7,5 +7,31 @@ build/
 .pytest_cache/
 .ruff_cache/
 out/
+out_antigravity_experiments/
 *.mp4
 *.safetensors
+
+# 生产产物
+artifacts/
+*.wav
+*.mp3
+
+# Local credentials, work databases and builds
+.env
+.env.*
+!.env.example
+storyvision.local.yaml
+*.db
+*.db-wal
+*.db-shm
+*.part
+
+# Pinned third-party crawler binaries (fetch with scripts/install_crawler_tools.py)
+var/
+
+# Local deploy runtime logs and backup snapshots
+deploy/logs/
+deploy/backups/
+deploy/task-state.json
+deploy/acceptance-report.md
+deploy/execution-log.md

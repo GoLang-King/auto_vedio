@@ -1,0 +1,30 @@
+# Tela warm HTTP server (MiniMax-H3 FL2VA INT8 + pi-H3 1.5 DWD, NVIDIA dGPU).
+# Runs at boot without desktop login via systemd user unit + lingering.
+[Unit]
+Description=Tela warm HTTP inference server (MiniMax-H3 FL2VA INT8 + pi-H3 1.5 DWD, RTX 4060)
+After=local-fs.target
+Wants=local-fs.target
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+WorkingDirectory=/home/user/projects/pyproject/auto_vedio
+EnvironmentFile=/home/user/projects/pyproject/auto_vedio/deploy/gpu-offload.env
+Environment=HOME=/home/user
+Environment=PATH=/home/user/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=LD_LIBRARY_PATH=/home/user/.local/lib/tela/lib
+Environment=STORYVISION_TELA_API_URL=http://127.0.0.1:8765
+Environment=STORYVISION_TELA_MODE=http
+Environment=TELA_OFFLINE=1
+TimeoutStartSec=900
+TimeoutStopSec=30
+KillMode=mixed
+ExecStartPre=/home/user/projects/pyproject/auto_vedio/deploy/preflight-tela.sh
+ExecStart=/home/user/.local/bin/tela serve --listen 127.0.0.1:8765 --device 0 --models /home/user/.tela/models --checkpoint minimax_h3_fl2va_pruned_int8_convrot.safetensors --dwd-adapter pi_h3_1_5_2step_dwd_adapter_int8_convrot.safetensors --quant dit=int8 --quant text=int8 --vram-budget 7gb --sampler piflow --steps 2 --shift 12/3 --spark on --cfg 1.0 --lora none
+Restart=on-failure
+RestartSec=30
+MemoryMax=18G
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,20 @@
+{
+  "version": "V11.2",
+  "owner": "Antigravity",
+  "branch_policy": ["master", "develop"],
+  "films_produced": {
+    "urban_live_1080p": "/home/user/.cache/storyvision/v11_2_films/film1_urban_live/urban_live_film_1080p.mp4",
+    "anime_2d_1080p": "/home/user/.cache/storyvision/v11_2_films/film2_anime_2d/anime_2d_film_1080p.mp4",
+    "landscape_1080p": "/home/user/.cache/storyvision/v11_2_films/film3_landscape/landscape_film_1080p.mp4",
+    "landscape_2k_1440p": "/home/user/.cache/storyvision/v11_2_films/film3_landscape/shot01_2k_1440p.mp4"
+  },
+  "tasks": {
+    "T01_takeover_and_dual_branch": {"status": "done"},
+    "T02_resolution_pipeline_and_tiers": {"status": "done"},
+    "T03_landscape_cinema_profile": {"status": "done"},
+    "T04_lipsync_route_and_guard": {"status": "done"},
+    "T05_three_column_production_workbench": {"status": "done"},
+    "T06_real_experiments_and_three_films": {"status": "done"},
+    "T07_regression_deploy_and_browser_verify": {"status": "in_progress"}
+  }
+}

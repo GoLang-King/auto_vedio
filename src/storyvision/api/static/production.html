@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>StoryVision · 素材生成视频</title>
+<link rel="stylesheet" href="/studio.css">
+<script src="/production.js?v=v11-2-hd" defer></script>
+<style>
+.build-shell{display:grid;grid-template-columns:minmax(180px,230px) minmax(0,1fr) minmax(230px,310px);gap:18px;margin:auto;padding:20px;max-width:1680px}
+.build-shell>aside,.build-shell>main{min-width:0}.build-panel{background:var(--panel);border:1px solid var(--edge);border-radius:14px;padding:16px;margin-bottom:14px}
+fieldset{border:1px solid var(--edge);padding:16px;margin-bottom:14px}#assets{display:grid;grid-template-columns:repeat(auto-fill,minmax(172px,1fr));gap:12px;padding:0;list-style:none}
+#assets li{border:1px solid var(--edge);padding:10px;overflow-wrap:anywhere}#assets img,#assets video,#movie{width:100%;max-height:480px;object-fit:contain}
+#movie:not([src]){display:none}#status,#upload-status{white-space:pre-line}dialog{background:#1f1d29;color:#eee;border:1px solid #574464;border-radius:12px;max-width:94vw}dialog img{max-width:85vw;max-height:75vh}
+@media(max-width:1060px){.build-shell{grid-template-columns:minmax(150px,190px) minmax(0,1fr)}.build-inspector{grid-column:2;grid-row:2}}
+@media(max-width:650px){.build-shell{display:block;padding:12px}}
+</style></head><body>
+<header class="topbar"><a class="wordmark" href="/">STORY<span>VISION</span></a><nav aria-label="工作区">
+<a href="/">小说生视频</a><a href="/materials">AI 自动剪辑</a><a href="/production" aria-current="page">素材生成视频</a></nav></header>
+<div class="build-shell">
+<aside class="build-history"><section class="build-panel"><h2>素材项目</h2><button id="new-project" type="button">＋ 新建项目</button>
+<label>项目历史与恢复<select id="history"><option value="">选择项目</option></select></label>
+<p id="sidebar-status" aria-live="polite"></p><a href="#assets-section">管理本项目素材</a></section></aside>
+<main><section class="build-panel"><p class="eyebrow">ASSET-DRIVEN PRODUCTION</p><h1>素材生成视频</h1>
+<p>先规划并生成素材，再用通过技术检查的素材作为真实视频推理输入。</p>
+<form id="create">
+<fieldset><legend>01 · 创作需求</legend>
+<label>输入方式<select id="input-kind"><option value="concept">原创创意</option><option value="prompt">电影提示词</option><option value="script">完整剧本</option><option value="storyboard">分镜脚本</option><option value="media">已授权图片／视频起步</option></select></label>
+<label>片名<input id="title" maxlength="100"></label>
+<label>剧本或创意<textarea id="concept" required rows="4" minlength="12" maxlength="40000" placeholder="例如：雨夜，一个人举起灯笼，灯光照亮小巷的雨珠。"></textarea></label>
+<label>导演要求<textarea id="brief" rows="2" maxlength="2800"></textarea></label>
+<label>摄影要求<input id="cinematography" maxlength="500" placeholder="景别、构图、光线、运动"></label>
+<label>已授权图片/视频（视觉条件，不自动拼进时间线）<input id="source-media" type="file" accept="image/png,image/jpeg,video/mp4,video/webm,video/quicktime,.mkv" multiple></label>
+<div class="form-grid">
+<label>视觉路线<select id="style"><option value="drama">都市真人</option><option value="animation">二维手绘</option><option value="documentary">真人纪实 / 文艺 / 风景</option><option value="noir">真人悬疑</option><option value="stylized3d">风格化三维</option><option value="collage">拼贴</option></select></label>
+<label>画质增强策略<select id="vq-style"><option value="auto" selected>自动匹配画风</option><option value="urban_live">现代都市真人（RealESRGAN_x2plus）</option><option value="anime_2d">二维手绘动画（AnimeVideoV3）</option><option value="art_film">真人文艺电影（General-x4v3 暗部保护）</option><option value="landscape">自然风景摄影（禁人脸/禁过HDR）</option><option value="off">关闭 AI 增强</option></select></label>
+<label>成片档位<select id="profile"><option value="1080p" selected>1080p 高清正式档（默认 · AI 增强）</option><option value="1440p">1440p 超高清档（2K 分块增强）</option><option value="2160p">2160p 极致档（增强 4K · 非原生）</option><option value="720p">720p 轻量高清档（AI 增强）</option><option value="480p">480p 快速预览档（低清预览）</option></select></label>
+<label>关键帧后端<select id="keyframe-backend"><option value="comfyui">ComfyUI SDXL 1280×704 高清（本地）</option><option value="tela">Tela 标准</option></select></label>
+<label>目标秒数<input id="seconds" type="number" min="3" max="1200" value="15" required></label>
+<label>画幅<select id="aspect"><option value="16:9">16:9 横屏</option><option value="9:16">9:16 竖屏</option></select></label>
+<label>素材上限（留空自动）<input id="asset-cap" type="number" min="4" max="600" placeholder="支持百级以上真实资产"></label>
+<label style="display:flex;align-items:center;gap:6px;margin-top:18px"><input id="native-hd" type="checkbox" checked> 开启原生高清推理（1280×704 / 704×1280）</label></div>
+</fieldset>
+<button id="submit" class="primary" type="submit">开始自动制作</button><p id="upload-status" role="status"></p></form></section>
+<section id="job" hidden><section class="build-panel" aria-label="制作状态"><h2 id="job-title"></h2>
+<p id="status" role="status"></p><button type="button" id="pause">本阶段后暂停</button><button type="button" id="resume">继续</button><button type="button" id="cancel">本阶段后取消</button></section>
+<section class="build-panel"><h3>02 · 素材规划 / 分镜</h3><p id="planned-assets"></p><ol id="shot-plan"></ol></section>
+<section class="build-panel" id="assets-section"><h3>03 · 项目素材库（支持百级资产分页管理）</h3>
+<p id="asset-stats" class="muted"></p>
+<div class="form-grid">
+<label>按类筛选<select id="asset-filter"><option value="">全部</option><option value="character">人物</option><option value="scene">场景</option><option value="prop">道具</option><option value="keyframe">关键帧</option><option value="clip">动态镜头</option><option value="import">导入素材和参考</option></select></label>
+<label>关键词搜索<input id="asset-search" type="search" placeholder="按名称/ID筛选素材…"></label></div>
+<ul id="assets"></ul>
+<div id="asset-pager" style="display:flex;gap:8px;align-items:center;margin-top:8px"></div></section>
+<section class="build-panel"><h3>04 · 自动剪辑 / 成片</h3><p id="asset-music"></p><a id="download" hidden>下载 MP4</a> <a id="handoff" hidden>下载 OTIO 工程</a>
+<video id="movie" preload="metadata" controls playsinline></video></section></section></main>
+<aside class="build-inspector">
+<section class="build-panel"><h2>视觉参考</h2><label>检索公开授权参考<input id="public-query" maxlength="100"></label>
+<label>媒体类别<select id="public-kind"><option value="video">视频</option><option value="image">图片</option></select></label>
+<button id="public-search" type="button">搜索公开参考</button> <button id="local-search" type="button">搜索当前项目素材</button><ul id="public-results" aria-live="polite"></ul>
+<label>本地参考视频<input id="references" type="file" accept="video/*,.mkv" multiple></label>
+<label>本地参考图片<input id="reference-images" type="file" accept="image/png,image/jpeg" multiple></label>
+<label>参考继承维度<select id="reference-role"><option value="overall">整体测色与节奏</option><option value="lighting">光照与明暗</option><option value="grade">色彩与调色</option><option value="camera">切点与节奏</option></select></label>
+<label><input id="palette-guide" type="checkbox"> 将测得的色板用于关键帧（实验）</label>
+<p>参考只在本机分析，不发给外部视觉服务，也不进入成片时间线。</p></section>
+<section class="build-panel"><h2>项目配乐</h2>
+<label>声音策略<select id="sound"><option value="ambient">自动声音和配乐</option><option value="silent">不配乐（无对白则静音）</option><option value="uploaded">使用本项目配乐</option></select></label>
+<label>获授权的本地配乐<input id="music" type="file" accept="audio/*,.wav,.mp3,.flac,.ogg,.aac"></label>
+<p>配乐文件属于当前项目，不使用其它工作台的选曲。</p></section></aside>
+</div><dialog id="asset-preview"><button id="close-preview" type="button">关闭预览</button><div id="asset-preview-content"></div></dialog>
+</body></html>

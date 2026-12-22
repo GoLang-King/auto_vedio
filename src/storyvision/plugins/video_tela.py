@@ -13,13 +13,18 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import time
+import uuid
 from pathlib import Path
 
 from storyvision.core.backends.base import RenderRequest, RenderResult, VideoBackend
 from storyvision.plugins import registry
+from storyvision.plugins.tela_http import TelaHttpClient, TelaHttpError, file_to_data_uri
+
+_VRAM_RE = re.compile(r"peak_vram=([\d.]+)GiB")
 
 # tela 0.5.21 视频帧率；frames = 17k+5 序列，秒数向上取整到该序列
 TELA_FPS = 24
@@ -29,10 +34,12 @@ DEFAULT_CHECKPOINT = "minimax_h3_fl2va_pruned_int8_convrot.safetensors"
 # 默认 pi-H3 1.5 2-step DWD adapter
 DEFAULT_DWD_ADAPTER = "pi_h3_1_5_2step_dwd_adapter_int8_convrot.safetensors"
 
-# 画幅预设：(size, aspect) → WxH。tela 只认 WxH 或 <megapixels>
+# 画幅预设：(size, aspect) → WxH。
+# 硬约束：tela 要求宽高均为 32 的正整数倍（否则报
+# "the output size WxH is not a positive multiple of 32"）。
 SIZE_PRESETS = {
-    ("480p", "9:16"): "480x854",
-    ("480p", "16:9"): "854x480",
+    ("480p", "9:16"): "480x864",
+    ("480p", "16:9"): "864x480",
     ("720p", "9:16"): "720x1280",
     ("720p", "16:9"): "1280x720",
 }
@@ -128,6 +135,9 @@ class TelaBackend(VideoBackend):
         checkpoint: str | None = None,
         dwd_adapter: str | None = None,
         steps: int = 2,
+        api_url: str | None = None,
+        mode: str | None = None,
+        api_timeout_s: float | int | None = None,
     ):
         self.tela_bin = tela_bin or os.environ.get("STORYVISION_TELA_BIN", "tela")
         self.models_dir = models_dir or os.environ.get("TELA_MODELS")
@@ -138,21 +148,69 @@ class TelaBackend(VideoBackend):
             "STORYVISION_TELA_DWD_ADAPTER", DEFAULT_DWD_ADAPTER
         )
         self.steps = steps
+        # http = 调用常驻 tela serve（默认，禁止额外 tela render 进程抢显存）；
+        # cli  = 兼容旧模式：每镜启动独立 tela render 子进程。
+        self.mode = str(
+            mode or os.environ.get("STORYVISION_TELA_MODE") or "http"
+        ).strip().lower()
+        self.api_url = str(
+            api_url or os.environ.get("STORYVISION_TELA_API_URL") or "http://127.0.0.1:8765"
+        ).rstrip("/")
+        self.api_timeout_s = float(
+            api_timeout_s or os.environ.get("STORYVISION_TELA_API_TIMEOUT_S") or 1800
+        )
+
+    def http_client(self) -> TelaHttpClient:
+        return TelaHttpClient(self.api_url, timeout_s=self.api_timeout_s)
+
+    def service_status(self) -> dict:
+        if self.mode != "http":
+            return {"mode": "cli", "available": self.health(), "ready": self.health(),
+                    "url": None, "status": "cli"}
+        return {"transport": "http", **self.http_client().service_status()}
 
     def health(self) -> bool:
-        return shutil.which(self.tela_bin) is not None
+        if self.mode == "http":
+            return self.http_client().is_ready()
+        """tela 约定安装在 ~/.local/bin，PATH 未必含它。"""
+        if shutil.which(self.tela_bin):
+            return True
+        cand = Path.home() / ".local" / "bin" / "tela"
+        return cand.exists() and os.access(cand, os.X_OK)
+
+    def _resolved_bin(self) -> str:
+        if shutil.which(self.tela_bin):
+            return self.tela_bin
+        cand = Path.home() / ".local" / "bin" / "tela"
+        return str(cand) if cand.exists() else self.tela_bin
+
+    def _env(self) -> dict[str, str]:
+        env = os.environ.copy()
+        lib = str(Path.home() / ".local" / "lib" / "tela" / "lib")
+        if Path(lib).is_dir():
+            env["LD_LIBRARY_PATH"] = lib + ":" + env.get("LD_LIBRARY_PATH", "")
+        return env
 
     def _size_wh(self, size: str, aspect: str) -> str:
-        return SIZE_PRESETS.get((size, aspect), SIZE_PRESETS[("480p", "9:16")])
+        # custom_wh 由 RenderRequest.extra 直接给定，优先于预设
+        w, h = SIZE_PRESETS.get((size, aspect), SIZE_PRESETS[("480p", "9:16")]).split("x")
+        # 兜底：任何自定义预设都强制对齐到 32 的倍数
+        return f"{int(w) // 32 * 32}x{int(h) // 32 * 32}"
 
     def _build_cmd(self, req: RenderRequest, out: Path) -> list[str]:
         checkpoint = resolve_checkpoint(self.checkpoint, Path(self.models_dir) if self.models_dir else None)
-        w, h = self._size_wh(req.size, req.aspect).split("x")
+        custom = req.extra.get("custom_wh")
+        if custom:
+            w = str(int(custom[0]) // 32 * 32)
+            h = str(int(custom[1]) // 32 * 32)
+        else:
+            w, h = self._size_wh(req.size, req.aspect).split("x")
 
         cmd = [
-            self.tela_bin, "render",
+            self._resolved_bin(), "render",
             "--checkpoint", checkpoint,
             "--quant", "dit=int8", "--quant", "text=int8",
+            "--vram-budget", "7gb",
             "--sampler", "piflow",
             "--steps", str(self.steps),
             "--shift", "12/3",
@@ -160,8 +218,9 @@ class TelaBackend(VideoBackend):
             "--width", w, "--height", h,
             "--frames", str(frames_for_duration(req.duration_s)),
             "--cfg", "1.0",
-            "--audio", "none",
-            "--seed", "-1",
+            # H3 原生音频：DWD 路线直接出 32kHz 立体声，无需 Video VAE
+            "--audio", req.extra.get("audio_mode", "none"),
+            "--seed", str(req.extra.get("seed", -1)),
             "-o", str(out),
         ]
 
@@ -179,11 +238,125 @@ class TelaBackend(VideoBackend):
             cmd += ["--prompt", req.shot.action]
         return cmd
 
+    def build_http_payload(self, req: RenderRequest) -> dict:
+        """把 StoryVision 镜头单映射为官方 POST /v1/videos JSON 请求。"""
+        custom = req.extra.get("custom_wh")
+        if custom:
+            w = str(int(custom[0]) // 32 * 32)
+            h = str(int(custom[1]) // 32 * 32)
+        else:
+            w, h = self._size_wh(req.size, req.aspect).split("x")
+        frames = frames_for_duration(req.duration_s)
+        payload: dict = {
+            "prompt": req.shot.action,
+            "width": int(w),
+            "height": int(h),
+            "frames": frames,
+            "seed": int(req.extra.get("seed", -1)),
+            "audio": req.extra.get("audio_mode", "none"),
+            "cfg": 1.0,
+            "sampler": "piflow",
+            "steps": int(self.steps),
+            # 服务端启动参数固定 checkpoint/dwd-adapter/quant/vram；请求侧显式重申 pi-Flow 参数
+            "options": ["spark=on", "shift=12/3"],
+        }
+        if req.first_frame is not None:
+            payload["first_frame"] = file_to_data_uri(req.first_frame)
+        if req.last_frame is not None:
+            payload["last_frame"] = file_to_data_uri(req.last_frame)
+        return payload
+
+    def _render_http(self, req: RenderRequest) -> RenderResult:
+        out_dir = Path(req.extra.get("out_dir", "./out/tela"))
+        out_dir.mkdir(parents=True, exist_ok=True)
+        out = out_dir / f"{req.shot.shot_id}_{uuid.uuid4().hex[:12]}.mp4"
+        client = self.http_client()
+        if req.extra.get("require_dwd") and not (
+            self.dwd_adapter and resolve_dwd_adapter(
+                self.dwd_adapter, Path(self.models_dir) if self.models_dir else None
+            )
+        ):
+            return RenderResult(
+                shot_id=req.shot.shot_id, backend=self.name,
+                error=f"要求 pi-H3 1.5 DWD，但未找到 adapter: {self.dwd_adapter}",
+            )
+        ready, detail = client.readyz(timeout_s=4.0)
+        if not ready:
+            reason = detail.get("error") or f"status={detail.get('status', 'unknown')}"
+            return RenderResult(
+                shot_id=req.shot.shot_id, backend=self.name,
+                error=f"Tela HTTP 服务未就绪（{self.api_url} /readyz）：{reason}；"
+                      f"不会改走独立 tela render 或降级静态图（mode=http）",
+            )
+        try:
+            health = client.health(timeout_s=4.0)
+            payload = self.build_http_payload(req)
+            t0 = time.monotonic()
+            progress_log: list[tuple[int, str]] = []
+            peak_used_mb = 0
+
+            def _progress(pct: int, st: str) -> None:
+                nonlocal peak_used_mb
+                progress_log.append((pct, st))
+                # 用 Tela /health 的 vram_total/vram_free 实时采样显存峰值（真实读数）
+                try:
+                    h = client.health(timeout_s=2.0)
+                    free_mb, total_mb = h.get("vram_free_mb"), h.get("vram_total_mb")
+                    if isinstance(free_mb, (int, float)) and isinstance(total_mb, (int, float)):
+                        peak_used_mb = max(peak_used_mb, int(total_mb - free_mb))
+                except TelaHttpError:
+                    pass
+
+            info = client.render_video(
+                payload, out, timeout_s=req.extra.get("timeout_s", self.api_timeout_s),
+                on_progress=_progress,
+            )
+            elapsed = time.monotonic() - t0
+            final_job = info.get("job") or {}
+            meta = {
+                "transport": "http",
+                "service_url": self.api_url,
+                "service_version": health.get("version"),
+                "service_gpu": health.get("gpu"),
+                "job_id": info.get("job_id"),
+                "tela_elapsed_s": final_job.get("elapsed_s"),
+                "checkpoint": self.checkpoint,
+                "dwd_adapter": Path(self.dwd_adapter).name if self.dwd_adapter else None,
+                "steps": self.steps,
+                "requested_steps": payload["steps"],
+                "sampler": "piflow",
+                "cfg": 1.0,
+                "shift": "12/3",
+                "seed": int(req.extra.get("seed", -1)),
+                "frames": payload["frames"],
+                "width": payload["width"],
+                "height": payload["height"],
+                "audio_mode": payload["audio"],
+                "residency": health.get("residency"),
+                "peak_vram_used_mb": peak_used_mb or None,
+            }
+            return RenderResult(
+                shot_id=req.shot.shot_id, backend=self.name, output=out,
+                elapsed_s=elapsed, peak_vram_mb=float(peak_used_mb) if peak_used_mb else None, meta=meta,
+            )
+        except TelaHttpError as e:
+            out.unlink(missing_ok=True)
+            return RenderResult(
+                shot_id=req.shot.shot_id, backend=self.name, error=str(e),
+                meta={"transport": "http", "service_url": self.api_url},
+            )
+        except OSError as e:
+            out.unlink(missing_ok=True)
+            return RenderResult(shot_id=req.shot.shot_id, backend=self.name, error=str(e),
+                                meta={"transport": "http", "service_url": self.api_url})
+
     def render(self, req: RenderRequest) -> RenderResult:
         if not self.supports_first_last_frame and (req.first_frame or req.last_frame):
             raise ValueError("后端不支持首尾帧，拒绝静默丢帧")
         if req.first_frame is None and req.last_frame is None:
             raise ValueError("tela FL2VA 需要至少一个关键帧（first/last frame）")
+        if self.mode == "http":
+            return self._render_http(req)
         if not self.health():
             return RenderResult(
                 shot_id=req.shot.shot_id, backend=self.name,
@@ -192,17 +365,38 @@ class TelaBackend(VideoBackend):
 
         out_dir = Path(req.extra.get("out_dir", "./out/tela"))
         out_dir.mkdir(parents=True, exist_ok=True)
-        out = out_dir / f"{req.shot.shot_id}_{int(time.time())}.mp4"
+        out = out_dir / f"{req.shot.shot_id}_{uuid.uuid4().hex[:12]}.mp4"
         cmd = self._build_cmd(req, out)
 
+        if req.extra.get("require_dwd") and "--dwd-adapter" not in cmd:
+            return RenderResult(shot_id=req.shot.shot_id, backend=self.name,
+                                error="要求 pi-H3 DWD，但 adapter 未找到")
         t0 = time.monotonic()
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=req.extra.get("timeout_s", 3600))
+        try:
+            proc = subprocess.run(
+                cmd, capture_output=True, text=True, errors="replace", env=self._env(),
+                timeout=req.extra.get("timeout_s", 3600),
+            )
+        except (OSError, subprocess.TimeoutExpired) as e:
+            out.unlink(missing_ok=True)
+            return RenderResult(shot_id=req.shot.shot_id, backend=self.name, error=str(e),
+                                elapsed_s=time.monotonic() - t0)
         elapsed = time.monotonic() - t0
-        if proc.returncode != 0 or not out.exists():
+        if proc.returncode != 0 or not out.is_file() or out.stat().st_size == 0:
+            out.unlink(missing_ok=True)
             return RenderResult(
                 shot_id=req.shot.shot_id, backend=self.name, elapsed_s=elapsed,
                 error=(proc.stderr or proc.stdout or "unknown")[-2000:],
             )
+        log = (proc.stdout or "") + (proc.stderr or "")
+        m = _VRAM_RE.search(log)
         return RenderResult(
             shot_id=req.shot.shot_id, backend=self.name, output=out, elapsed_s=elapsed,
+            peak_vram_mb=float(m.group(1)) * 1024 if m else None,
+            meta={"checkpoint": self.checkpoint,
+                  "dwd_adapter": Path(cmd[cmd.index("--dwd-adapter") + 1]).name if "--dwd-adapter" in cmd else None,
+                  "steps": self.steps, "seed": req.extra.get("seed", -1),
+                  "peak_vram_mib": round(float(m.group(1)) * 1024, 2) if m else None,
+                  "elapsed_s": round(elapsed, 2),
+                  "dwd_log_detected": bool(re.search(r"DWD|SolH3DWDHead|DWD adapter", log, re.I))},
         )

@@ -1,0 +1,22 @@
+[Unit]
+Description=StoryVision local LLM relay (127.0.0.1:8899 -> qwen4-35b-a3b)
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=simple
+WorkingDirectory=/home/user/projects/pyproject/auto_vedio
+EnvironmentFile=-/home/user/.config/storyvision-llm-relay.env
+Environment=STORYVISION_RELAY_HOST=127.0.0.1
+Environment=STORYVISION_RELAY_PORT=8899
+Environment=STORYVISION_RELAY_UPSTREAM=http://202.204.64.234:11434
+Environment=STORYVISION_RELAY_MODEL=qwen4-35b-a3b
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/home/user/projects/pyproject/auto_vedio/.venv/bin/python /home/user/projects/pyproject/auto_vedio/deploy/llm-relay.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

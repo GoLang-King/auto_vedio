@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>StoryVision · 创作工作台</title><link rel="stylesheet" href="/studio.css?v=20261221b"><link rel="stylesheet" href="/crawler.css?v=20261221b"><style>.inference-panel{margin:0 0 18px;padding:12px 16px;border:1px solid var(--edge);border-radius:13px;background:var(--panel)}.inf-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.inf-head b{font-size:13px;letter-spacing:.03em}.inf-summary{font-size:12px;color:var(--muted);flex:1;min-width:180px}.inf-badge{font-size:10px;font-weight:750;letter-spacing:.08em;padding:3px 9px;border-radius:20px;border:1px solid var(--edge);color:var(--muted)}.inf-badge.ok{color:#8fe1ac;border-color:#2d5a3d;background:#12251a}.inf-badge.bad{color:#ffaaa3;border-color:#5a2d2d;background:#251212}.inf-details{margin:8px 0 0}.inf-details summary{font-size:11px;color:var(--muted);cursor:pointer;user-select:none}.inf-grid{display:grid;grid-template-columns:118px minmax(0,1fr);gap:4px 12px;margin:10px 0 0;font-size:12px}.inf-grid dt{color:var(--muted);margin:0}.inf-grid dd{margin:0;overflow-wrap:anywhere}@media (max-width:640px){.inf-grid{grid-template-columns:1fr;gap:2px}.inf-grid dt{margin-top:4px;font-size:11px}}</style><script src="/crawler.js?v=20261221b" defer></script><script src="/studio.js?v=20261221b" defer></script></head>
+<body>
+<header class="topbar"><a class="wordmark" href="/">STORY<span>VISION</span><small>LOCAL STUDIO</small></a><nav aria-label="工作区"><a id="novel-nav" href="/">小说生视频</a><a id="edit-nav" href="/materials">AI 自动剪辑</a><a href="/production">素材生成视频</a></nav><div class="top-right"><span class="live-dot"></span>本地工作台<a href="https://javaking84.github.io/auto_vedio/" target="_blank" rel="noreferrer">快速上手教程 ↗</a></div></header>
+<main class="shell"><aside class="side"><div class="side-title">创作空间</div><a class="side-link" href="/">◈ &nbsp; 小说生视频</a><a class="side-link" href="/materials">▤ &nbsp; AI 自动剪辑</a><div class="side-title">灵感与项目</div><button id="new-project" class="side-action" type="button" title="退出当前历史项目并清空全部草稿，从零开始一部新短片">＋ &nbsp;新建空白项目<small class="side-sub">退出历史/清空草稿</small></button><button id="sample" class="side-action" type="button" title="一键填入内置试拍示例《灯塔来信》（含正文与导演要求），适合快速体验">✦ &nbsp;载入试拍小说<small class="side-sub">填入示例《灯塔来信》</small></button><input id="history-filter" type="search" placeholder="筛选历史项目…" aria-label="筛选历史项目"><div class="history-tools"><span id="history-count">历史项目</span><button id="history-clear" type="button">清空历史</button></div><div id="history-note" class="side-note" role="status"></div><div id="history"></div><div class="side-bottom">所有生成保存在本机。<br><a href="/classic">查看旧版任务</a></div></aside>
+<div class="canvas"><div class="canvas-head"><p class="eyebrow">CREATE / STORYVISION</p><h1 id="heading"></h1><p id="subhead"></p></div>
+<div id="inference-panel" class="inference-panel" aria-live="polite">
+<div class="inf-head"><b>本地推理 · Tela + pi‑H3 1.5（RTX 4060）</b><span id="inf-summary" class="inf-summary">正在检测推理服务…</span><span id="inf-badge" class="inf-badge">检测中…</span></div>
+<details id="inf-details" class="inf-details"><summary>展开完整硬件与驻留诊断</summary>
+<dl class="inf-grid">
+<dt>Tela 服务</dt><dd id="inf-service">检测中…</dd>
+<dt>GPU / 显存</dt><dd id="inf-gpu">检测中…</dd>
+<dt>基础模型</dt><dd id="inf-model">检测中…</dd>
+<dt>pi‑H3 1.5 Adapter</dt><dd id="inf-adapter">检测中…</dd>
+<dt>模型驻留方式</dt><dd id="inf-residency">检测中…</dd>
+<dt>当前推理任务</dt><dd id="inf-task">检测中…</dd>
+<dt>队列</dt><dd id="inf-queue">检测中…</dd>
+<dt>最近一次推理</dt><dd id="inf-last">检测中…</dd>
+<dt>最近错误</dt><dd id="inf-error">检测中…</dd>
+</dl></details></div>
+<div class="workspace">
+<section class="pane main-pane">
+<div id="novel">
+<div class="crawl-stack" id="novel-crawler">
+<section class="crawl-card" id="novel-source-card">
+<div class="crawl-head"><div><p class="crawl-kicker">素材搜索 · 小说</p><h3>搜小说，下载指定章节或全部内容</h3></div><span class="crawl-badge">go-novel-dl · 起点 / QQ阅读 / 番茄 / 笔趣阁等</span></div>
+<div class="crawl-search-row"><input id="novel-q" type="search" maxlength="120" placeholder="输入书名或作者，例如：诡秘之主" autocomplete="off" aria-label="搜索小说"><button id="novel-search-btn" class="crawl-primary" type="button">搜索小说</button></div>
+<p id="novel-search-status" class="crawl-status" role="status"></p>
+<div class="guard-line"><span id="novel-guard-status" class="crawl-note">反爬巡检：启动中…</span><button id="novel-guard-check" class="guard-btn" type="button" title="立即检查抓取站点的反爬策略并在失效时自动整改">立即巡检</button></div>
+<div id="novel-results" class="crawl-results"></div>
+<div id="novel-detail" class="crawl-detail" hidden></div>
+<div id="novel-job" class="crawl-job" hidden></div>
+</section>
+<section class="crawl-card" id="novel-music-card">
+<div class="crawl-head"><div><p class="crawl-kicker">配乐搜索 · 小说生视频</p><h3>挑一首配乐，或选择不配乐只保留原声</h3></div><span class="crawl-badge">go-music-dl · 网易云 / QQ / 汽水 / B站</span></div>
+<div class="crawl-chip-row" id="novel-music-sources" aria-label="配乐搜索平台"></div>
+<div class="crawl-search-row"><input id="novel-music-q" type="search" maxlength="1000" placeholder="输入歌名、歌手，或粘贴音乐分享链接" autocomplete="off" aria-label="搜索配乐"><button id="novel-music-search-btn" class="crawl-primary" type="button">搜索配乐</button></div>
+<p id="novel-music-status" class="crawl-status" role="status"></p>
+<div id="novel-music-results" class="crawl-results"></div>
+<div id="novel-music-selected" class="crawl-selected" hidden></div>
+<audio id="novel-music-audio" class="crawl-audio" controls preload="none" hidden></audio>
+<div class="crawl-modes" role="radiogroup" aria-label="小说生视频配乐方式">
+<label class="crawl-radio"><input type="radio" name="novel-audio-mode" value="auto" checked><span>自动配乐</span></label>
+<label class="crawl-radio"><input type="radio" name="novel-audio-mode" value="track"><span>使用所选配乐</span></label>
+<label class="crawl-radio"><input type="radio" name="novel-audio-mode" value="original"><span>不配乐 · 保留原声</span></label>
+</div>
+<p class="crawl-note">“不配乐”会关闭 BGM/环境音合成，只保留旁白与对白；“使用所选配乐”会把所选曲目铺入成片后重新导出。汽水音乐完整搜索/整曲需在服务端配置 QISHUI_SIGNER_URL。</p>
+</section>
+</div>
+
+<div class="section-head"><span>01</span><div><h2>创作输入</h2><p>小说、完整分镜或现成提示词都可以开始。</p></div></div>
+<div class="mode-tabs"><button id="mode-novel" class="active" type="button">小说改编</button><button id="mode-prompt" type="button">直接粘贴提示词</button></div>
+<div class="form-grid"><label>片名<input id="title" maxlength="100" placeholder="给这段短片起个名字"></label><label>视觉路线<select id="route"></select></label></div>
+<div id="novel-fields"><label>小说正文 <small id="story-count">0 字 · 支持整本长文，自动覆盖全文分镜</small><textarea id="story" rows="8" maxlength="500000" placeholder="粘贴一段有开端、变化和结果的故事。长篇可一次粘贴多章，系统会按全文覆盖生成 8-12 个景别/机位不重复的镜头。"></textarea></label><div class="brief-head"><label for="brief" style="margin:0">导演要求 <small id="brief-ai-badge">留空时将按“视觉参考”逐帧视觉分析由 AI 自动生成详尽手册，可随时编辑</small></label><button id="brief-auto-btn" class="secondary mini-btn" type="button">按参考片重新提炼</button></div><textarea id="brief" rows="8" maxlength="3500" placeholder="未手填时，添加视觉参考后会自动由 AI 提炼画风、人物、场景、布光、色彩、节奏与禁止事项；也可直接手写编辑。"></textarea></div>
+<div id="prompt-fields" hidden><label>直接输入提示词<textarea id="prompt" rows="8" maxlength="12000" placeholder="描述画面主体、场景、动作、机位、光影和最终状态。系统会以此生成一镜视频，不强制经过小说改编模型。"></textarea></label></div>
+<div class="form-grid"><label>画面比例<select id="novel-aspect"><option value="16:9">16:9 横屏电影（推荐 · 1920×1080）</option><option value="9:16">9:16 竖屏短剧（1080×1920）</option></select></label><label>交付分辨率<select id="profile"><option value="1080p" selected>1080p 高清正式生产档（默认 · AI 增强）</option><option value="1440p">1440p 超高清生产档（2K 分块增强）</option><option value="2160p">2160p 极致质量档（增强 4K · 非原生）</option><option value="720p">720p 轻量高清档（AI 增强）</option><option value="480p">480p 快速预览档（低清预览）</option></select></label></div>
+<div class="form-grid"><label>生成画幅<select id="quality"><option value="standard">标准 · 2-step DWD（速度优先）</option><option value="detail">高画幅 · 2-step DWD（细节优先）</option></select></label><label>关键帧引擎<select id="keyframe-backend"><option value="comfyui">ComfyUI SDXL-LCM 原生高清（6–8s/张 · 极速国风/电影）</option><option value="tela">Tela + pi-H3 1.5 原生关键帧</option></select></label></div>
+<div class="form-grid"><label>渲染加速模式<select id="render-mode"><option value="hybrid">智能混动加速（高潮镜 Tela + pi-H3 1.5 · 叙事镜高清 2.5D 运镜，支持 15 分钟长片）</option><option value="tela_full">全镜 Tela + pi-H3 1.5（3–5s 黄金甜点，高画质防崩坏）</option><option value="fast_25d">ComfyUI 风格极速 2.5D 运镜（最快，适合长篇动画）</option></select></label><div></div></div>
+<section class="seg-panel" id="comfy-workflow-panel">
+<div class="toolbar-row" style="margin:0 0 6px"><div><h3 style="margin:0">ComfyUI 风格工作流预设与视觉补丁</h3><span id="comfy-bridge-status" class="hint">内建视觉理解与后处理补丁就绪（保持 Tela + pi‑H3 1.5 主引擎）</span></div><div class="row"><button id="workflow-import-btn" class="secondary mini-btn" type="button">导入工作流 JSON</button><input id="workflow-import-file" type="file" accept=".json,application/json" hidden></div></div>
+<div class="form-grid"><label style="margin:6px 0">工作流预设<select id="workflow-preset"><option value="none">标准默认（无额外视觉补丁）</option><option value="cinema_film">电影胶片工作流（35mm 颗粒 + 柔暗角）</option><option value="anime_cel">手绘动画工作流（清晰墨线 + 纸纹赛璐璐）</option><option value="noir_suspense">悬疑冷调工作流（高对比 + 暗部压深）</option><option value="portrait_detail">人物神态精修工作流（眼神高光 + 细节锐化）</option></select></label><div style="margin:6px 0"><span style="display:block;color:#d5d8e0;font-size:12px;font-weight:650;margin-bottom:7px">叠加视觉增强补丁</span><div class="crawl-chip-row" id="visual-patches" style="margin:0"><label class="crawl-chip"><input type="checkbox" value="vlm_continuity_lock" checked><span>视觉理解风格锁定</span></label><label class="crawl-chip"><input type="checkbox" value="edge_sharpen"><span>细节微锐化</span></label><label class="crawl-chip"><input type="checkbox" value="film_grain"><span>胶片微粒与暗角</span></label><label class="crawl-chip"><input type="checkbox" value="color_punch"><span>色彩对比增强</span></label></div></div></div>
+</section>
+<div class="dur-bar" id="novel-duration-bar"><span class="dur-label">目标成片时长</span><div class="dur-presets"><button type="button" class="dur-chip active" data-dur-target="novel-target-dur" data-dur="">自动</button><button type="button" class="dur-chip" data-dur-target="novel-target-dur" data-dur="60">1分钟</button><button type="button" class="dur-chip" data-dur-target="novel-target-dur" data-dur="180">3分钟</button><button type="button" class="dur-chip" data-dur-target="novel-target-dur" data-dur="300">5分钟</button><button type="button" class="dur-chip" data-dur-target="novel-target-dur" data-dur="600">10分钟</button><button type="button" class="dur-chip" data-dur-target="novel-target-dur" data-dur="900">15分钟</button></div><label class="dur-input-wrap"><span>自定义</span><input id="novel-target-dur" type="number" min="3" max="1200" step="1" placeholder="留空自动"><span>秒</span></label></div>
+<div class="inline-action"><button id="plan" class="primary">创建分镜与提示词 <b>↗</b></button><span>先审镜头，再占用 GPU</span></div>
+<p id="novel-status" role="status"></p>
+<div id="novel-progress" class="task-progress" hidden><div class="tp-head"><span class="tp-dot"></span><b id="novel-progress-title">后台运行中</b><span id="novel-progress-pct" class="tp-pct">0%</span></div><div class="tp-track"><i id="novel-progress-bar"></i></div><div class="tp-meta"><span id="novel-progress-detail">正在准备…</span><span id="novel-progress-time">已耗时 00:00 · 预计剩余计算中…</span></div></div>
+<div class="workflow"><ol id="steps" class="steps"><li>输入</li><li>分镜与提示词</li><li>关键帧</li><li>逐镜视频</li><li>成片</li></ol><div class="row actions"><button id="frames" hidden>确认提示词 · 生成关键帧</button><button id="clips" hidden>确认关键帧 · 生成逐镜视频</button><button id="export" hidden>确认镜头 · 剪辑导出</button></div></div>
+<div id="director"></div><div id="delivery"></div></div>
+<div id="edit" hidden>
+<div class="quick-jump"><a class="dl-btn" href="#edit-local-section">↓ 直达本地上传、画幅预设与字幕/停顿选段</a></div>
+<div class="crawl-stack" id="edit-crawler">
+<section class="crawl-card" id="edit-source-card">
+<div class="crawl-head"><div><p class="crawl-kicker">素材搜索 · 完整版电影与角色片段</p><h3>找到完整版电影，再按提示词定位角色片段</h3></div><span class="crawl-badge">LibreTV 采集源 · yt-dlp · 单集正片</span></div>
+<div class="crawl-search-row"><input id="edit-movie-q" type="search" maxlength="1000" placeholder="输入电影名，或粘贴视频链接/平台分享文案，例如：东邪西毒 / His Girl Friday" autocomplete="off" aria-label="搜索完整版电影"><button id="edit-movie-search-btn" class="crawl-primary" type="button">搜索完整版电影</button></div>
+<p id="edit-movie-status" class="crawl-status" role="status"></p>
+<div id="edit-movie-results" class="crawl-results"></div>
+<div id="edit-movie-selected" class="crawl-selected" hidden></div>
+<div id="edit-clip-panel" class="crawl-clip-panel" hidden>
+<label>角色 / 动作提示词<textarea id="edit-character-prompt" rows="2" maxlength="600" placeholder="例如：找小丑在阶梯上跳舞的片段；或：找安迪越狱的片段"></textarea></label>
+<div class="inline-action"><button id="edit-clip-search-btn" class="crawl-btn crawl-primary" type="button">按提示词查找并下载片段</button><span class="hint" id="edit-clip-hint">已下载全片时直接用字幕或视觉模型从电影原片定位多角色片段，否则按角色均衡从 B 站检索。</span></div>
+<p id="edit-clip-status" class="crawl-status" role="status"></p>
+<div id="edit-clip-notes"></div>
+<div id="edit-clip-results" class="clip-grid"></div>
+<div id="edit-clip-selection" class="crawl-selection" hidden></div>
+</div>
+<p class="crawl-note">完整版来源：LibreTV 聚合公开采集源（优先，只返回单集“正片”，自动排除解说/剧集/预告）+ Internet Archive（公版/经典）；下载由 yt-dlp 完成，长视频下载后可再按字幕/提示词切片。抖音、YouTube 链接需在服务端配置 STORYVISION_YTDLP_COOKIES 指向 cookies.txt。</p>
+</section>
+<section class="crawl-card" id="edit-music-card">
+<div class="crawl-head"><div><p class="crawl-kicker">配乐搜索 · AI 自动剪辑</p><h3>给成片配乐，或默认保留视频原声</h3></div><span class="crawl-badge">go-music-dl · 网易云 / QQ / 汽水 / B站</span></div>
+<div class="crawl-chip-row" id="edit-music-sources" aria-label="配乐搜索平台"></div>
+<div class="crawl-search-row"><input id="edit-music-q" type="search" maxlength="1000" placeholder="输入歌名、歌手，或粘贴音乐分享链接" autocomplete="off" aria-label="搜索配乐"><button id="edit-music-search-btn" class="crawl-primary" type="button">搜索配乐</button></div>
+<p id="edit-music-status" class="crawl-status" role="status"></p>
+<div id="edit-music-results" class="crawl-results"></div>
+<div id="edit-music-selected" class="crawl-selected" hidden></div>
+<audio id="edit-music-audio" class="crawl-audio" controls preload="none" hidden></audio>
+<div class="crawl-modes" role="radiogroup" aria-label="AI 自动剪辑配乐方式">
+<label class="crawl-radio"><input type="radio" name="edit-audio-mode" value="mix"><span>保留原声 + 所选配乐（混音）</span></label>
+<label class="crawl-radio"><input type="radio" name="edit-audio-mode" value="original" checked><span>不配乐 · 保留视频原声</span></label>
+<label class="crawl-radio"><input type="radio" name="edit-audio-mode" value="track"><span>仅用所选配乐（替换原声）</span></label>
+<label class="crawl-radio"><input type="radio" name="edit-audio-mode" value="auto"><span>自动氛围配乐</span></label>
+</div>
+<p class="crawl-note">“保留原声 + 所选配乐（混音）”会同时保留电影原声与 BGM，并在对白出现时自动闪避压低配乐；“不配乐”仅保留原声；“仅用所选配乐”会替换原声。汽水音乐完整搜索/整曲需在服务端配置 QISHUI_SIGNER_URL。</p>
+</section>
+</div>
+<div class="section-head" id="edit-local-section"><span>01</span><div><h2>策划与素材</h2><p>按主题组装片段，支持上传本地视频或搜抖音/B站他人剪辑视频自动去水印拆镜，再按字幕与停顿手调入出点。</p></div></div>
+<label>视频主题<input id="topic" maxlength="100" placeholder="例如：雨后的山间瀑布"></label><label>上传可剪素材 <small>（支持视频、图片与同名 .srt/.vtt 字幕；选择视频后自动识别候选片段并填入默认字幕）</small><input id="library" type="file" accept="video/*,image/*,.srt,.vtt" multiple></label>
+<section class="seg-panel" id="platform-edit-panel">
+<h3>搜索平台他人剪辑视频并自动去水印拆镜 <small style="font-weight:400;color:var(--muted)">抖音 / B站 / 直链 · 拆成独立镜头再拼装成你的视频</small></h3>
+<div class="crawl-chip-row" id="edit-platform-sources" aria-label="剪辑素材搜索平台">
+<label class="crawl-chip"><input type="checkbox" value="bilibili" checked><span>哔哩哔哩</span></label>
+<label class="crawl-chip"><input type="checkbox" value="douyin" checked><span>抖音</span></label>
+</div>
+<div class="crawl-search-row"><input id="edit-platform-q" type="search" maxlength="1000" placeholder="输入关键词搜他人剪辑视频，或粘贴抖音/B站视频链接/分享文案" autocomplete="off" aria-label="搜索平台剪辑视频"><button id="edit-platform-btn" class="crawl-primary" type="button">搜索剪辑视频</button></div>
+<p id="edit-platform-status" class="crawl-status" role="status"></p>
+<div id="edit-platform-results" class="crawl-results"></div>
+<div id="edit-platform-shots" class="clip-grid"></div>
+</section>
+<div class="form-grid"><label>视觉路线<select id="edit-route"></select></label><label>规划方式<select id="planner"><option value="llm">AI 规划</option><option value="template">固定分段</option></select></label></div>
+<div class="form-grid"><label>输出画幅预设<select id="edit-aspect"><option value="16:9-hd" selected>16:9 高清正式档 · 1920×1080</option><option value="9:16-hd">9:16 高清正式档 · 1080×1920</option><option value="16:9-2k">16:9 超高清档 · 2560×1440</option><option value="9:16-2k">9:16 超高清档 · 1440×2560</option><option value="16:9-4k">16:9 极致档 · 3840×2160</option><option value="16:9">16:9 快速预览 · 864×480</option><option value="9:16">9:16 快速预览 · 480×864</option><option value="1:1">1:1 方形 · 640×640</option></select></label><div></div></div>
+<section class="seg-panel" id="seg-panel">
+<h3>字幕 / 停顿选段与入出点微调 <small style="font-weight:400;color:var(--muted)">上传素材或选好视觉参考后自动生成默认值 · 可自由微调</small></h3>
+<p class="hint" style="margin:0 0 8px">上传本地视频、拆镜导入或添加视觉参考后会自动识别并填充默认片段与字幕；也可随时手动编辑入出点或点击重新分析。</p>
+<label style="margin:8px 0">SRT/VTT 字幕（自动生成默认值，可编辑）<textarea id="edit-subtitle-text" rows="4" maxlength="200000" placeholder="上传可剪视频、平台拆镜或添加视觉参考后会自动生成默认字幕与时间线，亦可手动粘贴编辑。"></textarea></label>
+<div class="inline-action" style="margin:8px 0"><label>候选边界<select id="edit-segment-policy"><option value="shot">完整镜头（硬切 + 字幕提示）</option><option value="speech">字幕与停顿</option></select></label><button id="edit-analyze-segs" class="secondary" type="button">重新分析候选片段</button><button id="edit-clear-segs" class="secondary" type="button" hidden>清空选段（恢复自动规划）</button><span id="edit-seg-status" role="status"></span></div>
+<div id="edit-segments"></div>
+</section>
+<label class="check"><input id="edit-dewatermark" type="checkbox" checked> 自动去除素材边角水印（所有外部搜到/下载的素材均强制去水印后再剪辑）</label>
+<label class="check"><input id="own" type="checkbox"> 我有权使用这些上传素材</label><label class="check"><input id="commons" type="checkbox" checked> 补充 Wikimedia 素材</label>
+<div class="dur-bar" id="edit-duration-bar"><span class="dur-label">目标成片时长</span><div class="dur-presets"><button type="button" class="dur-chip active" data-dur-target="edit-target-dur" data-dur="">自动</button><button type="button" class="dur-chip" data-dur-target="edit-target-dur" data-dur="30">30秒</button><button type="button" class="dur-chip" data-dur-target="edit-target-dur" data-dur="60">60秒</button><button type="button" class="dur-chip" data-dur-target="edit-target-dur" data-dur="180">3分钟</button><button type="button" class="dur-chip" data-dur-target="edit-target-dur" data-dur="300">5分钟</button><button type="button" class="dur-chip" data-dur-target="edit-target-dur" data-dur="600">10分钟</button></div><label class="dur-input-wrap"><span>自定义</span><input id="edit-target-dur" type="number" min="3" max="600" step="1" placeholder="留空自动"><span>秒</span></label></div>
+<button id="edit-start" class="primary">生成剪辑方案并导出 ↗</button><p id="edit-status" role="status"></p>
+<div id="edit-progress" class="task-progress" hidden><div class="tp-head"><span class="tp-dot"></span><b id="edit-progress-title">剪辑导出中</b><span id="edit-progress-pct" class="tp-pct">0%</span></div><div class="tp-track"><i id="edit-progress-bar"></i></div><div class="tp-meta"><span id="edit-progress-detail">正在准备…</span><span id="edit-progress-time">已耗时 00:00 · 预计剩余计算中…</span></div></div>
+<div id="edit-output"></div></div>
+</section>
+<aside class="pane inspector"><div class="section-head"><span>02</span><div><h2>视觉参考</h2><p id="ref-quota-badge">可空白创作，也可同时分析 1–4 段（两模块配额独立）。</p></div></div>
+<p class="hint">参考片会抽帧、测色并送入多模态视觉模型逐帧读取画风、人物、光影、节奏与色盘；已采用的视频可直接播放预览。</p>
+<div class="ref-search" id="ref-search">
+<label>搜索参考视频 <small>按关键词从 B站 / 抖音找画面参考</small></label>
+<div class="crawl-chip-row" id="ref-search-sources" aria-label="参考视频搜索平台">
+<label class="crawl-chip"><input type="checkbox" value="bilibili" checked><span>哔哩哔哩</span></label>
+<label class="crawl-chip"><input type="checkbox" value="douyin" checked><span>抖音</span></label>
+</div>
+<div class="crawl-search-row"><input id="ref-search-q" type="search" maxlength="1000" placeholder="输入画面关键词，或粘贴抖音/B站链接/分享文案（可同时包含关键词，自动解析链接并搜索）" autocomplete="off" aria-label="搜索参考视频"><button id="ref-search-btn" class="crawl-primary" type="button">搜索</button></div>
+<p id="ref-search-status" class="crawl-status" role="status"></p>
+<div id="ref-search-results" class="crawl-results ref-results"></div>
+<p class="crawl-note">选中后会自动下载 30 分钟以内的视频并抽帧分析：抖音走 H5 SSR 会话 + a_bogus 签名搜索，自动轮换匿名身份并支持代理池重试，播放直链不依赖作者“保存本地”开关；B站走 WBI 签名搜索。可直接粘贴抖音/B站视频链接或整段分享文案；文案里同时带关键词时会先解析链接再按关键词搜索并合并去重。</p>
+</div>
+<label>本地视频参考（最多 4 段，搜到的在线参考已自动分析）<input id="ref-file" type="file" accept="video/*,.mkv" multiple></label>
+<label class="check"><input id="vision" type="checkbox" checked> 使用已配置的视觉模型读取细节</label>
+<button id="ref-start" class="secondary" type="button">上传并分析本地参考片</button><p id="ref-status" role="status"></p><div id="ref-result"></div>
+<label>要借鉴或排除的细节<textarea id="notes" rows="4" maxlength="3500" placeholder="例如：借鉴冷窗光、景别节奏；人物身份由小说重新设计。"></textarea></label>
+<div class="inspector-note"><b>参考片 ≠ 成片素材</b><br>它只指导创作与色调；不会自动复刻原演员的脸，也不会将参照片段剪进成片。</div>
+</aside>
+</div></div></main>
+<div id="video-modal" class="video-modal" hidden role="dialog" aria-modal="true" aria-label="视频预览">
+<div class="video-modal-card">
+<div class="video-modal-head"><b id="video-modal-title">视频预览</b><button id="video-modal-close" type="button">关闭</button></div>
+<video id="video-modal-player" controls playsinline preload="metadata"></video>
+<div class="video-modal-actions"><span class="hint" id="video-modal-hint">支持拖动进度条、全屏与音量调节；如仍无法播放可直接下载原文件。</span><a id="video-modal-download" class="dl-btn primary-dl" download>下载视频</a></div>
+</div>
+</div>
+</body></html>

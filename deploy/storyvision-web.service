@@ -1,0 +1,25 @@
+[Unit]
+Description=StoryVision web workbench (client of Tela + pi-H3 1.5 dGPU inference service)
+Wants=network-online.target tela-serve.service storyvision-llm-relay.service
+After=network-online.target tela-serve.service storyvision-llm-relay.service
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=simple
+WorkingDirectory=/home/user/projects/pyproject/auto_vedio
+EnvironmentFile=/home/user/projects/pyproject/auto_vedio/deploy/gpu-offload.env
+Environment=HOME=/home/user
+Environment=STORYVISION_WEB_PORT=8767
+Environment=STORYVISION_TELA_API_URL=http://127.0.0.1:8765
+Environment=STORYVISION_TELA_MODE=http
+Environment=PYTHONUNBUFFERED=1
+TimeoutStartSec=120
+TimeoutStopSec=20
+KillMode=mixed
+ExecStart=/home/user/projects/pyproject/auto_vedio/deploy/start-storyvision.sh
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

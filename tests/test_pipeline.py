@@ -45,7 +45,7 @@ def test_pipeline_with_mock_llm(tmp_path, monkeypatch):
     """mock 掉网络调用，验证 章节→镜头单→落盘→预览 全链路。"""
     import storyvision.core.pipeline.novel2video as n2v
 
-    monkeypatch.setattr(n2v, "chapter_to_shot_cards", lambda text: [ShotCard.model_validate(c) for c in MOCK_CARDS["shots"]])
+    monkeypatch.setattr(n2v, "chapter_to_shot_cards", lambda text, **_: [ShotCard.model_validate(c) for c in MOCK_CARDS["shots"]])
 
     db = tmp_path / "t.db"
     opts = PipelineOptions(db=str(db), out_dir=tmp_path / "out")

@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import urllib.error
 import urllib.request
 from typing import Any
 
@@ -53,28 +54,72 @@ class LLMError(RuntimeError):
     pass
 
 
+def llm_settings(config_path=None, **overrides) -> dict:
+    """Use a loopback endpoint by default; no implicit cloud fall-through."""
+    from storyvision.core.config import load_config
+
+    cfg = load_config(config_path)["llm"]
+    return {
+        "model": overrides.get("model") or os.getenv("STORYVISION_LLM_MODEL") or cfg.get("model") or "qwen4-35b-a3b",
+        "base_url": overrides.get("base_url") or os.getenv("STORYVISION_LLM_BASE_URL") or cfg.get("base_url") or "http://127.0.0.1:8899/v1",
+        "api_key": overrides.get("api_key") or os.getenv("STORYVISION_LLM_API_KEY") or cfg.get("api_key") or "",
+    }
+
+
 def _chat(messages: list[dict], *, model: str, base_url: str, api_key: str,
-          json_mode: bool = True, temperature: float = 0.3) -> str:
-    """OpenAI 兼容 /chat/completions 最小客户端（无第三方依赖）。"""
+          json_mode: bool = True, temperature: float = 0.3,
+          usage_out: dict | None = None, max_tokens: int | None = None) -> str:
+    """OpenAI 兼容 /chat/completions 最小客户端（无第三方依赖）。
+
+    `usage_out` 非空时回填真实 token 用量，供成本核算使用
+    （不猜、不估算：以服务端返回的 usage 为准）。
+    """
     url = base_url.rstrip("/") + "/chat/completions"
     body: dict[str, Any] = {
         "model": model,
         "messages": messages,
         "temperature": temperature,
     }
-    if json_mode:
+    if max_tokens is not None:
+        body["max_tokens"] = max_tokens
+    if json_mode and os.getenv("STORYVISION_LLM_JSON_MODE", "1") != "0":
         body["response_format"] = {"type": "json_object"}
     req = urllib.request.Request(
         url,
         data=json.dumps(body).encode(),
         headers={
             "Content-Type": "application/json",
-            "Authorization": f"Bearer {api_key}",
+            **({"Authorization": f"Bearer {api_key}"} if api_key else {}),
         },
     )
-    with urllib.request.urlopen(req, timeout=120) as resp:
-        data = json.loads(resp.read().decode())
-    return data["choices"][0]["message"]["content"]
+    try:
+        with urllib.request.urlopen(req, timeout=int(os.getenv("STORYVISION_LLM_TIMEOUT", "240"))) as resp:
+            data = json.loads(resp.read().decode())
+    except urllib.error.URLError as exc:
+        reason = getattr(exc, "reason", exc)
+        if isinstance(reason, ConnectionRefusedError) or "Connection refused" in str(reason):
+            raise LLMError(
+                f"LLM 服务不可达（{base_url}）：连接被拒绝。请启动本机 LLM relay/模型服务，"
+                "或检查 storyvision.yaml 的 llm.base_url 配置。"
+            ) from exc
+        raise LLMError(f"LLM 服务请求失败（{base_url}）：{reason}") from exc
+    except TimeoutError as exc:
+        raise LLMError(f"LLM 服务响应超时（{base_url}）：请检查模型服务负载或增大 STORYVISION_LLM_TIMEOUT") from exc
+    if usage_out is not None:
+        u = data.get("usage") or {}
+        usage_out.update({
+            "prompt_tokens": int(u.get("prompt_tokens") or 0),
+            "completion_tokens": int(u.get("completion_tokens") or 0),
+            "total_tokens": int(u.get("total_tokens") or 0),
+            "model": data.get("model") or model,
+        })
+    choice = data["choices"][0]
+    answer = choice["message"].get("content")
+    if choice.get("finish_reason") == "length":
+        raise ValueError("模型输出达到长度上限，JSON 被截断")
+    if not isinstance(answer, str) or not answer.strip():
+        raise ValueError("模型返回空文本")
+    return answer
 
 
 def _extract_json(text: str) -> dict:
@@ -99,34 +144,14 @@ def chapter_to_shot_cards(
     base_url: str | None = None,
     api_key: str | None = None,
     max_retries: int = 2,
+    config_path=None,
 ) -> list[ShotCard]:
     """小说章节 → 校验过的镜头单。
 
     解析顺序：显式参数 > storyvision.yaml > 环境变量 > 内置默认。
     环境变量：STORYVISION_LLM_MODEL / STORYVISION_LLM_BASE_URL / STORYVISION_LLM_API_KEY
     """
-    from storyvision.core.config import load_config
-
-    cfg_llm = load_config().get("llm", {})
-    model = (
-        model
-        or os.environ.get("STORYVISION_LLM_MODEL")
-        or cfg_llm.get("model")
-        or "deepseek-chat"
-    )
-    base_url = (
-        base_url
-        or os.environ.get("STORYVISION_LLM_BASE_URL")
-        or cfg_llm.get("base_url")
-        or "https://api.deepseek.com/v1"
-    )
-    api_key = (
-        api_key
-        or os.environ.get("STORYVISION_LLM_API_KEY")
-        or os.environ.get("OPENAI_API_KEY")
-        or cfg_llm.get("api_key")
-        or ""
-    )
+    settings = llm_settings(config_path, model=model, base_url=base_url, api_key=api_key)
 
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
@@ -136,7 +161,7 @@ def chapter_to_shot_cards(
     raw = ""
     for attempt in range(max_retries + 1):
         try:
-            raw = _chat(messages, model=model, base_url=base_url, api_key=api_key)
+            raw = _chat(messages, **settings)
             data = _extract_json(raw)
             cards = [ShotCard.model_validate(item) for item in data["shots"]]
             if not cards:

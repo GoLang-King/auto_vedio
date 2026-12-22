@@ -46,13 +46,13 @@ def test_build_cmd_uses_real_tela_flags(req, tmp_path):
     assert "--out" not in cmd
     assert "--models-dir" not in cmd
 
-    # tela 0.5.21 真实标志位
-    assert cmd[0] == "tela" and cmd[1] == "render"
+    # tela 0.5.21 真实标志位（本机安装后首项可能是 ~/.local/bin/tela 绝对路径）
+    assert Path(cmd[0]).name == "tela" and cmd[1] == "render"
     assert "-o" in cmd
     assert "--frames" in cmd
     assert "--width" in cmd and "--height" in cmd
     assert cmd[cmd.index("--width") + 1] == "480"
-    assert cmd[cmd.index("--height") + 1] == "854"
+    assert cmd[cmd.index("--height") + 1] == "864"
     assert cmd[cmd.index("--frames") + 1] == "73"
     # DWD 路线硬约束：cfg 必须 1.0
     assert cmd[cmd.index("--cfg") + 1] == "1.0"
@@ -110,6 +110,14 @@ def test_resolve_dwd_adapter_missing_returns_none(tmp_path, monkeypatch):
     # 屏蔽真实 ~/.tela/models 兜底，只测入参目录
     monkeypatch.setattr(Path, "home", lambda: tmp_path / "nohome")
     assert resolve_dwd_adapter("pi_h3", tmp_path) is None
+
+
+def test_size_always_multiple_of_32():
+    """tela 硬约束：宽高必须是 32 的正整数倍。"""
+    b = TelaBackend()
+    for size, aspect in [("480p", "9:16"), ("480p", "16:9"), ("720p", "9:16"), ("720p", "16:9")]:
+        w, h = b._size_wh(size, aspect).split("x")
+        assert int(w) % 32 == 0 and int(h) % 32 == 0, f"{size}/{aspect} 未对齐 32"
 
 
 def test_render_rejects_request_without_keyframe(card, tmp_path):
