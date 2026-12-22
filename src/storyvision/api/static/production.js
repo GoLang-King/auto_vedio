@@ -122,7 +122,7 @@ $("create").addEventListener("submit",async event=>{
   event.preventDefault();$("submit").disabled=true;
   try{
     const form={title:$("title").value,concept:$("concept").value,brief:$("brief").value,seconds:Number($("seconds").value),
-      style:$("style").value,aspect:$("aspect").value,sound:$("sound").value,palette_guide:$("palette-guide").checked,
+      profile:$("profile").value,keyframe_backend:$("keyframe-backend").value,style:$("style").value,aspect:$("aspect").value,sound:$("sound").value,palette_guide:$("palette-guide").checked,
       input_kind:$("input-kind").value,cinematography:$("cinematography").value,reference_role:$("reference-role").value,
       asset_cap:$("asset-cap").value?Number($("asset-cap").value):null};
     const list=[...Array.from($("references").files,f=>["reference_video",f]),

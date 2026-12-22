@@ -959,6 +959,8 @@ def _run_stage(wd: Path, stage: str, plan: dict, resume_state: str, take: dict |
                                  allow_synth_music=audio_mode not in {"track", "mix"},
                                  render_mode=str(cfg.get("render_mode") or "hybrid"),
                                  keyframe_backend=str(cfg.get("keyframe_backend") or "tela"),
+                                 visual_quality_style={"animation": "anime_2d", "documentary": "art_film",
+                                                       "drama": "urban_live"}.get(cfg.get("style_route"), "auto"),
                                  progress_cb=_stage_progress)
         if take:
             sid = take["shot"]

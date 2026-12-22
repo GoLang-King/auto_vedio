@@ -53,3 +53,16 @@ def test_local_database_reopens_with_more_than_100_serial_asset_states(tmp_path:
     assert sum(r.status == "done" for r in rows) == 56
     assert sum(r.status == "running" for r in rows) == 72
     again.close()
+
+
+def test_workbench_quality_options_persist_and_participate_in_idempotency(tmp_path, monkeypatch):
+    monkeypatch.setattr(service, "ARTIFACTS", tmp_path / "state")
+    monkeypatch.setattr(production, "_schedule", lambda wd: None)
+    client = TestClient(service.app)
+    body = {"request_id": "8" * 32, "concept": "Two ferries turn slowly around the harbor",
+            "profile": "720p", "keyframe_backend": "comfyui"}
+    response = client.post("/api/production", json=body)
+    assert response.status_code == 202
+    studio_cfg = json.loads((service._workdir(response.json()["task_id"]) / "input/studio.json").read_text())
+    assert (studio_cfg["profile"], studio_cfg["keyframe_backend"]) == ("720p", "comfyui")
+    assert client.post("/api/production", json={**body, "profile": "480p"}).status_code == 409

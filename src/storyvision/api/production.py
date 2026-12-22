@@ -40,6 +40,8 @@ class ProductionInput(BaseModel):
     style: str = "drama"
     seconds: float = Field(default=5, ge=3, le=1200)
     aspect: Literal["16:9", "9:16"] = "16:9"
+    profile: Literal["480p", "720p", "1080p"] = "480p"
+    keyframe_backend: Literal["tela", "comfyui"] = "tela"
     sound: Literal["ambient", "silent", "uploaded"] = "ambient"
     palette_guide: bool = False
     reference_ids: list[str] = Field(default_factory=list, max_length=4)
@@ -258,7 +260,12 @@ def submit_production(req: ProductionInput):
     salt = sha256(req.request_id.encode()).hexdigest()[:24]
     # Make idempotency local to this instance of the project artifact directory.
     tid = "p" + salt
-    fingerprint = sha256(req.model_dump_json(exclude={"request_id"}).encode()).hexdigest()
+    exclude = {"request_id"}
+    if req.profile == "480p":
+        exclude.add("profile")
+    if req.keyframe_backend == "tela":
+        exclude.add("keyframe_backend")
+    fingerprint = sha256(req.model_dump_json(exclude=exclude).encode()).hexdigest()
     wd = _workdir(tid).resolve()
     with _lock:
         if (wd / _CONTROL).is_file():
@@ -286,7 +293,8 @@ def submit_production(req: ProductionInput):
                    + f" Input format: {req.input_kind}." + budget_note + " " + req.brief),
             notes=req.cinematography,
             style_route=req.style, target_duration_s=req.seconds, aspect=req.aspect,
-            render_mode="tela_full", keyframe_backend="tela", palette_guide=req.palette_guide,
+            render_mode="tela_full", keyframe_backend=req.keyframe_backend, profile=req.profile,
+            palette_guide=req.palette_guide,
             audio_mode="original" if req.sound == "silent" else "auto",
             references=[{"id": rid, "role": "overall"} for rid in dict.fromkeys(req.reference_ids)],
         )

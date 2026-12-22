@@ -1296,6 +1296,24 @@ def _run_stages(
     if opts.stop_after == "clips":
         return
 
+    # Keep the speech decision independent of the image/encoding gates.
+    # No lip worker is enabled until a provider is validated for this class.
+    from storyvision.core.audio.lip_route import decide
+    lip_rows = []
+    for shot in ordered:
+        def role_id(name: str) -> str:
+            role = rep.bible.char(name) or rep.bible.char_by_name(name)
+            return role.id if role else name
+        decision = decide(
+            dialogue_speakers=[role_id(line.speaker) for line in shot.dialogue],
+            visible_roles=[role_id(name) for name in shot.characters],
+            animation=opts.visual_quality_style == "anime_2d",
+        )
+        lip_rows.append({"shot": shot.shot_id, "action": decision.action, "reason": decision.reason})
+    lip_tmp = dirs["logs"] / "lip_route.part"
+    lip_tmp.write_text(json.dumps(lip_rows, ensure_ascii=False, indent=2), "utf-8")
+    lip_tmp.replace(dirs["logs"] / "lip_route.json")
+
     # ---------- 7. 剪辑 ----------
     t0 = time.monotonic()
     # rplan is needed by the progress ETA hints below, before the final subtitle/export block.
