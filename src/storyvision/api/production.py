@@ -40,8 +40,10 @@ class ProductionInput(BaseModel):
     style: str = "drama"
     seconds: float = Field(default=5, ge=3, le=1200)
     aspect: Literal["16:9", "9:16"] = "16:9"
-    profile: Literal["480p", "720p", "1080p"] = "480p"
+    profile: Literal["480p", "720p", "1080p", "1440p", "2160p"] = "1080p"
     keyframe_backend: Literal["tela", "comfyui"] = "tela"
+    native_hd: bool = False
+    visual_quality_style: Literal["auto", "urban_live", "anime_2d", "art_film", "landscape", "off"] = "auto"
     sound: Literal["ambient", "silent", "uploaded"] = "ambient"
     palette_guide: bool = False
     reference_ids: list[str] = Field(default_factory=list, max_length=4)
@@ -261,10 +263,14 @@ def submit_production(req: ProductionInput):
     # Make idempotency local to this instance of the project artifact directory.
     tid = "p" + salt
     exclude = {"request_id"}
-    if req.profile == "480p":
+    if req.profile == "1080p":
         exclude.add("profile")
     if req.keyframe_backend == "tela":
         exclude.add("keyframe_backend")
+    if not req.native_hd:
+        exclude.add("native_hd")
+    if req.visual_quality_style == "auto":
+        exclude.add("visual_quality_style")
     fingerprint = sha256(req.model_dump_json(exclude=exclude).encode()).hexdigest()
     wd = _workdir(tid).resolve()
     with _lock:
@@ -294,6 +300,7 @@ def submit_production(req: ProductionInput):
             notes=req.cinematography,
             style_route=req.style, target_duration_s=req.seconds, aspect=req.aspect,
             render_mode="tela_full", keyframe_backend=req.keyframe_backend, profile=req.profile,
+            native_hd=req.native_hd,
             palette_guide=req.palette_guide,
             audio_mode="original" if req.sound == "silent" else "auto",
             references=[{"id": rid, "role": "overall"} for rid in dict.fromkeys(req.reference_ids)],
@@ -304,7 +311,7 @@ def submit_production(req: ProductionInput):
         studio._save(wd / "input/studio.json", {
             **body.model_dump(exclude={"story", "prompt"}), "production_input_kind": req.input_kind,
             "production_reference_role": req.reference_role, "production_asset_cap": req.asset_cap,
-            "production_sound": req.sound,
+            "production_sound": req.sound, "visual_quality_style": req.visual_quality_style,
         })
         (wd / "input/story.txt").write_text(body.story, "utf-8")
         studio._save(wd / "studio_state.json", {"status": "planning", "owner": os.getpid()})

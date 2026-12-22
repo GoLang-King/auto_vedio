@@ -207,10 +207,17 @@ def _style_negative_prompt(prompt: str, style: str = "auto") -> str:
     if st == "auto":
         if any(k in low for k in ("anime", "2d", "cel", "hand-drawn", "watercolor", "ink wash", "水墨", "手绘", "动画")):
             st = "anime_2d"
+        elif any(k in low for k in ("landscape", "mountain", "ocean", "forest", "lake", "meadow", "aerial", "nature", "sunrise", "sunset", "风景", "山脉", "海洋", "森林", "湖泊", "草原", "航拍")):
+            st = "landscape"
         elif any(k in low for k in ("art film", "kodak", "overcast", "observational", "文艺", "胶片")):
             st = "art_film"
         else:
             st = "urban_live"
+    if st == "landscape":
+        return (
+            "anime, cartoon, 3d render, CGI, artificial HDR, oversaturated, neon colors, plastic foliage, "
+            "over-sharpened, lens flare, fake vignette, people, text, watermark, subtitle, blurry, lowres"
+        )
     if st == "anime_2d":
         return (
             "3d render, CGI, photorealistic, live action, glossy plastic, airbrushed gradient, "

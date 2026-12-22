@@ -109,6 +109,13 @@ def test_resolve_source_color_matrix_and_comfy_ref_graph():
     # 真人负向词绝不能包含 photorealistic
     assert "photorealistic" not in _style_negative_prompt("contemporary urban live-action drama", style="urban_live").lower()
     assert "photorealistic" in _style_negative_prompt("hand-drawn 2D anime", style="anime_2d").lower()
+    assert "hdr" in _style_negative_prompt("cinematic mountain lake sunrise", style="landscape").lower()
+    land = get_style_strategy("landscape")
+    assert land.allow_face_restore is False
+    assert land.preserve_shadows is True
+    assert infer_style_from_hint("高山湖泊日出航拍风景") == "landscape"
+    assert compute_target_dimensions(1280, 704, "1440p")[1] == 1440
+    assert compute_target_dimensions(1280, 704, "2160p")[1] == 2160
 
     # 参考图 + ControlNet 构图节点构建验证
     wf_cn = build_keyframe_workflow("test", reference_image_name="ref.png", controlnet_name="cn.safetensors")

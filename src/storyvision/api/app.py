@@ -142,7 +142,7 @@ class MaterialTask(BaseModel):
     audio_mode: Literal["auto", "track", "original", "mix"] = "auto"
     music_id: str = Field(default="", max_length=32)
     media_clip_ids: list[str] = Field(default_factory=list, max_length=48)
-    aspect: Literal["9:16", "16:9", "1:1", "16:9-hd", "9:16-hd"] = "9:16"
+    aspect: Literal["9:16", "16:9", "1:1", "16:9-hd", "9:16-hd", "16:9-2k", "9:16-2k", "16:9-4k"] = "16:9-hd"
     selected_segments: list[MaterialSegment] = Field(default_factory=list, max_length=60)
     dewatermark: bool = True
     target_duration_s: float | None = Field(default=None, ge=3, le=600)
@@ -214,6 +214,8 @@ def _run_material(task_id: str, body: MaterialTask) -> None:
         width, height = {
             "9:16": (480, 864), "16:9": (864, 480), "1:1": (640, 640),
             "16:9-hd": (1920, 1080), "9:16-hd": (1080, 1920),
+            "16:9-2k": (2560, 1440), "9:16-2k": (1440, 2560),
+            "16:9-4k": (3840, 2160),
         }[body.aspect]
         if extra_assets:
             # Downloaded movie clips selected in the UI become the edit source; each becomes one beat.

@@ -402,8 +402,9 @@ class PlanInput(BaseModel):
     brief: str = Field(default="", max_length=3500)
     notes: str = Field(default="", max_length=3500)
     reference_id: str = ""
-    profile: Literal["480p", "720p", "1080p"] = "480p"
+    profile: Literal["480p", "720p", "1080p", "1440p", "2160p"] = "1080p"
     quality: Literal["standard", "detail"] = "standard"
+    native_hd: bool = False
     budget_cny: float | None = Field(default=None, ge=0)
     audio_mode: Literal["auto", "track", "original", "mix"] = "auto"
     music_id: str = Field(default="", max_length=32)
@@ -918,11 +919,12 @@ def _run_stage(wd: Path, stage: str, plan: dict, resume_state: str, take: dict |
             })
 
         aspect = str(cfg.get("aspect") or "9:16").strip()
+        use_native_hd = bool(cfg.get("native_hd")) or (detail and cfg.get("profile") in {"1080p", "1440p", "2160p"})
         if aspect == "16:9":
-            gen_w, gen_h = (960, 544) if detail else (864, 480)
+            gen_w, gen_h = (1280, 704) if use_native_hd else ((960, 544) if detail else (864, 480))
         else:
             aspect = "9:16"
-            gen_w, gen_h = (544, 960) if detail else (480, 864)
+            gen_w, gen_h = (704, 1280) if use_native_hd else ((544, 960) if detail else (480, 864))
         private_sources = {}
         prepared_media = wd / "input/production_media_prepared.json"
         media_rows = (json.loads(prepared_media.read_text("utf-8"))["items"]
@@ -959,8 +961,13 @@ def _run_stage(wd: Path, stage: str, plan: dict, resume_state: str, take: dict |
                                  allow_synth_music=audio_mode not in {"track", "mix"},
                                  render_mode=str(cfg.get("render_mode") or "hybrid"),
                                  keyframe_backend=str(cfg.get("keyframe_backend") or "tela"),
-                                 visual_quality_style={"animation": "anime_2d", "documentary": "art_film",
-                                                       "drama": "urban_live"}.get(cfg.get("style_route"), "auto"),
+                                 native_hd=use_native_hd,
+                                 visual_quality_style=(
+                                     str(cfg.get("visual_quality_style"))
+                                     if cfg.get("visual_quality_style") not in (None, "", "auto")
+                                     else {"animation": "anime_2d", "documentary": "art_film",
+                                           "drama": "urban_live", "landscape": "landscape"}.get(cfg.get("style_route"), "auto")
+                                 ),
                                  progress_cb=_stage_progress)
         if take:
             sid = take["shot"]

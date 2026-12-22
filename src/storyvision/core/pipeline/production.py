@@ -1562,6 +1562,35 @@ def _run_stages(
         }
     rep.timings["resolution"] = time.monotonic() - t0
 
+    # ---------- 8c. 全链路真实分辨率追踪（基于 ffprobe，绝不伪造）----------
+    try:
+        from storyvision.visual_quality.encoding import probe_video as _vq_probe
+
+        trace_stages: list[dict] = []
+        if first_kf and first_kf.exists():
+            kf_info = up.probe(first_kf)
+            trace_stages.append({"stage": "keyframe_first", "path": str(first_kf), **kf_info})
+        first_clip = next(iter(rep.clips.values()), None)
+        if first_clip and first_clip.exists():
+            trace_stages.append({"stage": "native_clip_first", "path": str(first_clip), **_vq_probe(first_clip).to_dict()})
+        if final and final.exists():
+            trace_stages.append({"stage": "assembled_native", "path": str(final), **_vq_probe(final).to_dict()})
+        if deliverable and deliverable.exists() and deliverable != final:
+            trace_stages.append({"stage": "deliverable_enhanced", "path": str(deliverable), **_vq_probe(deliverable).to_dict()})
+        trace_payload = {
+            "requested_profile": opts.profile,
+            "native_hd": opts.native_hd,
+            "configured_gen_size": f"{opts.width}x{opts.height}",
+            "visual_quality_style": opts.visual_quality_style,
+            "resolution_summary": rep.resolution,
+            "stages": trace_stages,
+        }
+        (dirs["logs"] / "resolution_trace.json").write_text(
+            json.dumps(trace_payload, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+    except Exception:
+        pass
+
     # ---------- 9. QC（对交付版本做检查，不是对中间版本）----------
     _emit_sub("qc", 88, max(4.0, total_dur * 0.05), "正在执行音画技术质检与打包 OTIO 工程…")
     t0 = time.monotonic()

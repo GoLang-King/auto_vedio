@@ -1530,7 +1530,7 @@ if($("workflow-import-btn") && $("workflow-import-file")){
       setMode(cfg.mode||"novel");
       if($("route")) $("route").value=cfg.style_route||"auto";
       if($("quality")) $("quality").value=cfg.quality||"standard";
-      if($("profile")) $("profile").value=cfg.profile||"480p";
+      if($("profile")) $("profile").value=cfg.profile||"1080p";
       if($("workflow-preset")) $("workflow-preset").value=cfg.workflow_preset||"none";
       applyVisualPatches(cfg.visual_patches||[]);
       if(cfg.brief && $("brief")){$("brief").value=cfg.brief; briefUserEdited=true;}

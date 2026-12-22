@@ -3,7 +3,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>StoryVision · 素材生成视频</title>
 <link rel="stylesheet" href="/studio.css">
-<script src="/production.js?v=quality-options-1" defer></script>
+<script src="/production.js?v=v11-2-hd" defer></script>
 <style>
 .build-shell{display:grid;grid-template-columns:minmax(180px,230px) minmax(0,1fr) minmax(230px,310px);gap:18px;margin:auto;padding:20px;max-width:1680px}
 .build-shell>aside,.build-shell>main{min-width:0}.build-panel{background:var(--panel);border:1px solid var(--edge);border-radius:14px;padding:16px;margin-bottom:14px}
@@ -30,19 +30,26 @@ fieldset{border:1px solid var(--edge);padding:16px;margin-bottom:14px}#assets{di
 <label>摄影要求<input id="cinematography" maxlength="500" placeholder="景别、构图、光线、运动"></label>
 <label>已授权图片/视频（视觉条件，不自动拼进时间线）<input id="source-media" type="file" accept="image/png,image/jpeg,video/mp4,video/webm,video/quicktime,.mkv" multiple></label>
 <div class="form-grid">
-<label>视觉路线<select id="style"><option value="drama">都市真人</option><option value="animation">二维手绘</option><option value="documentary">真人纪实 / 文艺</option><option value="noir">真人悬疑</option><option value="stylized3d">风格化三维</option><option value="collage">拼贴</option></select></label>
-<label>成片档位<select id="profile"><option value="480p">480p 标准</option><option value="720p">720p（可用时 AI 增强）</option><option value="1080p">1080p（可用时 AI 增强）</option></select></label>
-<label>关键帧后端<select id="keyframe-backend"><option value="tela">Tela 标准</option><option value="comfyui">ComfyUI SDXL 高清（本地）</option></select></label>
-<label>目标秒数<input id="seconds" type="number" min="3" max="1200" value="5" required></label>
-<label>画幅<select id="aspect"><option value="16:9">16:9</option><option value="9:16">9:16</option></select></label>
-<label>素材上限（留空自动）<input id="asset-cap" type="number" min="4" max="600" placeholder="只计划实际使用的资产"></label></div>
+<label>视觉路线<select id="style"><option value="drama">都市真人</option><option value="animation">二维手绘</option><option value="documentary">真人纪实 / 文艺 / 风景</option><option value="noir">真人悬疑</option><option value="stylized3d">风格化三维</option><option value="collage">拼贴</option></select></label>
+<label>画质增强策略<select id="vq-style"><option value="auto" selected>自动匹配画风</option><option value="urban_live">现代都市真人（RealESRGAN_x2plus）</option><option value="anime_2d">二维手绘动画（AnimeVideoV3）</option><option value="art_film">真人文艺电影（General-x4v3 暗部保护）</option><option value="landscape">自然风景摄影（禁人脸/禁过HDR）</option><option value="off">关闭 AI 增强</option></select></label>
+<label>成片档位<select id="profile"><option value="1080p" selected>1080p 高清正式档（默认 · AI 增强）</option><option value="1440p">1440p 超高清档（2K 分块增强）</option><option value="2160p">2160p 极致档（增强 4K · 非原生）</option><option value="720p">720p 轻量高清档（AI 增强）</option><option value="480p">480p 快速预览档（低清预览）</option></select></label>
+<label>关键帧后端<select id="keyframe-backend"><option value="comfyui">ComfyUI SDXL 1280×704 高清（本地）</option><option value="tela">Tela 标准</option></select></label>
+<label>目标秒数<input id="seconds" type="number" min="3" max="1200" value="15" required></label>
+<label>画幅<select id="aspect"><option value="16:9">16:9 横屏</option><option value="9:16">9:16 竖屏</option></select></label>
+<label>素材上限（留空自动）<input id="asset-cap" type="number" min="4" max="600" placeholder="支持百级以上真实资产"></label>
+<label style="display:flex;align-items:center;gap:6px;margin-top:18px"><input id="native-hd" type="checkbox" checked> 开启原生高清推理（1280×704 / 704×1280）</label></div>
 </fieldset>
 <button id="submit" class="primary" type="submit">开始自动制作</button><p id="upload-status" role="status"></p></form></section>
 <section id="job" hidden><section class="build-panel" aria-label="制作状态"><h2 id="job-title"></h2>
 <p id="status" role="status"></p><button type="button" id="pause">本阶段后暂停</button><button type="button" id="resume">继续</button><button type="button" id="cancel">本阶段后取消</button></section>
 <section class="build-panel"><h3>02 · 素材规划 / 分镜</h3><p id="planned-assets"></p><ol id="shot-plan"></ol></section>
-<section class="build-panel" id="assets-section"><h3>03 · 项目素材库</h3><label>按类筛选
-<select id="asset-filter"><option value="">全部</option><option value="character">人物</option><option value="scene">场景</option><option value="prop">道具</option><option value="keyframe">关键帧</option><option value="clip">动态镜头</option><option value="import">导入素材和参考</option></select></label><ul id="assets"></ul></section>
+<section class="build-panel" id="assets-section"><h3>03 · 项目素材库（支持百级资产分页管理）</h3>
+<p id="asset-stats" class="muted"></p>
+<div class="form-grid">
+<label>按类筛选<select id="asset-filter"><option value="">全部</option><option value="character">人物</option><option value="scene">场景</option><option value="prop">道具</option><option value="keyframe">关键帧</option><option value="clip">动态镜头</option><option value="import">导入素材和参考</option></select></label>
+<label>关键词搜索<input id="asset-search" type="search" placeholder="按名称/ID筛选素材…"></label></div>
+<ul id="assets"></ul>
+<div id="asset-pager" style="display:flex;gap:8px;align-items:center;margin-top:8px"></div></section>
 <section class="build-panel"><h3>04 · 自动剪辑 / 成片</h3><p id="asset-music"></p><a id="download" hidden>下载 MP4</a> <a id="handoff" hidden>下载 OTIO 工程</a>
 <video id="movie" preload="metadata" controls playsinline></video></section></section></main>
 <aside class="build-inspector">

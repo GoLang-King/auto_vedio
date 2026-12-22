@@ -11,8 +11,8 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from typing import Literal
 
-StyleProfileName = Literal["auto", "urban_live", "anime_2d", "art_film", "off"]
-ResolutionTarget = Literal["original", "720p", "1080p", "custom"]
+StyleProfileName = Literal["auto", "urban_live", "anime_2d", "art_film", "landscape", "off"]
+ResolutionTarget = Literal["original", "480p", "720p", "1080p", "1440p", "2160p", "custom"]
 
 
 @dataclass(frozen=True)
@@ -89,6 +89,23 @@ STYLE_STRATEGIES: dict[str, StyleStrategy] = {
         crf_h265=17,
         notes="保留暗部层次、自然景深与克制色彩；通过去噪插值与细腻胶片颗粒避免商业广告锐化感。",
     ),
+    "landscape": StyleStrategy(
+        name="landscape",
+        label_zh="自然风景摄影（D）",
+        primary_model="RealESRGAN_x2plus",
+        fallback_model="realesr-general-x4v3",
+        denoise_weight=0.75,
+        temporal_blend=0.20,
+        temporal_occlusion_thresh=15.0,
+        post_sharpen=0.06,
+        film_grain_sigma=0.8,
+        allow_face_restore=False,
+        face_restore_weight=1.0,
+        preserve_shadows=True,
+        crf_h264=15,
+        crf_h265=17,
+        notes="强化山脉、植被、水面反光、云层与空气透视的真实摄影纹理；严格禁用人脸修复、口型同步与过度HDR。",
+    ),
     "off": StyleStrategy(
         name="off",
         label_zh="关闭画质增强",
@@ -125,6 +142,10 @@ def get_style_strategy(style: str) -> StyleStrategy:
         "art": "art_film",
         "cinema": "art_film",
         "film": "art_film",
+        "d": "landscape",
+        "nature": "landscape",
+        "scenery": "landscape",
+        "aerial": "landscape",
         "none": "off",
         "disabled": "off",
     }
@@ -138,6 +159,8 @@ def infer_style_from_hint(hint: str = "", *, mean_luma: float | None = None, edg
     low = (hint or "").lower()
     if any(k in low for k in ("anime", "2d", "cel", "hand-drawn", "illustration", "动画", "手绘", "漫画", "国漫", "b-cropped", "b-motion")):
         return "anime_2d"
+    if any(k in low for k in ("landscape", "mountain", "ocean", "forest", "lake", "waterfall", "meadow", "aerial", "nature", "sunrise", "sunset", "风景", "山脉", "海洋", "森林", "湖泊", "草原", "航拍", "自然")):
+        return "landscape"
     if any(k in low for k in ("art film", "observational", "arthouse", "文艺", "胶片", "overcast", "c-motion")):
         return "art_film"
     if any(k in low for k in ("urban", "live-action", "都市", "真人", "a-motion")):
@@ -180,9 +203,9 @@ def compute_target_dimensions(
             return _even(src_w * scale), _even(custom_height)
         raise ValueError("custom 分辨率需要提供 custom_width 或 custom_height")
 
-    short_map = {"720p": 720, "1080p": 1080, "1440p": 1440, "4k": 2160}
+    short_map = {"480p": 480, "720p": 720, "1080p": 1080, "1440p": 1440, "2160p": 2160, "4k": 2160}
     if key not in short_map:
-        raise ValueError(f"未知分辨率档位: {target}，可选 original/720p/1080p/custom")
+        raise ValueError(f"未知分辨率档位: {target}，可选 original/480p/720p/1080p/1440p/2160p/custom")
     target_short = short_map[key]
     src_short = min(src_w, src_h)
     scale = target_short / float(src_short)

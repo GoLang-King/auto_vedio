@@ -2,7 +2,8 @@
 const $=id=>document.getElementById(id);
 let current=new URL(location.href).searchParams.get("task") || "";
 let searchGeneration=0;
-let timer, signature="", requestToken="", requestBody="", lastData=null;
+let timer, signature="", requestToken="", requestBody="", lastData=null, assetPage=1;
+const PAGE_SIZE=24;
 const files=(t,p)=>"/api/tasks/"+encodeURIComponent(t)+"/file/"+p.split("/").map(encodeURIComponent).join("/");
 const labels={queued:"排队",running:"制作中",paused:"暂停",canceled:"已取消",done:"已导出",qc_failed:"未通过技术质检",failed:"失败",
   plan:"分镜",keyframes:"人物、场景及关键帧",clips:"真实动态镜头",export:"剪辑与验收",complete:"完成",
@@ -46,8 +47,32 @@ function draw(data){
   $("shot-plan").replaceChildren(...(data.shots||[]).map(s=>node("li",s.id+" · "+s.seconds+" 秒 · "+(s.text||""))));
   $("asset-music").textContent=data.music?"当前项目配乐："+data.music.name:"";
   const selected=$("asset-filter").value;
-  const shown=data.assets.filter(a=>!selected||(selected==="import"?a.origin!=="generated_asset":a.kind===selected));
-  const sig=JSON.stringify([data.task_id,data.status,shown,data.image_qc,data.input_qc]);
+  const kw=($("asset-search")?.value||"").trim().toLowerCase();
+  const counts={total:data.assets.length,character:0,scene:0,prop:0,keyframe:0,clip:0,ref:0,src:0};
+  for(const a of data.assets){
+    if(a.origin==="reference_only") counts.ref++;
+    else if(a.origin!=="generated_asset") counts.src++;
+    if(counts[a.kind]!==undefined) counts[a.kind]++;
+  }
+  if($("asset-stats")){
+    $("asset-stats").textContent=`总资产 ${counts.total} 项（人物 ${counts.character} · 场景 ${counts.scene} · 道具 ${counts.prop} · 关键帧 ${counts.keyframe} · 动态镜头 ${counts.clip} · 导入生产素材 ${counts.src} · 视觉参考 ${counts.ref}）`;
+  }
+  const shownAll=data.assets.filter(a=>{
+    if(selected && (selected==="import"?a.origin==="generated_asset":a.kind!==selected)) return false;
+    if(kw && !(String(a.name||"").toLowerCase().includes(kw)||String(a.id||"").toLowerCase().includes(kw))) return false;
+    return true;
+  });
+  const totalPages=Math.max(1,Math.ceil(shownAll.length/PAGE_SIZE));
+  if(assetPage>totalPages) assetPage=totalPages;
+  const shown=shownAll.slice((assetPage-1)*PAGE_SIZE, assetPage*PAGE_SIZE);
+  if($("asset-pager")){
+    if(totalPages>1){
+      const prev=node("button","上一页");prev.type="button";prev.disabled=assetPage<=1;prev.onclick=()=>{assetPage--;draw(lastData);};
+      const next=node("button","下一页");next.type="button";next.disabled=assetPage>=totalPages;next.onclick=()=>{assetPage++;draw(lastData);};
+      $("asset-pager").replaceChildren(prev,node("span",`第 ${assetPage} / ${totalPages} 页（共 ${shownAll.length} 项）`),next);
+    }else{$("asset-pager").replaceChildren();}
+  }
+  const sig=JSON.stringify([data.task_id,data.status,assetPage,shown,data.image_qc,data.input_qc]);
   if(signature!==sig){
     signature=sig;
     $("assets").replaceChildren(...shown.map(a=>{
@@ -123,6 +148,7 @@ $("create").addEventListener("submit",async event=>{
   try{
     const form={title:$("title").value,concept:$("concept").value,brief:$("brief").value,seconds:Number($("seconds").value),
       profile:$("profile").value,keyframe_backend:$("keyframe-backend").value,style:$("style").value,aspect:$("aspect").value,sound:$("sound").value,palette_guide:$("palette-guide").checked,
+      native_hd:Boolean($("native-hd")?.checked),visual_quality_style:$("vq-style")?.value||"auto",
       input_kind:$("input-kind").value,cinematography:$("cinematography").value,reference_role:$("reference-role").value,
       asset_cap:$("asset-cap").value?Number($("asset-cap").value):null};
     const list=[...Array.from($("references").files,f=>["reference_video",f]),
@@ -150,7 +176,8 @@ for(const action of ["pause","resume","cancel"]){
   };
 }
 $("history").onchange=()=>openTask($("history").value);
-$("asset-filter").onchange=()=>{if(lastData?.task_id===current)draw(lastData);};
+$("asset-filter").onchange=()=>{assetPage=1;if(lastData?.task_id===current)draw(lastData);};
+if($("asset-search"))$("asset-search").oninput=()=>{assetPage=1;if(lastData?.task_id===current)draw(lastData);};
 $("close-preview").onclick=()=>$("asset-preview").close();
 $("input-kind").onchange=()=>{$("concept").required=$("input-kind").value!=="media";};
 $("music").onchange=()=>{if($("music").files.length)$("sound").value="uploaded";};
