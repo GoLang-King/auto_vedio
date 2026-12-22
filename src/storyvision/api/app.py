@@ -705,3 +705,10 @@ def main() -> None:  # pragma: no cover - 入口
 from storyvision.api.production import router as production_router, resume_pending  # noqa: E402
 app.include_router(production_router)
 app.on_event("startup")(resume_pending)
+
+try:
+    from storyvision.visual_quality.api import router as visual_quality_router  # noqa: E402
+
+    app.include_router(visual_quality_router)
+except Exception:  # pragma: no cover - 视觉增强依赖未安装时不影响基础 Web 服务
+    pass
