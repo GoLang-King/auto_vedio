@@ -121,8 +121,46 @@ def upscale_video(
     grain: int = 3,
     fps: int | None = None,
     ass_path: Path | None = None,
+    engine: str = "ffmpeg",
+    style: str = "auto",
+    preserve_mouth_region: bool = False,
 ) -> Path:
-    """高质量重采样（lanczos + unsharp + 细颗粒），支持单次顺带烧录 ASS 字幕 + NVENC 硬件加速。"""
+    """高质量重采样（默认 ffmpeg lanczos + unsharp）或 AI 视觉画质增强（engine='ai'）。
+
+    - engine='ffmpeg'（默认，保持与既有调用完全兼容）
+    - engine='ai'（调用 `storyvision.visual_quality.enhance_video`，含风格专用超分与光流时序稳定）
+    """
+    if engine == "ai":
+        from storyvision.visual_quality import VisualQualityConfig, enhance_video
+
+        cfg = VisualQualityConfig(
+            style=style,  # type: ignore[arg-type]
+            resolution="custom",
+            custom_width=out_width,
+            custom_height=out_height,
+            crf_override=crf,
+            preset=preset if preset != "fast" else "medium",
+            preserve_mouth_region=preserve_mouth_region,
+        )
+        # 若需要顺带烧录字幕，先输出无字幕 AI 增强版，再单次烧录
+        if ass_path and Path(ass_path).exists():
+            ai_tmp = dst.with_suffix(".ai_nosub.mp4")
+            enhance_video(src, ai_tmp, cfg)
+            esc = str(ass_path).replace("\\", "/").replace(":", r"\:")
+            cmd_sub = [
+                "ffmpeg", "-y", "-v", "error", "-i", str(ai_tmp),
+                "-vf", f"ass='{esc}',format=yuv420p",
+                "-c:v", "libx264", "-preset", "medium", "-crf", str(crf),
+                "-c:a", "copy", "-movflags", "+faststart", str(dst),
+            ]
+            p_sub = subprocess.run(cmd_sub, capture_output=True, text=True, errors="replace", timeout=1800)
+            ai_tmp.unlink(missing_ok=True)
+            if p_sub.returncode != 0 or not dst.exists():
+                raise RuntimeError(f"AI 超分后烧录字幕失败：{(p_sub.stderr or '')[-800:]}")
+            return dst
+        enhance_video(src, dst, cfg)
+        return dst
+
     from storyvision.core.editors.assemble import video_encode_args
 
     dst.parent.mkdir(parents=True, exist_ok=True)
