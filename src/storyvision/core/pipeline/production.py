@@ -685,7 +685,11 @@ def _run_stages(
         candidates.extend(("prop", pid, path) for pid, path in prop_paths.items())
         candidates.extend(("source", "", Path(path)) for path in opts.local_visual_inputs[:4] if Path(path).is_file())
         bad_inputs = []
-        for kind, ident, path in candidates:
+        # Keep the identity registry in ``ident``: this loop used to reuse the
+        # same name for each asset id, which shadowed IdentityRegistry and made
+        # every character-bearing production fail at the first keyframe with
+        # "'str' object has no attribute 'refmod_for'".
+        for kind, asset_id, path in candidates:
             rel = path.relative_to(opts.workdir).as_posix() if path.is_relative_to(opts.workdir) else path.name
             try:
                 row = inspect_image(path)
@@ -696,11 +700,11 @@ def _run_stages(
                 bad_inputs.append(rel)
                 if kind in {"character", "scene", "prop"} and path.parent == dirs[{"character":"characters", "scene":"scenes", "prop":"props"}[kind]]:
                     if kind in {"character", "scene"}:
-                        archive(opts.workdir, kind, ident, reason="未通过素材图像质检")
+                        archive(opts.workdir, kind, asset_id, reason="未通过素材图像质检")
                     else:
-                        path.replace(dirs["tmp"] / f"failed-prop-{ident}-{time.time_ns()}.png")
+                        path.replace(dirs["tmp"] / f"failed-prop-{asset_id}-{time.time_ns()}.png")
                     path.unlink(missing_ok=True)
-                    tasks.fail(opts.task_id, kind, ident, row["detail"])
+                    tasks.fail(opts.task_id, kind, asset_id, row["detail"])
         input_qc_path = dirs["logs"] / "production_input_qc.part"
         input_qc_path.write_text(json.dumps(input_qc, ensure_ascii=False, indent=2), "utf-8")
         input_qc_path.replace(dirs["logs"] / "production_input_qc.json")
