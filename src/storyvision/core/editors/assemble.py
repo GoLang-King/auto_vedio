@@ -117,6 +117,28 @@ def speech_origins(starts: list[float], regions: list[tuple[float, float] | None
     return result
 
 
+
+def dialogue_safe_timeline(durations: list[float], transitions: list[str], fps: int,
+                           regions: list[tuple[float, float] | None],
+                           narration_only: list[bool], *, fixed_duration: bool = False):
+    """Prefer a hard cut to moving a visible speaker's dialogue after picture lock."""
+    if len(regions) != len(durations) or len(narration_only) != len(durations):
+        raise ValueError("音画时间线镜头数量不一致")
+    resolved = transitions.copy()
+    for _ in range(len(resolved) + 1):
+        starts, overlaps, total = picture_timeline(durations, resolved, fps)
+        origins = speech_origins(starts, regions, narration_only)
+        unsafe = [i for i, r in enumerate(regions) if r is not None and not narration_only[i]
+                  and (abs(origins[i] - starts[i]) > .001
+                       or r[1] > round(durations[i] * fps) / fps + .001)]
+        if not unsafe:
+            return resolved, starts, overlaps, total, origins
+        edges = {j for i in unsafe for j in range(i) if overlaps[j] > 0}
+        if not edges or fixed_duration:
+            raise ValueError(f"对白不能在所属镜头原位完整播放（镜头序号 {unsafe[0] + 1}）；请延长镜头或调整转场")
+        resolved[max(edges)] = "cut"
+    raise RuntimeError("无法安排对白时间线")
+
 def run(cmd: list[str], *, timeout: int = 1800) -> subprocess.CompletedProcess:
     """执行 ffmpeg/ffprobe，失败时带上 stderr 抛错。"""
     p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, errors="replace")

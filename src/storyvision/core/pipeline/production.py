@@ -1321,12 +1321,6 @@ def _run_stages(
     _emit_sub("concat", 44, 14.0 if rplan.method == "upscale" else 7.0, f"正在拼接 {len(norm_clips)} 镜转场时间线…")
     transitions = [s.transition for s in ordered[:-1]]
     picture_durations = [ed.probe_duration(n) for n in norm_clips]
-    starts, overlaps, total_dur = ed.picture_timeline(picture_durations, transitions, opts.fps)
-    video_path = ed.concat_with_transitions(
-        norm_clips, transitions, dirs["tmp"] / "video_noaudio.mp4",
-        fps=opts.fps, crf=18,
-    )
-
     # 只挪离屏旁白；可见对白保持画面内。字幕跟音频起点，不跟视觉切点。
     global_tracks: list[tuple[Path, float]] = []
     regions = []
@@ -1335,7 +1329,15 @@ def _run_stages(
         tp = shot_tempo[sh.shot_id]
         regions.append((min((p.start for p in items), default=0.) / tp,
                         shot_audio[sh.shot_id].total() / tp) if items else None)
-    origins = ed.speech_origins(starts, regions, [bool(sh.narration and not sh.dialogue) for sh in ordered])
+    transitions, starts, overlaps, total_dur, origins = ed.dialogue_safe_timeline(
+        picture_durations, transitions, opts.fps, regions,
+        [bool(sh.narration and not sh.dialogue) for sh in ordered],
+        fixed_duration=opts.target_duration_s is not None,
+    )
+    video_path = ed.concat_with_transitions(
+        norm_clips, transitions, dirs["tmp"] / "video_noaudio.mp4",
+        fps=opts.fps, crf=18,
+    )
     shot_starts = {sh.shot_id: t for sh, t in zip(ordered, starts)}
     speech_starts = {sh.shot_id: t for sh, t in zip(ordered, origins)}
     timeline_data = []

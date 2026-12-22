@@ -79,3 +79,18 @@ def test_clean_material_default_and_safe_ass_text(tmp_path):
     content = out.read_text()
     assert r"\fad(130,130)" in content and r"\pos(" not in content
     assert ",C1," in content
+
+
+def test_dialogue_keeps_picture_clock_when_transition_overlaps_voice():
+    from storyvision.core.editors.assemble import dialogue_safe_timeline
+    result = dialogue_safe_timeline([5., 5.], ["dissolve"], 24,
+                                    [(0., 4.85), (0., 3.6)], [False, False])
+    assert result == (["cut"], [0., 5.], [0.], 10., [0., 5.])
+
+
+def test_dialogue_already_fits_transition():
+    from storyvision.core.editors.assemble import dialogue_safe_timeline
+    transitions, starts, _, _, origins = dialogue_safe_timeline(
+        [5., 5.], ["dissolve"], 24, [(0., 3.5), (0., 3.6)], [False, False])
+    assert transitions == ["dissolve"]
+    assert origins == starts
