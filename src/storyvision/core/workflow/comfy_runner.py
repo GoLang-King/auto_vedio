@@ -61,6 +61,7 @@ def probe_comfy_server(base_url: str | None = None, timeout: float = 2.0, *, use
         "checkpoints": [],
         "loras": [],
         "vaes": [],
+        "controlnets": [],
     }
     try:
         ck = _http_json(f"{base}/object_info/CheckpointLoaderSimple", timeout=timeout)
@@ -79,6 +80,12 @@ def probe_comfy_server(base_url: str | None = None, timeout: float = 2.0, *, use
         va = _http_json(f"{base}/object_info/VAELoader", timeout=timeout)
         va_list = va.get("VAELoader", {}).get("input", {}).get("required", {}).get("vae_name", [[]])[0]
         info["vaes"] = list(va_list) if isinstance(va_list, list) else []
+    except Exception:
+        pass
+    try:
+        cn = _http_json(f"{base}/object_info/ControlNetLoader", timeout=timeout)
+        cn_list = cn.get("ControlNetLoader", {}).get("input", {}).get("required", {}).get("control_net_name", [[]])[0]
+        info["controlnets"] = list(cn_list) if isinstance(cn_list, list) else []
     except Exception:
         pass
     if info["reachable"]:
@@ -249,6 +256,8 @@ def render_keyframe_via_comfy(
     style: str = "auto",
     reference_image: Path | None = None,
     denoise: float = 0.72,
+    use_controlnet: bool = False,
+    control_strength: float = 0.55,
     base_url: str | None = None,
     timeout_s: float = 300.0,
 ) -> Path:
@@ -291,14 +300,25 @@ def render_keyframe_via_comfy(
 
     default_neg = _style_negative_prompt(prompt, style=style)
     ref_name: str | None = None
+    cn_name: str | None = None
     if reference_image is not None and Path(reference_image).is_file():
         ref_name = upload_image_to_comfy(Path(reference_image), base_url=base, timeout=30.0)
+        if use_controlnet:
+            cns = status.get("controlnets") or []
+            # 严格校验架构兼容性：仅当使用 SDXL 基座时加载 SDXL ControlNet 权重
+            if "xl" in ckpt.lower():
+                sdxl_cns = [c for c in cns if "sdxl" in c.lower() or "xl" in c.lower()]
+                if sdxl_cns:
+                    cn_name = sdxl_cns[0]
+            elif cns:
+                cn_name = cns[0]
     wf = build_keyframe_workflow(
         prompt,
         negative or default_neg,
         seed=seed, width=width, height=height, steps=steps, cfg=cfg,
         sampler=sampler, scheduler=sched, ckpt=ckpt, lora=lora, lora_strength=lora_strength, vae=vae,
-        reference_image_name=ref_name, denoise=denoise if ref_name else 1.0,
+        reference_image_name=ref_name, denoise=denoise if (ref_name and not cn_name) else 1.0,
+        controlnet_name=cn_name, control_strength=control_strength,
     )
     with acquire_gpu_lock(
         f"comfy-kf:{out_path.stem}",

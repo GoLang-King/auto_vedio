@@ -40,6 +40,8 @@ function draw(data){
   }
   $("download").hidden=!final;
   if(final){$("download").href=final;$("download").download="";}
+  if($("btn-res-trace"))$("btn-res-trace").hidden=!data.task_id;
+  if($("btn-qc-full"))$("btn-qc-full").hidden=!final;
   $("handoff").hidden=!data.handoff;
   if(data.handoff)$("handoff").href="/api/studio/"+encodeURIComponent(data.task_id)+"/edit-handoff";
   $("sidebar-status").textContent=(labels[data.status]||data.status)+" · "+data.title;
@@ -178,6 +180,24 @@ for(const action of ["pause","resume","cancel"]){
 $("history").onchange=()=>openTask($("history").value);
 $("asset-filter").onchange=()=>{assetPage=1;if(lastData?.task_id===current)draw(lastData);};
 if($("asset-search"))$("asset-search").oninput=()=>{assetPage=1;if(lastData?.task_id===current)draw(lastData);};
+if($("btn-res-trace"))$("btn-res-trace").onclick=async()=>{
+  if(!current)return;
+  const out=$("trace-output");out.hidden=false;out.textContent="正在读取全链路分辨率追踪…";
+  try{const r=await api("/api/visual-quality/resolution-trace/"+encodeURIComponent(current));out.textContent=JSON.stringify(r,null,2);}
+  catch(e){out.textContent="读取失败："+e.message;}
+};
+if($("btn-qc-full"))$("btn-qc-full").onclick=async()=>{
+  if(!current||!lastData?.final)return;
+  const out=$("trace-output");out.hidden=false;out.textContent="正在执行成片质量评估…";
+  try{
+    const r=await api("/api/visual-quality/resolution-trace/"+encodeURIComponent(current));
+    const lastStage=(r.stages||[]).slice(-1)[0];
+    if(lastStage?.path){
+      const q=await post("/api/visual-quality/evaluate-full",{video_path:lastStage.path});
+      out.textContent=JSON.stringify(q,null,2);
+    }else{out.textContent=JSON.stringify(r,null,2);}
+  }catch(e){out.textContent="评估失败："+e.message;}
+};
 $("close-preview").onclick=()=>$("asset-preview").close();
 $("input-kind").onchange=()=>{$("concept").required=$("input-kind").value!=="media";};
 $("music").onchange=()=>{if($("music").files.length)$("sound").value="uploaded";};

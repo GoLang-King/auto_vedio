@@ -1,0 +1,648 @@
+{
+  "started_at": "2026-12-22T21:35:48+0800",
+  "five_landscape_scenes": {
+    "alpine_cloud_sea": {
+      "title_zh": "高山与云海",
+      "keyframe": "/home/user/projects/pyproject/auto_vedio/artifacts/v11.3/keyframes/landscape_alpine_cloud_sea_kf.png",
+      "video": "/home/user/projects/pyproject/auto_vedio/artifacts/v11.3/videos/landscape_scene_alpine_cloud_sea_1280x704.mp4",
+      "sha256": "ba558b47b9920ab7221abc8384203473c84c2a2315293c9c6c82aca728d16a36",
+      "evaluation": {
+        "video_path": "/home/user/projects/pyproject/auto_vedio/artifacts/v11.3/videos/landscape_scene_alpine_cloud_sea_1280x704.mp4",
+        "passed": true,
+        "failed_checks": [],
+        "objective_metrics": {
+          "decode_ok": true,
+          "decode_error": "",
+          "width": 1280,
+          "height": 704,
+          "fps": 24.0,
+          "nb_frames": 124,
+          "duration_s": 5.166667,
+          "bitrate_kbps": 3078.4,
+          "codec": "h264",
+          "pix_fmt": "yuv420p",
+          "color_space": null,
+          "color_primaries": null,
+          "color_transfer": null,
+          "has_audio": false,
+          "audio_codec": null,
+          "file_size_bytes": 1990497,
+          "decoded_frames_scanned": 124,
+          "sampled_frames": 124,
+          "black_frames": 0,
+          "duplicate_or_frozen_frames": 0,
+          "duplicate_frame_ratio": 0.0,
+          "overexposed_pixel_ratio": 0.0,
+          "underexposed_pixel_ratio": 0.0,
+          "mean_color_cast": 12.83,
+          "mean_interframe_motion": 1.655,
+          "motion_continuity_jitter": 0.411
+        },
+        "proxy_metrics": {
+          "laplacian_sharpness": 693.2,
+          "tenengrad_edge_density": 18.06,
+          "high_freq_halo_ratio": 0.03531,
+          "shadow_luma_p05": 36.33,
+          "dynamic_range_p95_p05": 169.75,
+          "temporal_warped_l1": 0.777,
+          "temporal_flicker_index": 0.597
+        },
+        "human_review_required": true,
+        "disclaimer": "自动指标仅用于客观技术门禁与代理对比，不能替代真实播放与人工影视审美复核。"
+      }
+    },
+    "forest_stream": {
+      "title_zh": "森林与溪流",
+      "keyframe": "/home/user/projects/pyproject/auto_vedio/artifacts/v11.3/keyframes/landscape_forest_stream_kf.png",
+      "video": "/home/user/projects/pyproject/auto_vedio/artifacts/v11.3/videos/landscape_scene_forest_stream_1280x704.mp4",
+      "sha256": "11e58a0f883c101f28aa4ad5496e3569a61408c7891d26d1ef59653a080b1de5",
+      "evaluation": {
+        "video_path": "/home/user/projects/pyproject/auto_vedio/artifacts/v11.3/videos/landscape_scene_forest_stream_1280x704.mp4",
+        "passed": true,
+        "failed_checks": [],
+        "objective_metrics": {
+          "decode_ok": true,
+          "decode_error": "",
+          "width": 1280,
+          "height": 704,
+          "fps": 24.0,
+          "nb_frames": 124,
+          "duration_s": 5.166667,
+          "bitrate_kbps": 4127.2,
+          "codec": "h264",
+          "pix_fmt": "yuv420p",
+          "color_space": null,
+          "color_primaries": null,
+          "color_transfer": null,
+          "has_audio": false,
+          "audio_codec": null,
+          "file_size_bytes": 2667829,
+          "decoded_frames_scanned": 124,
+          "sampled_frames": 124,
+          "black_frames": 0,
+          "duplicate_or_frozen_frames": 0,
+          "duplicate_frame_ratio": 0.0,
+          "overexposed_pixel_ratio": 0.0002,
+          "underexposed_pixel_ratio": 0.0492,
+          "mean_color_cast": 16.17,
+          "mean_interframe_motion": 1.191,
+          "motion_continuity_jitter": 0.381
+        },
+        "proxy_metrics": {
+          "laplacian_sharpness": 1559.66,
+          "tenengrad_edge_density": 35.68,
+          "high_freq_halo_ratio": 0.17426,
+          "shadow_luma_p05": 1.92,
+          "dynamic_range_p95_p05": 126.25,
+          "temporal_warped_l1": 0.757,
+          "temporal_flicker_index": 0.357
+        },
+        "human_review_required": true,
+        "disclaimer": "自动指标仅用于客观技术门禁与代理对比，不能替代真实播放与人工影视审美复核。"
+      }
+    },
+    "coastal_waves": {
+      "title_zh": "海岸与海浪",
+      "keyframe": "/home/user/projects/pyproject/auto_vedio/artifacts/v11.3/keyframes/landscape_coastal_waves_kf.png",
+      "video": "/home/user/projects/pyproject/auto_vedio/artifacts/v11.3/videos/landscape_scene_coastal_waves_1280x704.mp4",
+      "sha256": "d16b89d2d46400c56e5f254af9722d65fae8c8022667186414cff0a7510f84b8",
+      "evaluation": {
+        "video_path": "/home/user/projects/pyproject/auto_vedio/artifacts/v11.3/videos/landscape_scene_coastal_waves_1280x704.mp4",
+        "passed": true,
+        "failed_checks": [],
+        "objective_metrics": {
+          "decode_ok": true,
+          "decode_error": "",
+          "width": 1280,
+          "height": 704,
+          "fps": 24.0,
+          "nb_frames": 124,
+          "duration_s": 5.166667,
+          "bitrate_kbps": 5146.3,
+          "codec": "h264",
+          "pix_fmt": "yuv420p",
+          "color_space": null,
+          "color_primaries": null,
+          "color_transfer": null,
+          "has_audio": false,
+          "audio_codec": null,
+          "file_size_bytes": 3326033,
+          "decoded_frames_scanned": 124,
+          "sampled_frames": 124,
+          "black_frames": 0,
+          "duplicate_or_frozen_frames": 0,
+          "duplicate_frame_ratio": 0.0,
+          "overexposed_pixel_ratio": 0.0,
+          "underexposed_pixel_ratio": 0.0,
+          "mean_color_cast": 13.51,
+          "mean_interframe_motion": 1.465,
+          "motion_continuity_jitter": 0.235
+        },
+        "proxy_metrics": {
+          "laplacian_sharpness": 1013.23,
+          "tenengrad_edge_density": 20.16,
+          "high_freq_halo_ratio": 0.07259,
+          "shadow_luma_p05": 37.17,
+          "dynamic_range_p95_p05": 162.58,
+          "temporal_warped_l1": 0.886,
+          "temporal_flicker_index": 0.701
+        },
+        "human_review_required": true,
+        "disclaimer": "自动指标仅用于客观技术门禁与代理对比，不能替代真实播放与人工影视审美复核。"
+      }
+    },
+    "rainy_mountain_road": {
+      "title_zh": "雨后山间公路",
+      "keyframe": "/home/user/projects/pyproject/auto_vedio/artifacts/v11.3/keyframes/landscape_rainy_mountain_road_kf.png",
+      "video": "/home/user/projects/pyproject/auto_vedio/artifacts/v11.3/videos/landscape_scene_rainy_mountain_road_1280x704.mp4",
+      "sha256": "8a7cc03474d77455dd7b511c6a2af1297f07222ce3717fea0a6d871f1dfba1c9",
+      "evaluation": {
+        "video_path": "/home/user/projects/pyproject/auto_vedio/artifacts/v11.3/videos/landscape_scene_rainy_mountain_road_1280x704.mp4",
+        "passed": true,
+        "failed_checks": [],
+        "objective_metrics": {
+          "decode_ok": true,
+          "decode_error": "",
+          "width": 1280,
+          "height": 704,
+          "fps": 24.0,
+          "nb_frames": 124,
+          "duration_s": 5.166667,
+          "bitrate_kbps": 6765.9,
+          "codec": "h264",
+          "pix_fmt": "yuv420p",
+          "color_space": null,
+          "color_primaries": null,
+          "color_transfer": null,
+          "has_audio": false,
+          "audio_codec": null,
+          "file_size_bytes": 4372017,
+          "decoded_frames_scanned": 124,
+          "sampled_frames": 124,
+          "black_frames": 0,
+          "duplicate_or_frozen_frames": 0,
+          "duplicate_frame_ratio": 0.0,
+          "overexposed_pixel_ratio": 0.0,
+          "underexposed_pixel_ratio": 0.0,
+          "mean_color_cast": 0.25,
+          "mean_interframe_motion": 1.578,
+          "motion_continuity_jitter": 0.478
+        },
+        "proxy_metrics": {
+          "laplacian_sharpness": 1478.03,
+          "tenengrad_edge_density": 22.69,
+          "high_freq_halo_ratio": 0.09679,
+          "shadow_luma_p05": 22.33,
+          "dynamic_range_p95_p05": 152.33,
+          "temporal_warped_l1": 1.383,
+          "temporal_flicker_index": 0.943
+        },
+        "human_review_required": true,
+        "disclaimer": "自动指标仅用于客观技术门禁与代理对比，不能替代真实播放与人工影视审美复核。"
+      }
+    },
+    "golden_grassland": {
+      "title_zh": "日出日落草原",
+      "keyframe": "/home/user/projects/pyproject/auto_vedio/artifacts/v11.3/keyframes/landscape_golden_grassland_kf.png",
+      "video": "/home/user/projects/pyproject/auto_vedio/artifacts/v11.3/videos/landscape_scene_golden_grassland_1280x704.mp4",
+      "sha256": "d1c318c0bbdbee90e974678a6bfcbc6347b85dabe97e2eab3567f73bfe65f9a5",
+      "evaluation": {
+        "video_path": "/home/user/projects/pyproject/auto_vedio/artifacts/v11.3/videos/landscape_scene_golden_grassland_1280x704.mp4",
+        "passed": true,
+        "failed_checks": [],
+        "objective_metrics": {
+          "decode_ok": true,
+          "decode_error": "",
+          "width": 1280,
+          "height": 704,
+          "fps": 24.0,
+          "nb_frames": 124,
+          "duration_s": 5.166667,
+          "bitrate_kbps": 5620.6,
+          "codec": "h264",
+          "pix_fmt": "yuv420p",
+          "color_space": null,
+          "color_primaries": null,
+          "color_transfer": null,
+          "has_audio": false,
+          "audio_codec": null,
+          "file_size_bytes": 3632326,
+          "decoded_frames_scanned": 124,
+          "sampled_frames": 124,
+          "black_frames": 0,
+          "duplicate_or_frozen_frames": 0,
+          "duplicate_frame_ratio": 0.0,
+          "overexposed_pixel_ratio": 0.0,
+          "underexposed_pixel_ratio": 0.0,
+          "mean_color_cast": 40.12,
+          "mean_interframe_motion": 1.353,
+          "motion_continuity_jitter": 0.319
+        },
+        "proxy_metrics": {
+          "laplacian_sharpness": 628.88,
+          "tenengrad_edge_density": 20.86,
+          "high_freq_halo_ratio": 0.04709,
+          "shadow_luma_p05": 56.42,
+          "dynamic_range_p95_p05": 129.75,
+          "temporal_warped_l1": 0.798,
+          "temporal_flicker_index": 0.618
+        },
+        "human_review_required": true,
+        "disclaimer": "自动指标仅用于客观技术门禁与代理对比，不能替代真实播放与人工影视审美复核。"
+      }
+    }
+  },
+  "films_1080p_and_4k": {
+    "landscape_1080p": {
+      "status": "completed",
+      "is_native_4k": false,
+      "pipeline_note": "原生 1280x704 视频推理 + 分块 AI 超分辨率增强至 1920x1080（明确区分原生与增强）",
+      "output_path": "/home/user/projects/pyproject/auto_vedio/artifacts/v11.3/videos/landscape_1080p.mp4",
+      "output_sha256": "9a7f6588ef263e1c953fa5d69f3bb62bc43627309a68a84fe65ae059d86663a5",
+      "target_resolution": "1080p",
+      "resumed_shots": [],
+      "processed_this_run": [
+        "shot01_alpine_cloud_sea",
+        "shot02_forest_stream",
+        "shot03_coastal_waves"
+      ],
+      "shots": [
+        {
+          "shot_id": "shot01_alpine_cloud_sea",
+          "native_path": "/home/user/projects/pyproject/auto_vedio/artifacts/v11.3/videos/landscape_scene_alpine_cloud_sea_1280x704.mp4",
+          "native_resolution": "1280x704",
+          "enhanced_path": "/home/user/projects/pyproject/auto_vedio/artifacts/v11.3/work_1080p/shot01_alpine_cloud_sea_1080p.mp4",
+          "enhanced_resolution": "1964x1080",
+          "model_used": "realesr-general-x4v3",
+          "elapsed_s": 1668.868,
+          "proc_peak_vram_mb": 530.6,
+          "gpu_total_used_mib": 4770,
+          "nb_frames": 124,
+          "resumed": false
+        },
+        {
+          "shot_id": "shot02_forest_stream",
+          "native_path": "/home/user/projects/pyproject/auto_vedio/artifacts/v11.3/videos/landscape_scene_forest_stream_1280x704.mp4",
+          "native_resolution": "1280x704",
+          "enhanced_path": "/home/user/projects/pyproject/auto_vedio/artifacts/v11.3/work_1080p/shot02_forest_stream_1080p.mp4",
+          "enhanced_resolution": "1964x1080",
+          "model_used": "realesr-general-x4v3",
+          "elapsed_s": 132.26,
+          "proc_peak_vram_mb": 530.6,
+          "gpu_total_used_mib": 4770,
+          "nb_frames": 124,
+          "resumed": false
+        },
+        {
+          "shot_id": "shot03_coastal_waves",
+          "native_path": "/home/user/projects/pyproject/auto_vedio/artifacts/v11.3/videos/landscape_scene_coastal_waves_1280x704.mp4",
+          "native_resolution": "1280x704",
+          "enhanced_path": "/home/user/projects/pyproject/auto_vedio/artifacts/v11.3/work_1080p/shot03_coastal_waves_1080p.mp4",
+          "enhanced_resolution": "1964x1080",
+          "model_used": "realesr-general-x4v3",
+          "elapsed_s": 133.034,
+          "proc_peak_vram_mb": 530.6,
+          "gpu_total_used_mib": 4770,
+          "nb_frames": 124,
+          "resumed": false
+        }
+      ],
+      "encode_elapsed_s": 7.25,
+      "total_elapsed_s": 1945.55,
+      "gpu_total_peak_mib": 4770,
+      "proc_peak_vram_mb": 530.6,
+      "cpu_peak_rss_mb": 1076.5,
+      "disk_usage_mb": 32.11,
+      "quality_evaluation": {
+        "video_path": "/home/user/projects/pyproject/auto_vedio/artifacts/v11.3/videos/landscape_1080p.mp4",
+        "passed": true,
+        "failed_checks": [],
+        "objective_metrics": {
+          "decode_ok": true,
+          "decode_error": "",
+          "width": 1920,
+          "height": 1080,
+          "fps": 24.0,
+          "nb_frames": 372,
+          "duration_s": 15.5,
+          "bitrate_kbps": 7398.5,
+          "codec": "h264",
+          "pix_fmt": "yuv420p",
+          "color_space": "bt709",
+          "color_primaries": "bt709",
+          "color_transfer": "bt709",
+          "has_audio": true,
+          "audio_codec": "aac",
+          "file_size_bytes": 14713481,
+          "decoded_frames_scanned": 372,
+          "sampled_frames": 372,
+          "black_frames": 0,
+          "duplicate_or_frozen_frames": 0,
+          "duplicate_frame_ratio": 0.0,
+          "overexposed_pixel_ratio": 0.0003,
+          "underexposed_pixel_ratio": 0.0184,
+          "mean_color_cast": 14.39,
+          "mean_interframe_motion": 1.905,
+          "motion_continuity_jitter": 6.181
+        },
+        "proxy_metrics": {
+          "laplacian_sharpness": 958.81,
+          "tenengrad_edge_density": 13.72,
+          "high_freq_halo_ratio": 0.02341,
+          "shadow_luma_p05": 37.0,
+          "dynamic_range_p95_p05": 171.42,
+          "temporal_warped_l1": 0.833,
+          "temporal_flicker_index": 0.649
+        },
+        "human_review_required": true,
+        "disclaimer": "自动指标仅用于客观技术门禁与代理对比，不能替代真实播放与人工影视审美复核。"
+      }
+    },
+    "landscape_2160p_interrupt": {
+      "status": "interrupted_checkpoint_saved",
+      "target_resolution": "2160p",
+      "completed_count": 1,
+      "total_shots": 3,
+      "resumed_shots": [],
+      "processed_this_run": [
+        "shot01_alpine_cloud_sea"
+      ],
+      "checkpoint_path": "/home/user/projects/pyproject/auto_vedio/artifacts/v11.3/work_4k/checkpoint.json"
+    },
+    "landscape_2160p": {
+      "status": "completed",
+      "is_native_4k": false,
+      "pipeline_note": "原生 1280x704 视频推理 + 分块 AI 超分辨率增强至 3840x2160（明确区分原生与增强）",
+      "output_path": "/home/user/projects/pyproject/auto_vedio/artifacts/v11.3/videos/landscape_2160p.mp4",
+      "output_sha256": "529c5780c87b1db60ab3d9c1bf52ab2afe3483a4209c037d671617c50dc8f8e5",
+      "target_resolution": "2160p",
+      "resumed_shots": [
+        "shot01_alpine_cloud_sea"
+      ],
+      "processed_this_run": [
+        "shot02_forest_stream",
+        "shot03_coastal_waves"
+      ],
+      "shots": [
+        {
+          "shot_id": "shot01_alpine_cloud_sea",
+          "native_path": "/home/user/projects/pyproject/auto_vedio/artifacts/v11.3/videos/landscape_scene_alpine_cloud_sea_1280x704.mp4",
+          "native_resolution": "1280x704",
+          "enhanced_path": "/home/user/projects/pyproject/auto_vedio/artifacts/v11.3/work_4k/shot01_alpine_cloud_sea_2160p.mp4",
+          "enhanced_resolution": "3928x2160",
+          "model_used": "realesr-general-x4v3",
+          "elapsed_s": 269.234,
+          "proc_peak_vram_mb": 505.5,
+          "gpu_total_used_mib": 4770,
+          "nb_frames": 124,
+          "resumed": true
+        },
+        {
+          "shot_id": "shot02_forest_stream",
+          "native_path": "/home/user/projects/pyproject/auto_vedio/artifacts/v11.3/videos/landscape_scene_forest_stream_1280x704.mp4",
+          "native_resolution": "1280x704",
+          "enhanced_path": "/home/user/projects/pyproject/auto_vedio/artifacts/v11.3/work_4k/shot02_forest_stream_2160p.mp4",
+          "enhanced_resolution": "3928x2160",
+          "model_used": "realesr-general-x4v3",
+          "elapsed_s": 274.415,
+          "proc_peak_vram_mb": 505.5,
+          "gpu_total_used_mib": 4770,
+          "nb_frames": 124,
+          "resumed": false
+        },
+        {
+          "shot_id": "shot03_coastal_waves",
+          "native_path": "/home/user/projects/pyproject/auto_vedio/artifacts/v11.3/videos/landscape_scene_coastal_waves_1280x704.mp4",
+          "native_resolution": "1280x704",
+          "enhanced_path": "/home/user/projects/pyproject/auto_vedio/artifacts/v11.3/work_4k/shot03_coastal_waves_2160p.mp4",
+          "enhanced_resolution": "3928x2160",
+          "model_used": "realesr-general-x4v3",
+          "elapsed_s": 260.185,
+          "proc_peak_vram_mb": 505.5,
+          "gpu_total_used_mib": 4770,
+          "nb_frames": 124,
+          "resumed": false
+        }
+      ],
+      "encode_elapsed_s": 35.68,
+      "total_elapsed_s": 581.26,
+      "gpu_total_peak_mib": 4770,
+      "proc_peak_vram_mb": 505.5,
+      "cpu_peak_rss_mb": 1717.9,
+      "disk_usage_mb": 108.21,
+      "quality_evaluation": {
+        "video_path": "/home/user/projects/pyproject/auto_vedio/artifacts/v11.3/videos/landscape_2160p.mp4",
+        "passed": true,
+        "failed_checks": [],
+        "objective_metrics": {
+          "decode_ok": true,
+          "decode_error": "",
+          "width": 3840,
+          "height": 2160,
+          "fps": 24.0,
+          "nb_frames": 372,
+          "duration_s": 15.5,
+          "bitrate_kbps": 25438.9,
+          "codec": "h264",
+          "pix_fmt": "yuv420p",
+          "color_space": "bt709",
+          "color_primaries": "bt709",
+          "color_transfer": "bt709",
+          "has_audio": true,
+          "audio_codec": "aac",
+          "file_size_bytes": 49666754,
+          "decoded_frames_scanned": 372,
+          "sampled_frames": 372,
+          "black_frames": 0,
+          "duplicate_or_frozen_frames": 0,
+          "duplicate_frame_ratio": 0.0,
+          "overexposed_pixel_ratio": 0.0003,
+          "underexposed_pixel_ratio": 0.0183,
+          "mean_color_cast": 14.41,
+          "mean_interframe_motion": 1.89,
+          "motion_continuity_jitter": 6.184
+        },
+        "proxy_metrics": {
+          "laplacian_sharpness": 283.31,
+          "tenengrad_edge_density": 8.46,
+          "high_freq_halo_ratio": 0.01172,
+          "shadow_luma_p05": 37.0,
+          "dynamic_range_p95_p05": 171.5,
+          "temporal_warped_l1": 0.791,
+          "temporal_flicker_index": 0.632
+        },
+        "human_review_required": true,
+        "disclaimer": "自动指标仅用于客观技术门禁与代理对比，不能替代真实播放与人工影视审美复核。"
+      }
+    }
+  },
+  "consistency_ab": {
+    "identity": {
+      "controlnet_loaded": true,
+      "reference_image": "/home/user/.cache/storyvision/v11_experiments_archive/phase1_2_gen/A_urban_live/A_keyframe_1280x704.png",
+      "baseline_video": "/home/user/projects/pyproject/auto_vedio/artifacts/v11.3/videos/identity_consistency_baseline.mp4",
+      "enhanced_video": "/home/user/projects/pyproject/auto_vedio/artifacts/v11.3/videos/identity_consistency_enhanced.mp4",
+      "comparison_grid": "/home/user/projects/pyproject/auto_vedio/artifacts/v11.3/comparisons/identity_consistency_ab_grid.jpg",
+      "baseline_consistency": {
+        "num_shots": 3,
+        "median_similarity": 0.9297,
+        "mean_similarity": 0.9394,
+        "min_similarity": 0.9223,
+        "pairs": [
+          {
+            "a": "ab_identity_base_s01.png",
+            "b": "ab_identity_base_s02.png",
+            "cosine_similarity": 0.9223
+          },
+          {
+            "a": "ab_identity_base_s01.png",
+            "b": "ab_identity_base_s03.png",
+            "cosine_similarity": 0.9663
+          },
+          {
+            "a": "ab_identity_base_s02.png",
+            "b": "ab_identity_base_s03.png",
+            "cosine_similarity": 0.9297
+          }
+        ]
+      },
+      "enhanced_consistency": {
+        "num_shots": 3,
+        "median_similarity": 0.993,
+        "mean_similarity": 0.9927,
+        "min_similarity": 0.9882,
+        "pairs": [
+          {
+            "a": "ab_identity_enh_s01.png",
+            "b": "ab_identity_enh_s02.png",
+            "cosine_similarity": 0.993
+          },
+          {
+            "a": "ab_identity_enh_s01.png",
+            "b": "ab_identity_enh_s03.png",
+            "cosine_similarity": 0.9882
+          },
+          {
+            "a": "ab_identity_enh_s02.png",
+            "b": "ab_identity_enh_s03.png",
+            "cosine_similarity": 0.9968
+          }
+        ]
+      },
+      "median_relative_gain_pct": 6.81,
+      "median_abs_gain": 0.0633
+    },
+    "scene": {
+      "controlnet_loaded": true,
+      "reference_image": "/home/user/.cache/storyvision/v11_2_films/film1_urban_live/shot03_kf.png",
+      "baseline_video": "/home/user/projects/pyproject/auto_vedio/artifacts/v11.3/videos/scene_consistency_baseline.mp4",
+      "enhanced_video": "/home/user/projects/pyproject/auto_vedio/artifacts/v11.3/videos/scene_consistency_enhanced.mp4",
+      "comparison_grid": "/home/user/projects/pyproject/auto_vedio/artifacts/v11.3/comparisons/scene_consistency_ab_grid.jpg",
+      "baseline_consistency": {
+        "num_shots": 3,
+        "median_similarity": 0.9897,
+        "mean_similarity": 0.9901,
+        "min_similarity": 0.9839,
+        "pairs": [
+          {
+            "a": "ab_scene_base_s01.png",
+            "b": "ab_scene_base_s02.png",
+            "cosine_similarity": 0.9897
+          },
+          {
+            "a": "ab_scene_base_s01.png",
+            "b": "ab_scene_base_s03.png",
+            "cosine_similarity": 0.9969
+          },
+          {
+            "a": "ab_scene_base_s02.png",
+            "b": "ab_scene_base_s03.png",
+            "cosine_similarity": 0.9839
+          }
+        ]
+      },
+      "enhanced_consistency": {
+        "num_shots": 3,
+        "median_similarity": 0.9933,
+        "mean_similarity": 0.9943,
+        "min_similarity": 0.9922,
+        "pairs": [
+          {
+            "a": "ab_scene_enh_s01.png",
+            "b": "ab_scene_enh_s02.png",
+            "cosine_similarity": 0.9973
+          },
+          {
+            "a": "ab_scene_enh_s01.png",
+            "b": "ab_scene_enh_s03.png",
+            "cosine_similarity": 0.9922
+          },
+          {
+            "a": "ab_scene_enh_s02.png",
+            "b": "ab_scene_enh_s03.png",
+            "cosine_similarity": 0.9933
+          }
+        ]
+      },
+      "median_relative_gain_pct": 0.36,
+      "median_abs_gain": 0.0036
+    },
+    "landscape": {
+      "controlnet_loaded": true,
+      "reference_image": "/home/user/.cache/storyvision/v11_2_films/film3_landscape/shot01_kf.png",
+      "baseline_video": "/home/user/projects/pyproject/auto_vedio/artifacts/v11.3/videos/landscape_consistency_baseline.mp4",
+      "enhanced_video": "/home/user/projects/pyproject/auto_vedio/artifacts/v11.3/videos/landscape_consistency_enhanced.mp4",
+      "comparison_grid": "/home/user/projects/pyproject/auto_vedio/artifacts/v11.3/comparisons/landscape_consistency_ab_grid.jpg",
+      "baseline_consistency": {
+        "num_shots": 3,
+        "median_similarity": 0.9216,
+        "mean_similarity": 0.8805,
+        "min_similarity": 0.7949,
+        "pairs": [
+          {
+            "a": "ab_landscape_base_s01.png",
+            "b": "ab_landscape_base_s02.png",
+            "cosine_similarity": 0.9251
+          },
+          {
+            "a": "ab_landscape_base_s01.png",
+            "b": "ab_landscape_base_s03.png",
+            "cosine_similarity": 0.7949
+          },
+          {
+            "a": "ab_landscape_base_s02.png",
+            "b": "ab_landscape_base_s03.png",
+            "cosine_similarity": 0.9216
+          }
+        ]
+      },
+      "enhanced_consistency": {
+        "num_shots": 3,
+        "median_similarity": 0.9922,
+        "mean_similarity": 0.9918,
+        "min_similarity": 0.9897,
+        "pairs": [
+          {
+            "a": "ab_landscape_enh_s01.png",
+            "b": "ab_landscape_enh_s02.png",
+            "cosine_similarity": 0.9897
+          },
+          {
+            "a": "ab_landscape_enh_s01.png",
+            "b": "ab_landscape_enh_s03.png",
+            "cosine_similarity": 0.9922
+          },
+          {
+            "a": "ab_landscape_enh_s02.png",
+            "b": "ab_landscape_enh_s03.png",
+            "cosine_similarity": 0.9934
+          }
+        ]
+      },
+      "median_relative_gain_pct": 7.66,
+      "median_abs_gain": 0.0706
+    }
+  },
+  "finished_at": "2026-12-22T22:47:47+0800",
+  "total_elapsed_s": 4318.99
+}

@@ -50,7 +50,9 @@ fieldset{border:1px solid var(--edge);padding:16px;margin-bottom:14px}#assets{di
 <label>关键词搜索<input id="asset-search" type="search" placeholder="按名称/ID筛选素材…"></label></div>
 <ul id="assets"></ul>
 <div id="asset-pager" style="display:flex;gap:8px;align-items:center;margin-top:8px"></div></section>
-<section class="build-panel"><h3>04 · 自动剪辑 / 成片</h3><p id="asset-music"></p><a id="download" hidden>下载 MP4</a> <a id="handoff" hidden>下载 OTIO 工程</a>
+<section class="build-panel"><h3>04 · 自动剪辑 / 成片与质量追踪</h3><p id="asset-music"></p><a id="download" hidden>下载 MP4</a> <a id="handoff" hidden>下载 OTIO 工程</a>
+<button type="button" id="btn-res-trace" hidden>查看分辨率追踪</button> <button type="button" id="btn-qc-full" hidden>查看影视质量报告</button>
+<pre id="trace-output" hidden style="max-height:240px;overflow:auto;background:#11151d;padding:10px;border-radius:8px;font-size:12px"></pre>
 <video id="movie" preload="metadata" controls playsinline></video></section></section></main>
 <aside class="build-inspector">
 <section class="build-panel"><h2>视觉参考</h2><label>检索公开授权参考<input id="public-query" maxlength="100"></label>

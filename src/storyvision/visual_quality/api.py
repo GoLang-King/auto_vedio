@@ -96,3 +96,82 @@ def vq_evaluate(req: EvaluateVideoRequest) -> dict[str, Any]:
         return m.to_dict()
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e)) from e
+
+
+@router.post("/evaluate-full")
+def vq_evaluate_full(req: EvaluateVideoRequest) -> dict[str, Any]:
+    from storyvision.visual_quality.evaluator import evaluate_full_video
+
+    p = Path(req.video_path)
+    if not p.exists():
+        raise HTTPException(status_code=404, detail=f"视频不存在: {p}")
+    try:
+        return evaluate_full_video(p).to_dict()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e)) from e
+
+
+class RegisterAssetRequest(BaseModel):
+    asset_id: str
+    category: str
+    name: str
+    description: str = ""
+    prompt_anchor: str = ""
+    negative_anchor: str = ""
+    reference_files: list[str] = Field(default_factory=list)
+    control_weight: float = 0.65
+    scope: str = "project"
+    tags: list[str] = Field(default_factory=list)
+
+
+@router.get("/assets/{task_id}")
+def vq_list_assets(task_id: str) -> dict[str, Any]:
+    from storyvision.api.app import _workdir
+    from storyvision.core.director.asset_registry import VisualAssetRegistry
+
+    wd = _workdir(task_id)
+    reg = VisualAssetRegistry(wd, project_id=task_id)
+    return {
+        "task_id": task_id,
+        "count": len(reg.assets),
+        "project_defaults": reg.project_defaults,
+        "shot_bindings": reg.shot_bindings,
+        "assets": [a.to_dict() for a in reg.assets.values()],
+    }
+
+
+@router.post("/assets/{task_id}")
+def vq_register_asset(task_id: str, req: RegisterAssetRequest) -> dict[str, Any]:
+    from storyvision.api.app import _workdir
+    from storyvision.core.director.asset_registry import VisualAssetRegistry
+
+    wd = _workdir(task_id)
+    reg = VisualAssetRegistry(wd, project_id=task_id)
+    try:
+        asset = reg.register(
+            asset_id=req.asset_id,
+            category=req.category,  # type: ignore[arg-type]
+            name=req.name,
+            description=req.description,
+            reference_files=req.reference_files,
+            prompt_anchor=req.prompt_anchor,
+            negative_anchor=req.negative_anchor,
+            control_weight=req.control_weight,
+            scope=req.scope,  # type: ignore[arg-type]
+            tags=req.tags,
+        )
+        return {"ok": True, "asset": asset.to_dict()}
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+
+@router.get("/resolution-trace/{task_id}")
+def vq_resolution_trace(task_id: str) -> dict[str, Any]:
+    import json
+    from storyvision.api.app import _workdir
+
+    wd = _workdir(task_id)
+    trace_file = wd / "logs" / "resolution_trace.json"
+    if not trace_file.is_file():
+        return {"task_id": task_id, "available": False, "stages": []}
+    return {"task_id": task_id, "available": True, **json.loads(trace_file.read_text(encoding="utf-8"))}
