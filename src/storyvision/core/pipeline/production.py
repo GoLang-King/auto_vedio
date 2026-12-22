@@ -96,8 +96,16 @@ class ProductionOptions:
     budget_cny: float | None = None
     # 渲染加速模式：tela_full（全镜 Tela+pi-H3 1.5 甜点时长）/ hybrid（核心镜 Tela+pi-H3 1.5 + 过渡空镜 2.5D 电影运镜）/ fast_25d（全镜 2.5D 极速）
     render_mode: str = "tela_full"
-    # 关键帧后端：tela（默认 Tela+pi-H3 1.5）/ comfyui（本机 ComfyUI SDXL-LCM 1024x576 原生高清极速关键帧）
+    # 关键帧后端：tela（默认 Tela+pi-H3 1.5）/ comfyui（本机 ComfyUI SDXL 1280x704 高清关键帧）
     keyframe_backend: str = "tela"
+    # V11 视觉画质增强策略：auto / urban_live / anime_2d / art_film / off
+    visual_quality_style: str = "auto"
+    # 超分引擎：auto（AI 可用则走 Spandrel 超分，否则自动降级 ffmpeg）/ ai / ffmpeg
+    visual_quality_engine: str = "auto"
+    # 与口型同步联动：默认保护嘴部区域，避免超分改写已同步口型
+    preserve_mouth_region: bool = True
+    # 原生高清生产模式（16:9 走 1280x704，9:16 走 704x1280；显存不足时自动降级回 864x480 / 480x864）
+    native_hd: bool = False
     # 长片混动模式下，最多选取多少个高潮核心镜走 Tela + pi-H3 1.5 真动态（短片 <=16 镜仍保持至少半数走 Tela）
     hero_tela_max: int = 12
     # 实时子阶段进度回调：(substage, pct, eta_s, detail)
@@ -1477,14 +1485,37 @@ def _run_stages(
         rep.cover = cover
     rep.timings["cover"] = time.monotonic() - t0
 
-    # ---------- 8b. 分辨率：480p / 720p / 1080p（单次 NVENC 超分+字幕烧录，提速 10×）----------
+    # ---------- 8b. 分辨率：480p / 720p / 1080p（优先风格专用 AI 超分，不可用时自动降级 FFmpeg）----------
     t0 = time.monotonic()
     deliverable = final
     if rplan.method == "upscale":
-        _emit_sub("upscale", 72, max(8.0, total_dur * 0.14), f"正在单次硬件加速超分 {rplan.profile} 并烧录字幕…")
+        vq_engine = (opts.visual_quality_engine or "auto").strip().lower()
+        vq_style = (opts.visual_quality_style or "auto").strip().lower()
+        if vq_engine == "auto":
+            try:
+                import spandrel  # noqa: F401
+                import torch  # noqa: F401
+                vq_engine = "ai" if (vq_style != "off" and torch.cuda.is_available()) else "ffmpeg"
+            except Exception:
+                vq_engine = "ffmpeg"
+        _emit_sub("upscale", 72, max(8.0, total_dur * 0.14), f"正在执行 {rplan.profile} 画质增强（引擎={vq_engine}, 风格={vq_style}）并烧录字幕…")
         hd = dirs["final"] / f"final_{rplan.profile}.mp4"
-        up.upscale_video(final, hd, out_width=rplan.out_width,
-                         out_height=rplan.out_height, crf=17, fps=opts.fps, ass_path=ass_path)
+        try:
+            up.upscale_video(
+                final, hd, out_width=rplan.out_width, out_height=rplan.out_height,
+                crf=16 if vq_engine == "ai" else 17, fps=opts.fps, ass_path=ass_path,
+                engine=vq_engine, style=vq_style, preserve_mouth_region=opts.preserve_mouth_region,
+            )
+        except Exception as exc_ai:
+            if vq_engine == "ai":
+                rep.errors.append(f"AI 超分失败，已安全降级 FFmpeg：{exc_ai}")
+                vq_engine = "ffmpeg"
+                up.upscale_video(
+                    final, hd, out_width=rplan.out_width, out_height=rplan.out_height,
+                    crf=17, fps=opts.fps, ass_path=ass_path, engine="ffmpeg",
+                )
+            else:
+                raise
         metrics = up.visual_metrics(final, hd, tmp=dirs["tmp"] / "metrics")
         up.write_resolution_report(
             rplan, final, hd, metrics,
@@ -1495,6 +1526,8 @@ def _run_stages(
         rep.resolution = {
             "profile": rplan.profile,
             "method": rplan.method,
+            "engine": vq_engine,
+            "style": vq_style,
             "gen": f"{rplan.gen_width}x{rplan.gen_height}",
             "out": f"{rplan.out_width}x{rplan.out_height}",
             "scale": rplan.scale,

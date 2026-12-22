@@ -80,6 +80,19 @@ def probe_video(path: Path) -> VideoMeta:
     )
 
 
+def resolve_source_color_matrix(meta: VideoMeta) -> str:
+    """根据 ffprobe 元数据识别源视频真实色彩矩阵，绝不盲目假设为 BT.709。"""
+    cs = (meta.color_space or "").strip().lower()
+    if cs in {"bt709"}:
+        return "bt709"
+    if cs in {"bt470bg", "smpte170m", "bt601", "fcc"}:
+        return "bt601"
+    if cs in {"bt2020nc", "bt2020c", "bt2020"}:
+        return "bt2020"
+    # 未显式标注色彩矩阵时按 ITU 行业惯例：SD (<720p) 走 BT.601，HD (>=720p) 走 BT.709
+    return "bt709" if max(meta.width, meta.height) >= 1280 or min(meta.width, meta.height) >= 720 else "bt601"
+
+
 def build_raw_writer_cmd(
     out_path: Path,
     *,
@@ -90,8 +103,13 @@ def build_raw_writer_cmd(
     codec: CodecName = "h264",
     crf: int = 16,
     preset: str = "slow",
+    in_color_matrix: str = "bt709",
 ) -> list[str]:
-    """构建从 stdin rawvideo rgb24 编码为高质量 MP4 的 ffmpeg 命令（精确保持帧率与音频）。"""
+    """构建从 stdin rawvideo rgb24 编码为高质量 MP4 的 ffmpeg 命令（精确保持帧率与音频）。
+
+    注意：RGB24 帧在送入编码器时执行真实 RGB→BT.709 YUV420p 矩阵转换，
+    并在解码侧按源视频真实色彩矩阵解码，确保端到端色彩准确一致。
+    """
     cmd: list[str] = [
         "ffmpeg",
         "-y",
@@ -115,8 +133,8 @@ def build_raw_writer_cmd(
     else:
         cmd += ["-map", "0:v:0", "-an"]
 
-    # 明确色彩空间转换到 BT.709 TV range，避免不同播放器色偏/灰片
-    vf = "scale=in_color_matrix=bt709:out_color_matrix=bt709,format=yuv420p,setsar=1"
+    # RGB24 输入按 BT.709 矩阵精确转换为 TV-range YUV420p（真矩阵转换，非仅打标签）
+    vf = "scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int,format=yuv420p,setsar=1"
     cmd += [
         "-vf",
         vf,

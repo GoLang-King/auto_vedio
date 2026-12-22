@@ -28,6 +28,7 @@ from storyvision.visual_quality.encoding import (
     build_raw_writer_cmd,
     encode_lanczos_baseline,
     probe_video,
+    resolve_source_color_matrix,
 )
 from storyvision.visual_quality.gpu_lock import acquire_gpu_lock, inspect_gpu, recommend_tile_size
 from storyvision.visual_quality.models import SpandrelUpscaler
@@ -316,7 +317,29 @@ def enhance_video(
     tile_used = 256
     frames_processed = 0
 
-    with acquire_gpu_lock(f"vq-video:{src_p.name}", timeout_s=cfg.gpu_lock_timeout_s) as gpu_st:
+    src_matrix = resolve_source_color_matrix(meta)
+    reader_cmd = [
+        "ffmpeg",
+        "-v",
+        "error",
+        "-i",
+        str(src_p),
+        "-vf",
+        f"scale=in_color_matrix={src_matrix}:flags=accurate_rnd+full_chroma_int,format=rgb24",
+        "-f",
+        "rawvideo",
+        "-pix_fmt",
+        "rgb24",
+        "-",
+    ]
+    frame_bytes = meta.width * meta.height * 3
+
+    with acquire_gpu_lock(
+        f"vq-video:{src_p.name}",
+        timeout_s=cfg.gpu_lock_timeout_s,
+        min_free_mib=1200,
+        auto_release_services=True,
+    ) as gpu_st:
         tile_used = recommend_tile_size(gpu_st.free_mib, requested_tile=cfg.tile_size)
         upscaler = SpandrelUpscaler(
             model_name,
@@ -333,11 +356,11 @@ def enhance_video(
         )
         mouth_guard = MouthRegionGuard() if cfg.preserve_mouth_region else None
 
-        cap = cv2.VideoCapture(str(src_p))
-        if not cap.isOpened():
-            upscaler.close()
-            raise RuntimeError(f"无法打开输入视频: {src_p}")
-
+        reader = subprocess.Popen(
+            reader_cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
         proc = subprocess.Popen(
             writer_cmd,
             stdin=subprocess.PIPE,
@@ -345,12 +368,13 @@ def enhance_video(
             stderr=subprocess.PIPE,
         )
         try:
+            assert reader.stdout is not None
             assert proc.stdin is not None
             while True:
-                ok, bgr = cap.read()
-                if not ok:
+                raw = reader.stdout.read(frame_bytes)
+                if not raw or len(raw) < frame_bytes:
                     break
-                rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+                rgb = np.frombuffer(raw, dtype=np.uint8).reshape((meta.height, meta.width, 3))
                 sr = upscaler.upscale_rgb(rgb)
                 if (sr.shape[1], sr.shape[0]) != (ow, oh):
                     interp = cv2.INTER_AREA if (sr.shape[1] > ow or sr.shape[0] > oh) else cv2.INTER_LANCZOS4
@@ -372,20 +396,24 @@ def enhance_video(
                 frames_processed += 1
 
             proc.stdin.close()
+            reader_err = reader.stderr.read() if reader.stderr else b""
+            reader_ret = reader.wait(timeout=120)
             stderr_bytes = proc.stderr.read() if proc.stderr else b""
             ret = proc.wait(timeout=600)
+            if reader_ret != 0 or frames_processed == 0:
+                raise RuntimeError(f"ffmpeg 解码失败 (rc={reader_ret}): {reader_err.decode('utf-8', 'replace')[-600:]}")
             if ret != 0 or not tmp_out.exists():
                 raise RuntimeError(f"ffmpeg 编码失败 (rc={ret}): {stderr_bytes.decode('utf-8', 'replace')[-800:]}")
             peak_vram_mb = round(upscaler.peak_vram_mb, 1)
         except Exception:
-            try:
-                proc.kill()
-            except Exception:
-                pass
+            for p_sub in (reader, proc):
+                try:
+                    p_sub.kill()
+                except Exception:
+                    pass
             tmp_out.unlink(missing_ok=True)
             raise
         finally:
-            cap.release()
             upscaler.close()
 
     tmp_out.replace(dst_p)

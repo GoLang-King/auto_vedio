@@ -128,6 +128,61 @@ def recommend_tile_size(free_mib: int, *, requested_tile: int | None = None) -> 
     return 768
 
 
+def release_tela_vram(api_url: str = "http://127.0.0.1:8765", timeout_s: float = 30.0) -> dict:
+    """调用已验证的 Tela POST /free 接口主动卸载显存驻留模型，绝不杀死服务进程。"""
+    try:
+        req = urllib.request.Request(
+            f"{api_url.rstrip('/')}/free",
+            data=b"{}",
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+            raw = resp.read().decode("utf-8", "replace")
+            return {"ok": True, "response": raw[:300]}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+
+
+def release_comfy_vram(api_url: str = "http://127.0.0.1:8188", timeout_s: float = 15.0) -> dict:
+    """调用 ComfyUI POST /free 卸载未使用的生图模型与显存缓存。"""
+    try:
+        req = urllib.request.Request(
+            f"{api_url.rstrip('/')}/free",
+            data=json.dumps({"unload_models": True, "free_memory": True}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+            resp.read()
+            return {"ok": True}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+
+
+def ensure_vram_budget(
+    required_mib: int,
+    *,
+    tela_api_url: str = "http://127.0.0.1:8765",
+    comfy_api_url: str = "http://127.0.0.1:8188",
+    prefer_release: tuple[str, ...] = ("comfy", "tela"),
+) -> GpuStatus:
+    """在已持有跨进程 GPU 锁的前提下，按需卸载前序驻留服务并复核真实空闲显存。"""
+    st = inspect_gpu(tela_api_url)
+    if not st.available or st.free_mib >= required_mib:
+        return st
+    for target in prefer_release:
+        if target == "comfy":
+            release_comfy_vram(comfy_api_url)
+        elif target == "tela" and st.tela_jobs_in_progress == 0:
+            release_tela_vram(tela_api_url)
+        time.sleep(1.0)
+        st = inspect_gpu(tela_api_url)
+        if st.free_mib >= required_mib:
+            return st
+    return st
+
+
 @contextlib.contextmanager
 def acquire_gpu_lock(
     owner: str = "storyvision-visual-quality",
@@ -135,10 +190,14 @@ def acquire_gpu_lock(
     lock_path: Path | None = None,
     timeout_s: float = 300.0,
     min_free_mib: int = 700,
+    auto_release_services: bool = False,
     wait_for_tela_idle: bool = True,
     poll_interval_s: float = 1.0,
 ) -> Iterator[GpuStatus]:
-    """跨进程获取 GPU 推理互斥锁，并在进入推理前等待 Tela 空闲与安全显存。"""
+    """跨进程获取 GPU 推理互斥锁，并在进入推理前等待 Tela 空闲与安全显存。
+
+    兼容 Codex `serial-gpu.sh` 的同一 inode `flock` 协议：绝不删除或替换锁文件 inode。
+    """
     path = Path(lock_path) if lock_path else DEFAULT_GPU_LOCK_PATH
     path.parent.mkdir(parents=True, exist_ok=True)
     deadline = time.monotonic() + timeout_s
@@ -155,7 +214,7 @@ def acquire_gpu_lock(
                     raise TimeoutError(f"等待跨进程 GPU 锁超时 ({timeout_s}s): {path}")
                 time.sleep(poll_interval_s)
 
-        # 等待正式 Tela 服务无在途推理任务（不抢占 Codex 推理）
+        # 等待正式 Tela 服务无在途推理任务（不抢占其他客户端推理）
         status = inspect_gpu()
         while wait_for_tela_idle and status.tela_jobs_in_progress > 0:
             if time.monotonic() >= deadline:
@@ -164,11 +223,13 @@ def acquire_gpu_lock(
             status = inspect_gpu()
 
         if status.available and status.free_mib < min_free_mib:
-            # 再稍等一次，防止刚释放显存
-            time.sleep(1.5)
-            status = inspect_gpu()
+            if auto_release_services:
+                status = ensure_vram_budget(min_free_mib)
+            else:
+                time.sleep(1.5)
+                status = inspect_gpu()
 
-        # 写入当前持锁元数据，便于双端排障观测
+        # 写入当前持锁元数据，便于双端排障观测（不替换 inode）
         meta = {
             "pid": os.getpid(),
             "owner": owner,

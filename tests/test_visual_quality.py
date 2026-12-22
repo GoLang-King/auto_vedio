@@ -95,3 +95,25 @@ def test_enhance_video_preserves_original_and_timing(tmp_path: Path):
     assert abs(res.duration_out_s - src_meta.duration_s) < 0.05
     assert abs(res.fps - src_meta.fps) < 0.01
     assert res.out_height == 720
+
+
+def test_resolve_source_color_matrix_and_comfy_ref_graph():
+    from storyvision.visual_quality.encoding import VideoMeta, resolve_source_color_matrix
+    from storyvision.core.workflow.comfy_runner import build_keyframe_workflow, _style_negative_prompt
+
+    sd_meta = VideoMeta(640, 352, "24/1", 24.0, 124, 5.167, "h264", "yuv420p", 800000, False, None, None, None, None, 500000)
+    hd_meta = VideoMeta(1280, 704, "24/1", 24.0, 124, 5.167, "h264", "yuv420p", 2200000, False, None, "bt709", "bt709", "bt709", 1500000)
+    assert resolve_source_color_matrix(sd_meta) == "bt601"
+    assert resolve_source_color_matrix(hd_meta) == "bt709"
+
+    # 真人负向词绝不能包含 photorealistic
+    assert "photorealistic" not in _style_negative_prompt("contemporary urban live-action drama", style="urban_live").lower()
+    assert "photorealistic" in _style_negative_prompt("hand-drawn 2D anime", style="anime_2d").lower()
+
+    # 参考图 + ControlNet 构图节点构建验证
+    wf_cn = build_keyframe_workflow("test", reference_image_name="ref.png", controlnet_name="cn.safetensors")
+    assert wf_cn["13"]["class_type"] == "ControlNetLoader"
+    assert wf_cn["15"]["class_type"] == "ControlNetApplyAdvanced"
+    wf_img = build_keyframe_workflow("test", reference_image_name="ref.png")
+    assert wf_img["5"]["class_type"] == "VAEEncode"
+    assert wf_img["6"]["inputs"]["denoise"] < 1.0

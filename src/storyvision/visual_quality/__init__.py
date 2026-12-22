@@ -7,7 +7,12 @@
 - 默认保留原始视频、原始帧率、原始帧数、原始时长与原始音频流。
 """
 
-from storyvision.visual_quality.encoding import VideoMeta, encode_lanczos_baseline, probe_video
+from storyvision.visual_quality.encoding import (
+    VideoMeta,
+    encode_lanczos_baseline,
+    probe_video,
+    resolve_source_color_matrix,
+)
 from storyvision.visual_quality.engine import (
     EnhancementResult,
     VisualQualityConfig,
@@ -18,8 +23,11 @@ from storyvision.visual_quality.gpu_lock import (
     DEFAULT_GPU_LOCK_PATH,
     GpuStatus,
     acquire_gpu_lock,
+    ensure_vram_budget,
     inspect_gpu,
     recommend_tile_size,
+    release_comfy_vram,
+    release_tela_vram,
 )
 from storyvision.visual_quality.metrics import (
     VideoQualityMetrics,
