@@ -127,6 +127,10 @@ async function watch(id){
   }
 }
 function openTask(id){
+  $("prompt-result").textContent="";
+  $("prompt-shot").value="";
+  $("prompt-frame").value="0";
+  $("prompt-stop").value="";
   searchGeneration++;
   $("public-results").replaceChildren();
   current=id;
@@ -248,3 +252,15 @@ $("public-search").onclick=async()=>{
 };
 refreshHistory().catch(e=>$("upload-status").textContent=e.message);
 watch(current);
+
+$("prompt-load").onclick=async()=>{
+  const id=current,result=$("prompt-result");
+  if(!id)return;
+  const q=new URLSearchParams({shot_id:$("prompt-shot").value.trim(),frame:$("prompt-frame").value||"0"});
+  if($("prompt-stop").value)q.set("stop",$("prompt-stop").value);
+  result.textContent="读取中…";
+  try {
+    const data=await api("/api/production/"+encodeURIComponent(id)+"/prompt-context?"+q);
+    if(id===current)result.textContent=JSON.stringify(data,null,2);
+  } catch(e) {if(id===current)result.textContent=e.message;}
+};

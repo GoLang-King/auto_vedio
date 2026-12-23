@@ -507,3 +507,37 @@ def retake(task_id: str, kind: Literal["clip", "keyframe"], sid: str):
         _save(wd, state, desired="run", status="queued", phase="keyframes" if kind == "keyframe" else "clips", error="")
         _schedule(wd)
         return {"status": "queued", "shot_id": sid}
+
+
+@router.get("/api/production/{task_id}/prompt-context")
+def workbench_prompt_context(task_id: str, shot_id: str, frame: int = 0, stop: int | None = None):
+    """Only resolve a completed request selected by this project's clip index."""
+    from storyvision.core.director.prompt_manifest import context_at_frame
+
+    wd = _project(task_id)
+    index = wd / "logs/clip_sources.json"
+    if not index.resolve().is_relative_to(wd.resolve()) or not index.is_file():
+        raise HTTPException(404, "项目尚未保存生成请求")
+    clip = _read(index).get(shot_id) or {}
+    name = clip.get("prompt_manifest")
+    root = (wd / "generated_clips").resolve()
+    if not isinstance(name, str) or Path(name).name != name or not name.endswith(".prompt.json"):
+        raise HTTPException(404, "该镜头没有可回读的实际请求")
+    path = (root / name).resolve()
+    if root.parent != wd.resolve() or path.parent != root or not path.is_file() or path.stat().st_size > 2_000_000:
+        raise HTTPException(404, "请求记录不可用")
+    manifest = _read(path)
+    if (manifest.get("status") != "completed" or manifest.get("shot_id") != shot_id
+            or not clip.get("job_id") or clip["job_id"] != manifest.get("job_id")):
+        raise HTTPException(409, "请求记录与选定镜头不匹配")
+    try:
+        first = context_at_frame(manifest, frame)
+        if stop is not None:
+            if stop <= frame:
+                raise IndexError
+            last = context_at_frame(manifest, stop - 1)
+            return {"first": first, "last_time": last["shot_local_time"], "stop_exclusive": stop,
+                    "single_shot_request": True, "job_id": manifest["job_id"]}
+        return {**first, "job_id": manifest["job_id"]}
+    except IndexError as exc:
+        raise HTTPException(422, "帧索引或区间超出该次镜头请求") from exc

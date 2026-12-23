@@ -20,6 +20,43 @@ app = typer.Typer(help="StoryVision —— 本地优先的小说短片制作工�
 console = Console()
 
 
+@app.command("prompt-context")
+def prompt_context(manifest: Path, frame: int = typer.Option(..., min=0),
+                   stop: int | None = typer.Option(None, min=1)):
+    """Read shot-local actual controls at a frame or half-open frame interval."""
+    from storyvision.core.director.prompt_manifest import context_at_frame
+    data = json.loads(manifest.read_text("utf-8"))
+    if data.get("status") != "completed":
+        raise typer.BadParameter("Manifest is not a completed inference request")
+    try:
+        first = context_at_frame(data, frame)
+        if stop is None:
+            row = first
+        else:
+            if stop <= frame:
+                raise typer.BadParameter("Stop is exclusive and must follow start")
+            last = context_at_frame(data, stop - 1)
+            row = {"first": first, "last_time": last["shot_local_time"],
+                   "stop_exclusive": stop, "single_shot_request": True}
+    except IndexError as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    typer.echo(json.dumps(row, ensure_ascii=False, indent=2))
+
+
+@app.command("storyboard")
+def storyboard(
+    video: Path,
+    out: Path = typer.Option(..., help="本地分镜输出目录"),
+    level: str = typer.Option("medium"),
+    reviewed_csv: Path | None = typer.Option(None, help="人工复核，含景别/运镜/观察的 CSV"),
+):
+    from storyvision.core.director.local_storyboard import analyze
+    if level not in {"low", "medium", "high"}:
+        raise typer.BadParameter("支持 low、medium、high")
+    result = analyze(video, out, level, reviewed_csv)
+    console.print(f"{len(result['candidates'])} candidate cuts, review={result['review_state']}")
+
+
 @app.command()
 def init_db(db: str = typer.Option("storyvision.db", help="SQLite 路径")):
     """初始化项目数据库。"""

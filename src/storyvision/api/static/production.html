@@ -3,7 +3,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>StoryVision · 素材生成视频</title>
 <link rel="stylesheet" href="/studio.css">
-<script src="/production.js?v=v11-2-hd" defer></script>
+<script src="/production.js?v=v11-4-context" defer></script>
 <style>
 .build-shell{display:grid;grid-template-columns:minmax(180px,230px) minmax(0,1fr) minmax(230px,310px);gap:18px;margin:auto;padding:20px;max-width:1680px}
 .build-shell>aside,.build-shell>main{min-width:0}.build-panel{background:var(--panel);border:1px solid var(--edge);border-radius:14px;padding:16px;margin-bottom:14px}
@@ -43,6 +43,13 @@ fieldset{border:1px solid var(--edge);padding:16px;margin-bottom:14px}#assets{di
 <section id="job" hidden><section class="build-panel" aria-label="制作状态"><h2 id="job-title"></h2>
 <p id="status" role="status"></p><button type="button" id="pause">本阶段后暂停</button><button type="button" id="resume">继续</button><button type="button" id="cancel">本阶段后取消</button></section>
 <section class="build-panel"><h3>02 · 素材规划 / 分镜</h3><p id="planned-assets"></p><ol id="shot-plan"></ol></section>
+<section class="build-panel"><h3>实际推理条件</h3>
+<p>使用镜头本地帧编号（从 0 开始）；区间不含结束帧。这里只查看引擎实际请求，不代表逐帧控制。</p>
+<div class="form-grid"><label>镜头 ID<input id="prompt-shot"></label>
+<label>起点帧<input id="prompt-frame" type="number" min="0" value="0"></label>
+<label>结束帧（可选）<input id="prompt-stop" type="number" min="1"></label></div>
+<button type="button" id="prompt-load">查看实际条件</button>
+<pre id="prompt-result" aria-live="polite" style="white-space:pre-wrap"></pre></section>
 <section class="build-panel" id="assets-section"><h3>03 · 项目素材库（支持百级资产分页管理）</h3>
 <p id="asset-stats" class="muted"></p>
 <div class="form-grid">
