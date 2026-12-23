@@ -771,7 +771,8 @@
         "outputs/v11.4-resume/review-export.log",
         "outputs/v11.4-resume/final/storyboard.json",
         "outputs/v11.4-resume/final/storyboard.xlsx",
-        "outputs/v11.4-resume/cut-review.jpg"
+        "outputs/v11.4-resume/cut-review.jpg",
+        "outputs/v11.4-resume/batched-fixed.log"
       ]
     },
     {

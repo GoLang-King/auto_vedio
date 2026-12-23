@@ -8,7 +8,9 @@ from fractions import Fraction
 import json
 from pathlib import Path
 import re
+from shutil import copyfile
 import subprocess
+from tempfile import TemporaryDirectory
 
 from ._storyboard_vendor import video_storyboard as upstream
 
@@ -38,6 +40,32 @@ def _clock(video: Path) -> tuple[list[int], Fraction, Fraction]:
     return pts, tb, duration
 
 
+def _selection(indices: list[int]) -> str:
+    if len(indices) == 1:
+        return f"eq(n,{indices[0]})"
+    m = len(indices) // 2
+    return f"if(lt(n,{indices[m]}),{_selection(indices[:m])},{_selection(indices[m:])})"
+
+
+def _write_reviews(ff: str, video: Path, review_dir: Path, destinations: dict[int, list[Path]]) -> None:
+    if not destinations:
+        return
+    indices = sorted(destinations)
+    with TemporaryDirectory(prefix=".frames-", dir=review_dir) as tmp:
+        directory = Path(tmp)
+        filt = directory / "select.txt"
+        filt.write_text(f"select='{_selection(indices)}',scale=480:-2", encoding="ascii")
+        _run([ff,"-v","error","-y","-nostdin",*LOCAL,"-i",str(video),"-map","0:v:0",
+              "-filter_script:v",str(filt),"-fps_mode","passthrough","-an","-c:v","mjpeg","-q:v","2","-threads","1",
+              "-frames:v",str(len(indices)),str(directory/"%08d.jpg")], limit=90)
+        frames = sorted(directory.glob("*.jpg"))
+        if len(frames) != len(indices):
+            raise RuntimeError("精确帧抽取数量与选中的原始帧不一致")
+        for i, source in zip(indices, frames):
+            for target in destinations[i]:
+                copyfile(source, target)
+
+
 def analyze(video: Path, out: Path, level: str = "medium", reviewed: Path | None = None,
             max_frames: int = 48) -> dict:
     video = video.resolve(strict=True)
@@ -60,6 +88,7 @@ def analyze(video: Path, out: Path, level: str = "medium", reviewed: Path | None
     review_dir = out / "cut-review"
     review_dir.mkdir(exist_ok=True)
     candidates = []
+    destinations: dict[int, list[Path]] = defaultdict(list)
     ticks: dict[str, list] = defaultdict(list)
     for raw in cut_pts:
         if raw not in clock or raw == pts[0]:
@@ -71,14 +100,12 @@ def analyze(video: Path, out: Path, level: str = "medium", reviewed: Path | None
         for delta in (Fraction(-1,10), Fraction(0), Fraction(1,10)):
             j = min(bisect_left(time, center+delta),len(time)-1)
             f = review_dir/f"cut-{idx:06d}-{str(delta).replace('/','_')}.jpg"
-            _run([ff,"-v","error","-y","-nostdin",*LOCAL,"-i",str(video),"-map","0:v:0",
-                  "-vf",f"select='eq(n,{j})',scale=480:-2","-frames:v","1","-threads","1",str(f)])
-            if not f.is_file():
-                raise RuntimeError("精确帧抽取没有落盘")
+            destinations[j].append(f)
             row["review_frames"].append({"offset": str(delta), "frame_index":j,"pts":pts[j],
                                         "image":f.relative_to(out).as_posix()})
         candidates.append(row)
         ticks[row["timecode"]].append((idx,center))
+    _write_reviews(ff, video, review_dir, destinations)
     first = upstream.fmt_tc(0)
     last = upstream.fmt_tc(float(duration))
     reviewed_rows = []
