@@ -291,6 +291,11 @@ class TelaBackend(VideoBackend):
         try:
             health = client.health(timeout_s=4.0)
             payload = self.build_http_payload(req)
+            from storyvision.core.director import prompt_manifest
+            path = out.with_suffix(".prompt.json")
+            manifest = prompt_manifest.for_tela_http(
+                shot_id=req.shot.shot_id, payload=payload, model_version=health.get("version"))
+            prompt_manifest.write(path, manifest)
             t0 = time.monotonic()
             progress_log: list[tuple[int, str]] = []
             peak_used_mb = 0
@@ -312,6 +317,8 @@ class TelaBackend(VideoBackend):
                 on_progress=_progress,
             )
             elapsed = time.monotonic() - t0
+            manifest.update(status="completed", job_id=info.get("job_id"), output_file=out.name)
+            prompt_manifest.write(path, manifest)
             final_job = info.get("job") or {}
             meta = {
                 "transport": "http",
@@ -324,6 +331,7 @@ class TelaBackend(VideoBackend):
                 "dwd_adapter": Path(self.dwd_adapter).name if self.dwd_adapter else None,
                 "steps": self.steps,
                 "requested_steps": payload["steps"],
+                "prompt_manifest": path.name,
                 "sampler": "piflow",
                 "cfg": 1.0,
                 "shift": "12/3",
