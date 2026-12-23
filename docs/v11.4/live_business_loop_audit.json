@@ -1,0 +1,268 @@
+{
+  "llm_relay_8899": {
+    "object": "list",
+    "data": [
+      {
+        "id": "qwen4-35b-a3b",
+        "object": "model",
+        "created": 1798044988,
+        "owned_by": "vllm-frontend-rs",
+        "root": "/Qwen4-35B-A3B-FP8",
+        "parent": null,
+        "max_model_len": 1048576
+      }
+    ]
+  },
+  "live_skill_invocation": {
+    "skill_id": "directing",
+    "version": "1.0.0",
+    "stage": "director",
+    "mode": "deterministic_fallback",
+    "degraded": true,
+    "degradation_reason": "导演 LLM 不可用或返回异常，已显式降级至结构化编译: timed out",
+    "elapsed_ms": 8008.26,
+    "input_keys": [
+      "intent"
+    ],
+    "output": {
+      "vision": "[directing:vision] 清晨高山云海缓慢流动，35mm自然风光摄影",
+      "visual_rules": "[directing:visual_rules] 清晨高山云海缓慢流动，35mm自然风光摄影",
+      "shot_strategy": "[directing:shot_strategy] 清晨高山云海缓慢流动，35mm自然风光摄影",
+      "mood": "[directing:mood] 清晨高山云海缓慢流动，35mm自然风光摄影"
+    },
+    "validation_ok": true,
+    "validation_errors": [],
+    "ts": "2026-12-23T16:56:36.275+00:00"
+  },
+  "proxy_probe": [
+    {
+      "name": "env:HTTPS_PROXY",
+      "url": "http://127.0.0.1:7897",
+      "scheme": "http",
+      "healthy": true,
+      "consecutive_failures": 0,
+      "last_latency_ms": 0.11,
+      "last_error": ""
+    },
+    {
+      "name": "direct",
+      "url": "direct",
+      "scheme": "direct",
+      "healthy": true,
+      "consecutive_failures": 0,
+      "last_latency_ms": 0.1,
+      "last_error": ""
+    }
+  ],
+  "live_open_search": {
+    "ok": true,
+    "kind": "image",
+    "query": "mountain",
+    "items": [
+      {
+        "title": "Mountains",
+        "url": "https://live.staticflickr.com/7539/16129656628_ddd1db38c2_b.jpg",
+        "thumbnail": "https://api.openverse.org/v1/images/f561777d-24ea-483f-9cf8-f17aa1fd6aa3/thumb/",
+        "page_url": "https://www.flickr.com/photos/22178197@N00/16129656628",
+        "license": "by-sa",
+        "creator": "Kamil Porembiński",
+        "provider": "openverse_images"
+      },
+      {
+        "title": "mountain",
+        "url": "https://live.staticflickr.com/2808/10508024194_d9e5965740_b.jpg",
+        "thumbnail": "https://api.openverse.org/v1/images/d4d129e1-f46c-43b7-8872-6a73b620cfe9/thumb/",
+        "page_url": "https://www.flickr.com/photos/75487768@N04/10508024194",
+        "license": "by-nc-nd",
+        "creator": "barnyz",
+        "provider": "openverse_images"
+      },
+      {
+        "title": "mountain",
+        "url": "https://live.staticflickr.com/885/40535302640_be645bc721_b.jpg",
+        "thumbnail": "https://api.openverse.org/v1/images/ae71f460-f5bf-489a-b0a7-31262a76ec01/thumb/",
+        "page_url": "https://www.flickr.com/photos/75487768@N04/40535302640",
+        "license": "by-nc-nd",
+        "creator": "barnyz",
+        "provider": "openverse_images"
+      }
+    ],
+    "provider_used": "openverse_images",
+    "primary_provider": "openverse_images",
+    "proxy_used": "env:HTTPS_PROXY",
+    "latency_ms": 2396.81,
+    "degraded": false,
+    "degradation_reason": "",
+    "attempts": [
+      {
+        "provider": "openverse_images",
+        "ok": true,
+        "count": 3
+      }
+    ],
+    "cache_hit": false
+  },
+  "live_llm_skill_directing": {
+    "skill_id": "directing",
+    "version": "1.0.0",
+    "stage": "director",
+    "mode": "llm",
+    "degraded": false,
+    "degradation_reason": "",
+    "elapsed_ms": 7172.56,
+    "input_keys": [
+      "intent"
+    ],
+    "output": {
+      "vision": "以35mm胶片质感呈现清晨高山云海的静谧流动，追求自然光的呼吸感与水墨留白式的东方山水意境，画面如一幅缓慢展开的长卷，让观众沉浸于天地初醒的冥想式凝视中",
+      "visual_rules": {
+        "color_palette": "低饱和冷灰蓝为主基调，日出方向渐入暖金与蜜橙色，云海高光处保留胶片乳白色，暗部偏青墨色，整体色温从冷调5600K缓慢过渡至暖调3200K",
+        "film_grain": "模拟Kodak Portra 400细腻颗粒，ISO 400基准，暗部颗粒略粗但不过曝，高光区域保持丝滑",
+        "contrast_curve": "柔和S曲线，压缩高光滚降，阴影不死黑，保留云海层次至少5档动态范围",
+        "composition_principles": "三分法为基底，山脊线置于上1/3或下1/3，云海填充中景留白区域，画面负空间占比不低于40%，强调东方绘画散点透视感",
+        "lens_characteristics": "35mm定焦视角，等效焦距约50mm标准视野，f/5.6-f/8保持深景深，边缘轻微柔化，逆光时允许可控眩光与光晕",
+        "aspect_ratio": "2.39:1 超宽银幕，强化云海横向流动的空间纵深感",
+        "prohibited_elements": "禁止过度饱和、禁止HDR痕迹、禁止数码锐化、禁止人工烟雾替代自然云雾、禁止无人机俯拍等非人眼视角"
+      },
+      "shot_strategy": {
+        "overall_approach": "固定机位与极缓速运动为主，全片以延时摄影与实时长镜头交替构建时间流逝感，镜头运动速度不超过每秒0.5度摇移",
+        "shot_sequence": [
+          {
+            "shot_id": "S01",
+            "type": "extreme_wide_establishing",
+            "description": "全黑画面渐显，山脊剪影首先浮现，云海在谷底缓慢翻涌",
+            "camera_movement": "完全固定，三脚架锁定",
+            "duration_seconds": 12,
+            "lens": "35mm f/8",
+            "exposure_note": "对天空高光测光，山体保留为剪影"
+          },
+          {
+            "shot_id": "S02",
+            "type": "wide_shot",
+            "description": "延时摄影，云海如河流般越过山脊，光线从冷蓝渐变为金色",
+            "camera_movement": "极缓右摇，全程约8度",
+            "duration_seconds": 20,
+            "lens": "35mm f/5.6",
+            "exposure_note": "自动曝光过渡，保留日出瞬间的高光溢出"
+          },
+          {
+            "shot_id": "S03",
+            "type": "medium_wide",
+            "description": "近景山岩纹理与远处云海形成纵深对比，前景岩石上有露珠或霜冻细节",
+            "camera_movement": "固定，仅靠云的自然流动产生画面内运动",
+            "duration_seconds": 15,
+            "lens": "35mm f/4",
+            "exposure_note": "对前景中灰测光，云海自然过曝为柔白"
+          },
+          {
+            "shot_id": "S04",
+            "type": "telephoto_compress_simulation",
+            "description": "利用长焦压缩感（或35mm裁切）让多层云海山脊重叠，如水墨层叠",
+            "camera_movement": "极缓上摇，约5度",
+            "duration_seconds": 18,
+            "lens": "35mm裁切至等效85mm视角 f/5.6",
+            "exposure_note": "逆光拍摄，山脊边缘出现金色轮廓光"
+          },
+          {
+            "shot_id": "S05",
+            "type": "wide_closing",
+            "description": "阳光完全洒落，云海被染成金红色，画面逐渐过曝至纯白，缓慢淡出",
+            "camera_movement": "固定",
+            "duration_seconds": 15,
+            "lens": "35mm f/8",
+            "exposure_note": "故意增加1/3档曝光，让高光区域缓慢吞噬画面"
+          }
+        ],
+        "transitions": "全部使用自然光变化驱动的硬切或0.5-1秒黑场过渡，禁止叠化、划变等后期转场特效",
+        "frame_rate": "实时镜头24fps，延时镜头后期以24fps播放（拍摄时1-2fps间隔）"
+      },
+      "mood": {
+        "emotional_arc": "沉睡→苏醒→敬畏→消融，从静谧的黎明前暗调逐步走向温暖的光明高潮，最终在过曝白光中达到超越视觉的冥想状态",
+        "emotional_intensity": "克制而深沉，不追求戏剧性冲击，而是以时间的缓慢流逝唤起观众对自然尺度的敬畏与内心平静",
+        "reference_tone": "接近小津安二郎的固定机位耐心 + 维姆·文德斯的风景冥想 + 中国传统山水画的'气韵生动'",
+        "sound_design_hint": "环境底噪为高山风声与极远处的鸟鸣，无配乐或仅极简的单音持续 drone 音色，与画面节奏同步呼吸",
+        "audience_experience": "观众应在观看30秒后自然降低呼吸频率与肢体动作，进入被动沉浸的冥想接收状态"
+      }
+    },
+    "validation_ok": true,
+    "validation_errors": [],
+    "ts": "2026-12-23T16:58:05.023+00:00"
+  },
+  "live_llm_skill_landscape": {
+    "skill_id": "landscape_photography",
+    "version": "1.0.0",
+    "stage": "director",
+    "mode": "llm",
+    "degraded": false,
+    "degradation_reason": "",
+    "elapsed_ms": 6076.51,
+    "input_keys": [
+      "landscape_brief"
+    ],
+    "output": {
+      "atmosphere": {
+        "sky_condition": "阴天厚云层覆盖，云底高度约800m，灰白色层积云与碎积云混合",
+        "light_quality": "漫射柔光，无明显方向性阴影，色温约6500-7200K，偏冷灰蓝调",
+        "atmospheric_perspective": "海平面远处存在轻度水汽散射，远景礁石对比度衰减约15%，中景礁石细节清晰，近景礁石纹理锐利",
+        "visibility": "水平能见度约8-12km，海雾轻微，近中景通透",
+        "ambient_illumination": "天光均匀照明，亮度衰减梯度从 zenith 向 horizon 递减约20%，无直射阳光，无硬边阴影",
+        "color_palette": {
+          "sky": "浅灰白 #C8CDD0 至 #D9DCE0",
+          "sea_surface": "深灰蓝绿 #4A6670 至 #5C7A82",
+          "basalt_rock": "暗灰黑 #2D2D2D 至 #4A4A4A，湿润面反射微光",
+          "wave_foam": "纯白 #F0F2F3 至 #E8EAEB，边缘半透明"
+        },
+        "wind_indicator": "微风3-4级，海面细碎波纹，植被（若有）轻微摆动"
+      },
+      "water_cloud_physics": {
+        "wave_characteristics": {
+          "swell_type": "长周期涌浪，周期约8-12秒，波长约60-100m",
+          "wave_height": "近岸破碎波高约1.5-2.5m，外海涌浪约0.8-1.2m",
+          "breaking_pattern": "波浪撞击玄武岩礁石后产生扇形白色浪花，回流与下一组波浪叠加形成湍流",
+          "surface_texture": "外海区域丝滑绸缎质感（长曝光效果），近岸区域碎浪与泡沫纹理丰富"
+        },
+        "reflection_physics": {
+          "surface_reflectivity": "阴天漫射光下，水面反射率约4-6%（菲涅尔效应，垂直视角），反射内容为均匀灰白天光，无镜面高光",
+          "wet_rock_reflection": "玄武岩湿润表面形成局部镜面反射，反射天空灰白色调，反射率约8-12%",
+          "foam_optics": "白色浪花为气泡散射，Mie散射主导，呈现各向同性白色，泡沫边缘因水膜厚度变化产生微弱虹彩"
+        },
+        "cloud_dynamics": {
+          "cloud_type": "层积云（Sc）为主，云底破碎处可见更高层卷云纤维",
+          "movement_direction": "云层自画面左侧向右侧缓慢移动，速度约5-10m/s（高空风）",
+          "formation_dissipation": "云隙间偶有短暂亮度提升，但无明确日光穿透，云体边缘柔和模糊"
+        },
+        "spray_and_mist": {
+          "wave_spray": "浪涛撞击礁石产生飞沫，高度可达3-5m，飞沫在微风影响下向岸侧飘散",
+          "sea_mist": "礁石区域低层水雾悬浮，浓度中等，降低局部对比度约10%"
+        }
+      },
+      "lens_optics": {
+        "recommended_focal_length": "24-35mm（广角端强调礁石前景与海浪纵深）或70-120mm（压缩远景礁石层次）",
+        "aperture": "f/8-f/11，保证前景礁石至远景海平线全景深清晰，衍射极限尚未显著",
+        "shutter_speed_options": {
+          "freeze_motion": "1/500s-1/1000s，凝固浪花飞溅瞬间，水珠清晰可辨",
+          "silk_effect": "ND1000滤镜配合10-30s长曝光，海面呈现雾化丝绸质感，礁石保持锐利",
+          "motion_blur": "1/4s-1s，海浪产生方向性动态模糊，表达涌浪推力"
+        },
+        "iso_sensitivity": "ISO 100-400，阴天光比小，动态范围需求约12-14EV，传感器宽容度可覆盖",
+        "filter_recommendations": [
+          "CPL偏振镜：消除水面杂散反射，增强礁石湿润质感与天空层次",
+          "ND渐变滤镜：平衡天空与海面曝光差异（阴天差异较小，可选用）",
+          "ND1000/ND64：长曝光创作时使用"
+        ],
+        "focus_strategy": "超焦距对焦，前景礁石距镜头3-5m，对焦点置于画面下1/3处，确保3m至无穷远均在可接受清晰度范围内",
+        "composition_guidance": {
+          "horizon_placement": "地平线置于画面上1/3或下1/3处，依礁石/海面占比决定",
+          "leading_lines": "利用礁石排列走向或海浪冲击线引导视线至画面深处",
+          "depth_layers": "前景湿礁石（细节纹理）→ 中景浪花冲击区（动态白沫）→ 远景海面与天空（低对比度渐隐）",
+          "rule_of_thirds": "主礁石置于三分法交叉点，避免居中呆板构图"
+        },
+        "distortion_control": "广角端注意控制桶形畸变，边缘礁石线条保持自然；长焦端注意压缩比带来的平面感",
+        "color_profile": "建议RAW拍摄，后期白平衡微调至6200-6800K，保留阴天冷调氛围，适度提升阴影细节与黑色色阶"
+      }
+    },
+    "validation_ok": true,
+    "validation_errors": [],
+    "ts": "2026-12-23T16:58:11.100+00:00"
+  }
+}

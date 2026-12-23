@@ -1,9 +1,11 @@
-import React from "react";
-import { RefreshCw } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { Download, Film, RefreshCw } from "lucide-react";
+import { api } from "../api/client";
 import { useWorkbenchStore } from "../store/useWorkbenchStore";
 
 export const TimelineDock: React.FC = () => {
   const {
+    activeProjectId,
     promptTimeline,
     selectedFrame,
     selectedShotId,
@@ -11,6 +13,42 @@ export const TimelineDock: React.FC = () => {
     setSelectedShotId,
     setField,
   } = useWorkbenchStore();
+  const [busyShot, setBusyShot] = useState("");
+  const [exporting, setExporting] = useState(false);
+  const [downloadUrl, setDownloadUrl] = useState("");
+
+  useEffect(() => {
+    if (!activeProjectId) setDownloadUrl("");
+  }, [activeProjectId]);
+
+  const handleRegenerateShot = async (shotId: string) => {
+    if (!activeProjectId) return;
+    setBusyShot(shotId);
+    try {
+      const res = await api.regenerateShot(activeProjectId, shotId, 3.0);
+      setField("previewUrl", res.video_url);
+      setField("statusBanner", `镜头 ${shotId} 已按最新提示词 v${res.prompt_version} 完成局部重生成`);
+    } catch (ex) {
+      setField("statusBanner", `局部重生成失败: ${ex instanceof Error ? ex.message : "未知错误"}`);
+    } finally {
+      setBusyShot("");
+    }
+  };
+
+  const handleExportMaster = async () => {
+    if (!activeProjectId) return;
+    setExporting(true);
+    try {
+      const res = await api.exportMaster(activeProjectId);
+      setField("previewUrl", res.preview_url);
+      setDownloadUrl(res.download_url);
+      setField("statusBanner", `完整 BT.709 成片已合成（${Math.round(res.file_size_bytes / 1024)} KB），可直接下载`);
+    } catch (ex) {
+      setField("statusBanner", `成片合成失败: ${ex instanceof Error ? ex.message : "未知错误"}`);
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const shots = promptTimeline?.state.shots || [];
   const totalFrames = shots.reduce((acc, s) => acc + s.frame_count, 0);
@@ -32,6 +70,29 @@ export const TimelineDock: React.FC = () => {
           </span>
         </div>
         <div className="flex items-center gap-2">
+          {activeProjectId && (
+            <button
+              type="button"
+              data-testid="export-master-btn"
+              disabled={exporting}
+              onClick={handleExportMaster}
+              className="h-6 px-2 rounded bg-studio-emerald/20 hover:bg-studio-emerald/30 border border-studio-emerald/40 text-studio-emerald text-[11px] flex items-center gap-1"
+            >
+              <Film className="w-3 h-3" />
+              {exporting ? "合成中..." : "合成完整成片"}
+            </button>
+          )}
+          {downloadUrl && (
+            <a
+              href={downloadUrl}
+              download
+              data-testid="download-master-link"
+              className="h-6 px-2 rounded bg-studio-accent text-white text-[11px] flex items-center gap-1"
+            >
+              <Download className="w-3 h-3" />
+              下载成片
+            </a>
+          )}
           <input
             type="range"
             aria-label="逐帧时间轴定位"
@@ -95,14 +156,16 @@ export const TimelineDock: React.FC = () => {
                   </div>
                   <button
                     type="button"
+                    data-testid={`regen-shot-${shot.shot_id}`}
+                    disabled={busyShot === shot.shot_id}
                     onClick={(e) => {
                       e.stopPropagation();
-                      setField("statusBanner", `已排队独立重生成镜头 ${shot.shot_id}（其余镜头不受影响）`);
+                      handleRegenerateShot(shot.shot_id);
                     }}
-                    className="p-1 rounded bg-studio-elevated hover:bg-studio-accent text-studio-text"
-                    title="独立重新生成此镜头"
+                    className="p-1 rounded bg-studio-elevated hover:bg-studio-accent text-studio-text disabled:opacity-50"
+                    title="按最新编译提示词独立重新生成此镜头"
                   >
-                    <RefreshCw className="w-3 h-3" />
+                    <RefreshCw className={`w-3 h-3 ${busyShot === shot.shot_id ? "animate-spin" : ""}`} />
                   </button>
                 </div>
               </div>

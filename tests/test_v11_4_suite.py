@@ -688,3 +688,37 @@ def test_api_skills_invoke_parametrized(client: TestClient, skill_id: str):
     })
     assert r.status_code == 200
     assert r.json()["invocation"]["validation_ok"] is True
+
+
+def test_react_main_routes_replace_legacy_and_support_shot_regen_and_download(client: TestClient):
+    for route in ("/", "/materials", "/production"):
+        r = client.get(route)
+        assert r.status_code == 200
+        assert "StoryVision V11.4" in r.text
+        assert '<div id="root"></div>' in r.text
+        assert "载入试拍小说" not in r.text
+
+    pid = "e2e_regen_download_v114"
+    b = client.post("/api/prompts/build", json={
+        "project_id": pid,
+        "user_intent": "高山云海日出慢推镜头",
+        "style": "landscape_cinema",
+    })
+    assert b.status_code == 200
+
+    # 修改提示词后触发真实单镜局部重生成
+    client.post(f"/api/prompts/{pid}/shot", json={"shot_id": "S01", "shot_prompt": "金红霞光照亮雪峰云海"})
+    rg = client.post(f"/api/prompts/{pid}/regenerate-shot", json={"shot_id": "S01", "duration_s": 2.0})
+    assert rg.status_code == 200
+    rg_data = rg.json()
+    assert rg_data["ok"] is True
+    assert "金红霞光照亮雪峰云海" in rg_data["compiled_prompt"]
+
+    # 合成完整成片并真实下载 MP4
+    ex = client.post(f"/api/prompts/{pid}/export")
+    assert ex.status_code == 200
+    assert ex.json()["file_size_bytes"] > 1000
+    dl = client.get(ex.json()["download_url"])
+    assert dl.status_code == 200
+    assert dl.headers["content-type"].startswith("video/mp4")
+    assert len(dl.content) > 1000

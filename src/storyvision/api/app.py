@@ -282,8 +282,24 @@ def _run_material(task_id: str, body: MaterialTask) -> None:
             _jobs[task_id].update(status="done" if report["qc"] == "PASS" else "qc_failed")
 
 
+def _serve_v114_workbench_or_legacy(legacy_file: str) -> HTMLResponse:
+    dist_index = STATIC / "dist" / "index.html"
+    if dist_index.is_file():
+        return HTMLResponse(dist_index.read_text(encoding="utf-8"), headers={"Cache-Control": "no-cache"})
+    f = STATIC / legacy_file
+    if not f.exists():
+        raise HTTPException(500, "前端文件缺失")
+    return HTMLResponse(f.read_text(encoding="utf-8"), headers={"Cache-Control": "no-cache"})
+
+
 @app.get("/materials", response_class=HTMLResponse)
 def materials_page() -> HTMLResponse:
+    return _serve_v114_workbench_or_legacy("studio.html")
+
+
+@app.get("/legacy", response_class=HTMLResponse)
+@app.get("/legacy/materials", response_class=HTMLResponse)
+def legacy_studio_page() -> HTMLResponse:
     return HTMLResponse((STATIC / "studio.html").read_text("utf-8"),
                         headers={"Cache-Control": "no-cache"})
 
@@ -385,11 +401,7 @@ def material_detail(task_id: str) -> dict:
 
 @app.get("/", response_class=HTMLResponse)
 def index() -> HTMLResponse:
-    f = STATIC / "studio.html"
-    if not f.exists():
-        raise HTTPException(500, "前端文件缺失")
-    return HTMLResponse(f.read_text(encoding="utf-8"),
-                        headers={"Cache-Control": "no-cache"})
+    return _serve_v114_workbench_or_legacy("studio.html")
 
 
 @app.get("/api/health")
@@ -723,6 +735,7 @@ app.include_router(v114_router)
 
 _DIST_DIR = STATIC / "dist"
 if (_DIST_DIR / "assets").is_dir():
+    app.mount("/assets", StaticFiles(directory=str(_DIST_DIR / "assets")), name="v114_root_assets")
     app.mount("/app/assets", StaticFiles(directory=str(_DIST_DIR / "assets")), name="v114_assets")
 
 

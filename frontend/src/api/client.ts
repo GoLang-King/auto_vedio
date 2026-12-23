@@ -100,6 +100,25 @@ export const api = {
       changed_shots: number;
       diffs: Array<{ shot_id: string; before: string; after: string; unified_diff: string[] }>;
     }>(`/api/prompts/${encodeURIComponent(projectId)}/diff?v_from=${vFrom}&v_to=${vTo}`),
+  regenerateShot: (projectId: string, shot_id: string, duration_s = 3.0) =>
+    req<{
+      ok: boolean;
+      shot_id: string;
+      prompt_version: number;
+      compiled_prompt: string;
+      video_url: string;
+    }>(`/api/prompts/${encodeURIComponent(projectId)}/regenerate-shot`, {
+      method: "POST",
+      body: JSON.stringify({ shot_id, duration_s }),
+    }),
+  exportMaster: (projectId: string) =>
+    req<{
+      ok: boolean;
+      project_id: string;
+      file_size_bytes: number;
+      preview_url: string;
+      download_url: string;
+    }>(`/api/prompts/${encodeURIComponent(projectId)}/export`, { method: "POST" }),
 
   // Resilience Search & Proxy Pool
   resilienceStatus: () => req<Record<string, unknown>>("/api/resilience/status"),

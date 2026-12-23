@@ -213,7 +213,9 @@ def test_default_srt_from_references_and_ui_elements():
     assert "-->" in ref_srt["default_srt"]
 
     client = TestClient(web_app.app)
-    html = client.get("/").text
+    assert client.get("/").status_code == 200
+    assert "StoryVision V11.4" in client.get("/").text
+    html = client.get("/legacy").text
     for marker in (
         'id="brief-auto-btn"',
         'id="comfy-workflow-panel"',
@@ -300,7 +302,7 @@ def test_reference_video_playback_duration_progress_and_trace(monkeypatch, tmp_p
     assert "progress" in detail
 
     # 4) 前端 HTML/JS 关键控件校验（独立参考配额、时长按钮、进度条）
-    html = client.get("/").text
+    html = client.get("/legacy").text
     for marker in ('id="novel-target-dur"', 'id="edit-target-dur"', 'id="novel-progress"', 'id="edit-progress"', 'id="ref-quota-badge"'):
         assert marker in html
     js = client.get("/studio.js").text
@@ -355,7 +357,7 @@ def test_ten_min_duration_eta_comfy_runner_and_crawler_persistence(monkeypatch, 
 
     # 4) 前端静态文件含 1200s(20分钟)/900s(15分钟) 时长按钮、16:9 画幅、ComfyUI 关键帧引擎、防跳顶与跨页持久化
     client = TestClient(web_app.app)
-    html = client.get("/").text
+    html = client.get("/legacy").text
     assert 'max="1200"' in html and 'data-dur="900"' in html and 'id="render-mode"' in html and 'value="16:9-hd"' in html
     assert 'id="novel-aspect"' in html and 'id="keyframe-backend"' in html
     sjs = client.get("/studio.js").text

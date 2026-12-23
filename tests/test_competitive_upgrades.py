@@ -351,7 +351,8 @@ def test_studio_workbench_ux_elements_present():
     import storyvision.api.app as web_app
 
     client = TestClient(web_app.app)
-    html = client.get("/").text
+    assert client.get("/").status_code == 200
+    html = client.get("/legacy").text
     assert 'id="new-project"' in html
     assert 'id="history-filter"' in html
     assert 'id="inf-summary"' in html

@@ -271,15 +271,15 @@ class SkillRegistry:
                 errors.append(f"缺少必填输出字段: {k}")
         return len(errors) == 0, errors
 
-    def _call_director_llm(self, spec: FilmSkillSpec, inputs: dict[str, Any], *, timeout_s: float = 8.0) -> dict[str, Any]:
+    def _call_director_llm(self, spec: FilmSkillSpec, inputs: dict[str, Any], *, timeout_s: float = 30.0) -> dict[str, Any]:
         prompt = (
             f"你是 StoryVision 专业影视 Skill [{spec.title_zh} / {spec.skill_id} v{spec.version}]。\n"
             f"职责：{spec.system_instruction}\n"
-            f"请严格返回 JSON 对象，必须包含以下键：{list(spec.output_fields)}。\n"
+            f"请严格返回纯 JSON 对象，必须包含以下键：{list(spec.output_fields)}。\n"
             f"输入数据：{json.dumps(inputs, ensure_ascii=False)[:2400]}"
         )
         body = json.dumps({
-            "model": os.environ.get("STORYVISION_LLM_MODEL", "director"),
+            "model": os.environ.get("STORYVISION_LLM_MODEL", "qwen4-35b-a3b"),
             "messages": [
                 {"role": "system", "content": spec.system_instruction},
                 {"role": "user", "content": prompt},
@@ -295,7 +295,11 @@ class SkillRegistry:
         )
         with urllib.request.urlopen(req, timeout=timeout_s) as resp:
             data = json.loads(resp.read().decode("utf-8"))
-        content = data["choices"][0]["message"]["content"]
+        content = str(data["choices"][0]["message"]["content"]).strip()
+        if content.startswith("```"):
+            content = content.strip("`")
+            if content.lower().startswith("json"):
+                content = content[4:].strip()
         return json.loads(content)
 
     def _deterministic_compile(self, spec: FilmSkillSpec, inputs: dict[str, Any]) -> dict[str, Any]:

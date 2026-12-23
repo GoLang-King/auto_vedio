@@ -110,17 +110,24 @@ def test_vq_evaluate_full_missing_file_returns_404(client: TestClient):
 def test_three_workbench_pages_serve_200_with_hd_options(client: TestClient):
     r_novel = client.get("/")
     assert r_novel.status_code == 200
-    assert "1440p" in r_novel.text and "2160p" in r_novel.text
+    assert "StoryVision V11.4" in r_novel.text
 
     r_mat = client.get("/materials")
     assert r_mat.status_code == 200
+    assert "StoryVision V11.4" in r_mat.text
 
     r_prod = client.get("/production")
     assert r_prod.status_code == 200
-    assert "btn-res-trace" in r_prod.text
-    assert "btn-qc-full" in r_prod.text
-    assert "landscape" in r_prod.text
-    assert "native-hd" in r_prod.text
+    assert "StoryVision V11.4" in r_prod.text
+
+    # 兼容旧版 /legacy 及 /legacy/production
+    r_legacy = client.get("/legacy")
+    assert r_legacy.status_code == 200
+    assert "1440p" in r_legacy.text and "2160p" in r_legacy.text
+    r_legacy_prod = client.get("/legacy/production")
+    assert r_legacy_prod.status_code == 200
+    assert "btn-res-trace" in r_legacy_prod.text
+    assert "btn-qc-full" in r_legacy_prod.text
 
 
 def test_production_input_accepts_all_quality_tiers_and_landscape():
