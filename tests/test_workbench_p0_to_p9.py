@@ -224,9 +224,10 @@ def test_default_srt_from_references_and_ui_elements():
         'id="edit-platform-btn"',
         'id="edit-dewatermark"',
         '退出历史/清空草稿',
-        '填入示例《灯塔来信》',
     ):
         assert marker in html, f"missing {marker}"
+    assert "载入试拍小说" not in html, "V11.4 要求彻底删除载入试拍小说按钮"
+    assert (Path(__file__).parent / "fixtures" / "sample_novel.json").is_file()
     css = client.get("/crawler.css").text
     assert ".crawl-results>*{flex-shrink:0}" in css
 

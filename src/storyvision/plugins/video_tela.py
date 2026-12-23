@@ -29,10 +29,42 @@ _VRAM_RE = re.compile(r"peak_vram=([\d.]+)GiB")
 # tela 0.5.21 视频帧率；frames = 17k+5 序列，秒数向上取整到该序列
 TELA_FPS = 24
 
-# 默认 FL2VA INT8 检查点（tela 官方 DWD 示例所用）
+# 默认 FL2VA INT8 检查点（tela 官方 DWD 示例所用，保留用于 A/B 对照与兼容）
 DEFAULT_CHECKPOINT = "minimax_h3_fl2va_pruned_int8_convrot.safetensors"
 # 默认 pi-H3 1.5 2-step DWD adapter
 DEFAULT_DWD_ADAPTER = "pi_h3_1_5_2step_dwd_adapter_int8_convrot.safetensors"
+
+# V11.4 指定新引擎：Tela 0.5.4 + MiniMax H3 Ref2VA INT4 + Pika H3 Flex Ref2VA V1
+REF2VA_CHECKPOINT = "minimax-h3-ref2va-int4.safetensors"
+REF2VA_LORA_SPEC = "pika_h3_flex_ref2va_v1_bf16.safetensors:1.0:branch"
+REF2VA_TEXT_ENCODER = "qwen3vl_32b_minimax_h3_int4.safetensors"
+REF2VA_VIDEO_VAE = "minimax_h3_video_vae_int8_convrot.safetensors"
+REF2VA_AUDIO_VAE = "minimax_h3_audio_vae_fp32.safetensors"
+REF2VA_DEFAULT_STEPS = 6
+
+
+def ref2va_weights_status(models_dir: Path | str | None = None) -> dict[str, object]:
+    """核验 V11.4 Ref2VA 全部必需权重是否存在且非 .part 残缺文件。"""
+    base = Path(models_dir or os.environ.get("TELA_MODELS") or (Path.home() / ".tela" / "models"))
+    required = {
+        "dit": base / "diffusion_models" / REF2VA_CHECKPOINT,
+        "lora": base / "loras" / "pika_h3_flex_ref2va_v1_bf16.safetensors",
+        "text_encoder": base / "text_encoders" / REF2VA_TEXT_ENCODER,
+        "video_vae": base / "vae" / REF2VA_VIDEO_VAE,
+        "audio_vae": base / "vae" / REF2VA_AUDIO_VAE,
+    }
+    files: dict[str, dict[str, object]] = {}
+    all_ready = True
+    for key, p in required.items():
+        exists = p.is_file() and p.stat().st_size > 1_000_000
+        files[key] = {
+            "path": str(p),
+            "ready": exists,
+            "size_bytes": p.stat().st_size if p.is_file() else 0,
+        }
+        if not exists:
+            all_ready = False
+    return {"models_dir": str(base), "ready": all_ready, "files": files}
 
 # 画幅预设：(size, aspect) → WxH。
 # 硬约束：tela 要求宽高均为 32 的正整数倍（否则报
@@ -141,12 +173,14 @@ class TelaBackend(VideoBackend):
     ):
         self.tela_bin = tela_bin or os.environ.get("STORYVISION_TELA_BIN", "tela")
         self.models_dir = models_dir or os.environ.get("TELA_MODELS")
+        self.engine_profile = str(os.environ.get("STORYVISION_TELA_ENGINE") or "auto").strip().lower()
         self.checkpoint = checkpoint or os.environ.get(
             "STORYVISION_TELA_CHECKPOINT", DEFAULT_CHECKPOINT
         )
         self.dwd_adapter = dwd_adapter if dwd_adapter is not None else os.environ.get(
             "STORYVISION_TELA_DWD_ADAPTER", DEFAULT_DWD_ADAPTER
         )
+        self.lora_spec = os.environ.get("STORYVISION_TELA_LORA", REF2VA_LORA_SPEC)
         self.steps = steps
         # http = 调用常驻 tela serve（默认，禁止额外 tela render 进程抢显存）；
         # cli  = 兼容旧模式：每镜启动独立 tela render 子进程。
@@ -197,14 +231,57 @@ class TelaBackend(VideoBackend):
         # 兜底：任何自定义预设都强制对齐到 32 的倍数
         return f"{int(w) // 32 * 32}x{int(h) // 32 * 32}"
 
+    def _is_ref2va_mode(self, req: RenderRequest | None = None) -> bool:
+        req_engine = str((req.extra if req else {}).get("engine") or "").strip().lower()
+        if req_engine in {"ref2va", "minimax_h3_ref2va"}:
+            return True
+        if req_engine in {"fl2va", "pi_h3"}:
+            return False
+        if self.engine_profile == "ref2va":
+            return True
+        return "ref2va" in str(self.checkpoint).lower()
+
     def _build_cmd(self, req: RenderRequest, out: Path) -> list[str]:
-        checkpoint = resolve_checkpoint(self.checkpoint, Path(self.models_dir) if self.models_dir else None)
         custom = req.extra.get("custom_wh")
         if custom:
             w = str(int(custom[0]) // 32 * 32)
             h = str(int(custom[1]) // 32 * 32)
         else:
             w, h = self._size_wh(req.size, req.aspect).split("x")
+
+        if self._is_ref2va_mode(req):
+            ckpt = resolve_checkpoint(
+                REF2VA_CHECKPOINT if "ref2va" not in self.checkpoint.lower() else self.checkpoint,
+                Path(self.models_dir) if self.models_dir else None,
+            )
+            steps = int(req.extra.get("steps") or REF2VA_DEFAULT_STEPS)
+            lora = str(req.extra.get("lora") or self.lora_spec or REF2VA_LORA_SPEC)
+            cmd = [
+                self._resolved_bin(), "render",
+                "--checkpoint", ckpt,
+                "--quant", "dit=w4a8", "--quant", "text=w4a8", "--quant", "vae-video-dec=int8",
+                "--vram-budget", "7gb",
+                "--spark", "on",
+                "--lora", lora,
+                "--steps", str(steps),
+                "--width", w, "--height", h,
+                "--frames", str(frames_for_duration(req.duration_s)),
+                "--audio", req.extra.get("audio_mode", "generate"),
+                "--seed", str(req.extra.get("seed", -1)),
+                "-o", str(out),
+            ]
+            if self.models_dir:
+                cmd += ["--models", self.models_dir]
+            refs = list(req.extra.get("ref_paths") or [])
+            if req.first_frame and str(req.first_frame) not in refs:
+                refs.insert(0, str(req.first_frame))
+            for rpath in refs:
+                cmd += ["--ref", str(rpath)]
+            if req.shot.action:
+                cmd += ["--prompt", req.shot.action]
+            return cmd
+
+        checkpoint = resolve_checkpoint(self.checkpoint, Path(self.models_dir) if self.models_dir else None)
 
         cmd = [
             self._resolved_bin(), "render",

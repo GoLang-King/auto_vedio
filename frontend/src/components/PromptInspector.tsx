@@ -1,0 +1,278 @@
+import React, { useEffect, useState } from "react";
+import { GitCompare, Redo2, Save, Sparkles, Undo2 } from "lucide-react";
+import { api } from "../api/client";
+import type { FilmSkill, FrameInspection } from "../types/studio";
+import { useWorkbenchStore } from "../store/useWorkbenchStore";
+
+interface PromptInspectorProps {
+  skills: FilmSkill[];
+}
+
+export const PromptInspector: React.FC<PromptInspectorProps> = ({ skills }) => {
+  const {
+    activeProjectId,
+    selectedFrame,
+    selectedShotId,
+    promptTimeline,
+    setPromptTimeline,
+    setField,
+  } = useWorkbenchStore();
+
+  const [tab, setTab] = useState<"prompt" | "skills">("prompt");
+  const [inspection, setInspection] = useState<FrameInspection | null>(null);
+  const [frameDesc, setFrameDesc] = useState("");
+  const [shotPrompt, setShotPrompt] = useState("");
+  const [diffText, setDiffText] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const activeShot =
+    promptTimeline?.state.shots.find((s) => s.shot_id === selectedShotId) ||
+    promptTimeline?.state.shots[0] ||
+    null;
+
+  useEffect(() => {
+    if (!activeProjectId || !promptTimeline) {
+      setInspection(null);
+      setFrameDesc("");
+      setShotPrompt("");
+      return;
+    }
+    let cancelled = false;
+    api
+      .inspectFrame(activeProjectId, selectedFrame)
+      .then((res) => {
+        if (cancelled) return;
+        setInspection(res);
+        setFrameDesc(res.expected_frame_description);
+        setShotPrompt(res.shot_prompt);
+      })
+      .catch(() => {
+        if (!cancelled) setInspection(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeProjectId, selectedFrame, promptTimeline]);
+
+  const handleSaveFrame = async () => {
+    if (!activeProjectId || !frameDesc.trim()) return;
+    setBusy(true);
+    try {
+      const updated = await api.editFrame(activeProjectId, selectedFrame, frameDesc.trim());
+      setPromptTimeline(updated);
+      setField("statusBanner", `已更新第 ${selectedFrame} 帧规划（版本 v${updated.cursor_version}）`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSaveShot = async () => {
+    if (!activeProjectId || !activeShot || !shotPrompt.trim()) return;
+    setBusy(true);
+    try {
+      const updated = await api.editShot(activeProjectId, activeShot.shot_id, {
+        shot_prompt: shotPrompt.trim(),
+      });
+      setPromptTimeline(updated);
+      setField("statusBanner", `已更新镜头 ${activeShot.shot_id} 提示词（版本 v${updated.cursor_version}）`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleUndo = async () => {
+    if (!activeProjectId) return;
+    const updated = await api.undoPrompt(activeProjectId);
+    setPromptTimeline(updated);
+    setField("statusBanner", `已撤销至提示词版本 v${updated.cursor_version}`);
+  };
+
+  const handleRedo = async () => {
+    if (!activeProjectId) return;
+    const updated = await api.redoPrompt(activeProjectId);
+    setPromptTimeline(updated);
+    setField("statusBanner", `已重做至提示词版本 v${updated.cursor_version}`);
+  };
+
+  const handleDiff = async () => {
+    if (!activeProjectId || !promptTimeline || promptTimeline.cursor_version < 2) return;
+    const res = await api.diffPrompt(
+      activeProjectId,
+      promptTimeline.cursor_version - 1,
+      promptTimeline.cursor_version,
+    );
+    setDiffText(
+      res.diffs.length
+        ? res.diffs.map((d) => `${d.shot_id}:\n${d.unified_diff.join("\n")}`).join("\n\n")
+        : "两个版本编译后的推理请求一致",
+    );
+  };
+
+  return (
+    <aside className="w-80 border-l border-studio-border bg-studio-panel flex flex-col shrink-0 overflow-hidden">
+      <div className="p-2 border-b border-studio-border flex items-center gap-1">
+        <button
+          type="button"
+          onClick={() => setTab("prompt")}
+          className={`flex-1 py-1.5 rounded text-xs font-medium ${
+            tab === "prompt"
+              ? "bg-studio-elevated text-studio-text border border-studio-border"
+              : "text-studio-muted hover:text-studio-text"
+          }`}
+        >
+          提示词与帧控
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab("skills")}
+          className={`flex-1 py-1.5 rounded text-xs font-medium flex items-center justify-center gap-1 ${
+            tab === "skills"
+              ? "bg-studio-elevated text-studio-text border border-studio-border"
+              : "text-studio-muted hover:text-studio-text"
+          }`}
+        >
+          <Sparkles className="w-3.5 h-3.5 text-studio-amber" />
+          影视 Skills ({skills.length})
+        </button>
+      </div>
+
+      {tab === "prompt" ? (
+        <div className="flex-1 overflow-y-auto p-3 space-y-3 text-xs">
+          {!promptTimeline ? (
+            <div className="p-4 rounded bg-studio-bg border border-studio-border text-studio-muted leading-relaxed">
+              在中央工作区点击「编译导演分镜与提示词」后，可在此检视任意帧的时间码、修改单帧规划、镜头提示词、对比版本 Diff 并执行撤销/重做。
+            </div>
+          ) : (
+            <>
+              <div className="flex items-center justify-between gap-1">
+                <span className="font-mono text-[11px] text-studio-amber">
+                  v{promptTimeline.cursor_version} / v{promptTimeline.current_version}
+                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    data-testid="prompt-undo-btn"
+                    disabled={!promptTimeline.can_undo}
+                    onClick={handleUndo}
+                    className="p-1.5 rounded bg-studio-bg border border-studio-border disabled:opacity-40"
+                    title="撤销 (Ctrl+Z)"
+                  >
+                    <Undo2 className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="prompt-redo-btn"
+                    disabled={!promptTimeline.can_redo}
+                    onClick={handleRedo}
+                    className="p-1.5 rounded bg-studio-bg border border-studio-border disabled:opacity-40"
+                    title="重做 (Ctrl+Y)"
+                  >
+                    <Redo2 className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="prompt-diff-btn"
+                    disabled={promptTimeline.cursor_version < 2}
+                    onClick={handleDiff}
+                    className="p-1.5 rounded bg-studio-bg border border-studio-border disabled:opacity-40"
+                    title="对比相邻版本 Diff"
+                  >
+                    <GitCompare className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              {inspection && (
+                <div className="p-2.5 rounded bg-studio-bg border border-studio-border space-y-2">
+                  <div className="flex items-center justify-between font-mono text-[11px]">
+                    <span className="text-studio-accent">
+                      Frame #{inspection.frame_index} · {inspection.shot_id}
+                    </span>
+                    <span className="text-studio-muted">{inspection.timecode}</span>
+                  </div>
+                  <div className="text-[10px] font-mono text-studio-emerald">
+                    控制模式: {inspection.compiled_request.control_mode}
+                  </div>
+                  <label className="block space-y-1">
+                    <span className="text-[11px] text-studio-muted">该帧预期画面规划（编译进关键帧/分段条件）</span>
+                    <textarea
+                      rows={3}
+                      value={frameDesc}
+                      onChange={(e) => setFrameDesc(e.target.value)}
+                      className="w-full rounded bg-studio-panel border border-studio-border p-2 text-xs text-studio-text focus:outline-none focus:border-studio-accent"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={handleSaveFrame}
+                    className="w-full h-7 rounded bg-studio-accent hover:bg-studio-accent/90 text-white text-xs font-medium flex items-center justify-center gap-1"
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                    保存帧规划并重新编译请求
+                  </button>
+                </div>
+              )}
+
+              {activeShot && (
+                <div className="p-2.5 rounded bg-studio-bg border border-studio-border space-y-2">
+                  <div className="font-mono text-[11px] text-studio-text">
+                    镜头 {activeShot.shot_id} 模型提示词（{activeShot.duration_s}s）
+                  </div>
+                  <textarea
+                    rows={4}
+                    value={shotPrompt}
+                    onChange={(e) => setShotPrompt(e.target.value)}
+                    className="w-full rounded bg-studio-panel border border-studio-border p-2 text-xs text-studio-text focus:outline-none focus:border-studio-accent"
+                  />
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={handleSaveShot}
+                    className="w-full h-7 rounded bg-studio-elevated hover:bg-studio-accent border border-studio-border text-xs font-medium"
+                  >
+                    保存镜头提示词
+                  </button>
+
+                  <div className="pt-1 border-t border-studio-border">
+                    <div className="text-[10px] text-studio-muted mb-1">
+                      实际下发给 {activeShot.compiled_request.engine} 的编译提示词：
+                    </div>
+                    <pre className="p-2 rounded bg-studio-panel text-[10px] font-mono text-studio-text/80 whitespace-pre-wrap break-words max-h-32 overflow-y-auto">
+                      {activeShot.compiled_request.positive_prompt}
+                    </pre>
+                  </div>
+                </div>
+              )}
+
+              {diffText && (
+                <pre className="p-2 rounded bg-studio-bg border border-studio-amber/40 text-[10px] font-mono text-studio-amber whitespace-pre-wrap max-h-40 overflow-y-auto">
+                  {diffText}
+                </pre>
+              )}
+            </>
+          )}
+        </div>
+      ) : (
+        <div className="flex-1 overflow-y-auto p-3 space-y-1.5">
+          {skills.map((s) => (
+            <div
+              key={s.skill_id}
+              className="p-2 rounded bg-studio-bg border border-studio-border flex items-center justify-between gap-2"
+            >
+              <div className="min-w-0">
+                <div className="text-xs font-medium text-studio-text truncate">{s.title_zh}</div>
+                <div className="text-[10px] font-mono text-studio-muted truncate">
+                  {s.skill_id} · v{s.version} · {s.category}
+                </div>
+              </div>
+              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-studio-emerald/15 text-studio-emerald shrink-0">
+                已注册
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+    </aside>
+  );
+};

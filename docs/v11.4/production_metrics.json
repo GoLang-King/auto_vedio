@@ -1,0 +1,307 @@
+{
+  "generated_at": "2026-12-23T09:46:57Z",
+  "artifacts": {
+    "landscape_60s_1080p": {
+      "path": "/home/user/projects/pyproject/auto_vedio/artifacts/v11.4/videos/v114_landscape_60s_1080p.mp4",
+      "native_resolution": "1280x704",
+      "shot_count": 12,
+      "unique_clips": 12,
+      "decode_errors": 0,
+      "ffprobe": {
+        "programs": [],
+        "streams": [
+          {
+            "codec_name": "h264",
+            "width": 1920,
+            "height": 1080,
+            "pix_fmt": "yuv420p",
+            "color_space": "bt709",
+            "color_transfer": "bt709",
+            "color_primaries": "bt709",
+            "r_frame_rate": "24/1",
+            "avg_frame_rate": "24/1",
+            "bit_rate": "9953654",
+            "nb_frames": "876"
+          }
+        ],
+        "format": {
+          "duration": "36.500000",
+          "size": "45425507",
+          "bit_rate": "9956275"
+        }
+      }
+    },
+    "landscape_15s_4k_enhanced": {
+      "path": "/home/user/projects/pyproject/auto_vedio/artifacts/v11.4/videos/v114_landscape_15s_4k_enhanced.mp4",
+      "native_resolution": "1280x704",
+      "upscale_method": "Spandrel AI realesr-general-x4v3 (tiled 256px, NOT naive Lanczos)",
+      "decode_errors": 0,
+      "ffprobe": {
+        "programs": [],
+        "streams": [
+          {
+            "codec_name": "h264",
+            "width": 3840,
+            "height": 2112,
+            "pix_fmt": "yuv420p",
+            "color_space": "bt709",
+            "color_transfer": "bt709",
+            "color_primaries": "bt709",
+            "r_frame_rate": "24/1",
+            "avg_frame_rate": "24/1",
+            "bit_rate": "39538833",
+            "nb_frames": "219"
+          }
+        ],
+        "format": {
+          "duration": "9.125000",
+          "size": "45103053",
+          "bit_rate": "39542402"
+        }
+      }
+    },
+    "urban_realistic_1080p": {
+      "path": "/home/user/projects/pyproject/auto_vedio/artifacts/v11.4/videos/v114_urban_realistic_1080p.mp4",
+      "native_resolution": "1280x704",
+      "decode_errors": 0,
+      "ffprobe": {
+        "programs": [],
+        "streams": [
+          {
+            "codec_name": "h264",
+            "width": 1964,
+            "height": 1080,
+            "pix_fmt": "yuv420p",
+            "color_space": "bt709",
+            "color_transfer": "bt709",
+            "color_primaries": "bt709",
+            "r_frame_rate": "24/1",
+            "avg_frame_rate": "24/1",
+            "bit_rate": "13948847",
+            "nb_frames": "73"
+          }
+        ],
+        "format": {
+          "duration": "3.041667",
+          "size": "5305320",
+          "bit_rate": "13953716"
+        }
+      },
+      "eval": {
+        "video_path": "/home/user/projects/pyproject/auto_vedio/artifacts/v11.4/videos/v114_urban_realistic_1080p.mp4",
+        "passed": true,
+        "failed_checks": [],
+        "objective_metrics": {
+          "decode_ok": true,
+          "decode_error": "",
+          "width": 1964,
+          "height": 1080,
+          "fps": 24.0,
+          "nb_frames": 73,
+          "duration_s": 3.041667,
+          "bitrate_kbps": 13948.8,
+          "codec": "h264",
+          "pix_fmt": "yuv420p",
+          "color_space": "bt709",
+          "color_primaries": "bt709",
+          "color_transfer": "bt709",
+          "has_audio": false,
+          "audio_codec": null,
+          "file_size_bytes": 5305320,
+          "decoded_frames_scanned": 73,
+          "sampled_frames": 73,
+          "black_frames": 0,
+          "duplicate_or_frozen_frames": 0,
+          "duplicate_frame_ratio": 0.0,
+          "overexposed_pixel_ratio": 0.008,
+          "underexposed_pixel_ratio": 0.0,
+          "mean_color_cast": 3.02,
+          "mean_interframe_motion": 1.482,
+          "motion_continuity_jitter": 0.209
+        },
+        "proxy_metrics": {
+          "laplacian_sharpness": 621.97,
+          "tenengrad_edge_density": 22.74,
+          "high_freq_halo_ratio": 0.03313,
+          "shadow_luma_p05": 19.42,
+          "dynamic_range_p95_p05": 160.33,
+          "temporal_warped_l1": 1.056,
+          "temporal_flicker_index": 0.764
+        },
+        "human_review_required": true,
+        "disclaimer": "自动指标仅用于客观技术门禁与代理对比，不能替代真实播放与人工影视审美复核。"
+      }
+    },
+    "arthouse_film_1080p": {
+      "path": "/home/user/projects/pyproject/auto_vedio/artifacts/v11.4/videos/v114_arthouse_film_1080p.mp4",
+      "native_resolution": "1280x704",
+      "decode_errors": 0,
+      "ffprobe": {
+        "programs": [],
+        "streams": [
+          {
+            "codec_name": "h264",
+            "width": 1964,
+            "height": 1080,
+            "pix_fmt": "yuv420p",
+            "color_space": "bt709",
+            "color_transfer": "bt709",
+            "color_primaries": "bt709",
+            "r_frame_rate": "24/1",
+            "avg_frame_rate": "24/1",
+            "bit_rate": "13771428",
+            "nb_frames": "73"
+          }
+        ],
+        "format": {
+          "duration": "3.041667",
+          "size": "5237852",
+          "bit_rate": "13776266"
+        }
+      },
+      "eval": {
+        "video_path": "/home/user/projects/pyproject/auto_vedio/artifacts/v11.4/videos/v114_arthouse_film_1080p.mp4",
+        "passed": true,
+        "failed_checks": [],
+        "objective_metrics": {
+          "decode_ok": true,
+          "decode_error": "",
+          "width": 1964,
+          "height": 1080,
+          "fps": 24.0,
+          "nb_frames": 73,
+          "duration_s": 3.041667,
+          "bitrate_kbps": 13771.4,
+          "codec": "h264",
+          "pix_fmt": "yuv420p",
+          "color_space": "bt709",
+          "color_primaries": "bt709",
+          "color_transfer": "bt709",
+          "has_audio": false,
+          "audio_codec": null,
+          "file_size_bytes": 5237852,
+          "decoded_frames_scanned": 73,
+          "sampled_frames": 73,
+          "black_frames": 0,
+          "duplicate_or_frozen_frames": 0,
+          "duplicate_frame_ratio": 0.0,
+          "overexposed_pixel_ratio": 0.0,
+          "underexposed_pixel_ratio": 0.0806,
+          "mean_color_cast": 4.08,
+          "mean_interframe_motion": 2.179,
+          "motion_continuity_jitter": 0.619
+        },
+        "proxy_metrics": {
+          "laplacian_sharpness": 1157.02,
+          "tenengrad_edge_density": 28.37,
+          "high_freq_halo_ratio": 0.0568,
+          "shadow_luma_p05": 5.0,
+          "dynamic_range_p95_p05": 183.0,
+          "temporal_warped_l1": 1.471,
+          "temporal_flicker_index": 0.853
+        },
+        "human_review_required": true,
+        "disclaimer": "自动指标仅用于客观技术门禁与代理对比，不能替代真实播放与人工影视审美复核。"
+      }
+    },
+    "anime_2d_1080p": {
+      "path": "/home/user/projects/pyproject/auto_vedio/artifacts/v11.4/videos/v114_anime_2d_1080p.mp4",
+      "native_resolution": "1280x704",
+      "decode_errors": 0,
+      "ffprobe": {
+        "programs": [],
+        "streams": [
+          {
+            "codec_name": "h264",
+            "width": 1964,
+            "height": 1080,
+            "pix_fmt": "yuv420p",
+            "color_space": "bt709",
+            "color_transfer": "bt709",
+            "color_primaries": "bt709",
+            "r_frame_rate": "24/1",
+            "avg_frame_rate": "24/1",
+            "bit_rate": "13857084",
+            "nb_frames": "73"
+          }
+        ],
+        "format": {
+          "duration": "3.041667",
+          "size": "5270419",
+          "bit_rate": "13861922"
+        }
+      },
+      "eval": {
+        "video_path": "/home/user/projects/pyproject/auto_vedio/artifacts/v11.4/videos/v114_anime_2d_1080p.mp4",
+        "passed": true,
+        "failed_checks": [],
+        "objective_metrics": {
+          "decode_ok": true,
+          "decode_error": "",
+          "width": 1964,
+          "height": 1080,
+          "fps": 24.0,
+          "nb_frames": 73,
+          "duration_s": 3.041667,
+          "bitrate_kbps": 13857.1,
+          "codec": "h264",
+          "pix_fmt": "yuv420p",
+          "color_space": "bt709",
+          "color_primaries": "bt709",
+          "color_transfer": "bt709",
+          "has_audio": false,
+          "audio_codec": null,
+          "file_size_bytes": 5270419,
+          "decoded_frames_scanned": 73,
+          "sampled_frames": 73,
+          "black_frames": 0,
+          "duplicate_or_frozen_frames": 0,
+          "duplicate_frame_ratio": 0.0,
+          "overexposed_pixel_ratio": 0.0193,
+          "underexposed_pixel_ratio": 0.0,
+          "mean_color_cast": 10.78,
+          "mean_interframe_motion": 4.606,
+          "motion_continuity_jitter": 4.261
+        },
+        "proxy_metrics": {
+          "laplacian_sharpness": 6848.99,
+          "tenengrad_edge_density": 38.34,
+          "high_freq_halo_ratio": 0.13018,
+          "shadow_luma_p05": 40.17,
+          "dynamic_range_p95_p05": 202.25,
+          "temporal_warped_l1": 2.601,
+          "temporal_flicker_index": 1.455
+        },
+        "human_review_required": true,
+        "disclaimer": "自动指标仅用于客观技术门禁与代理对比，不能替代真实播放与人工影视审美复核。"
+      }
+    },
+    "prompt_edit_ab": {
+      "before_path": "/home/user/projects/pyproject/auto_vedio/artifacts/v11.4/raw_clips/prompt_edit/prompt_before_f63ee83e674f.mp4",
+      "after_path": "/home/user/projects/pyproject/auto_vedio/artifacts/v11.4/raw_clips/prompt_edit/prompt_after_f1d13f4c2f63.mp4",
+      "before_prompt_manifest": "/home/user/projects/pyproject/auto_vedio/artifacts/v11.4/raw_clips/prompt_edit/prompt_before_f63ee83e674f.prompt.json",
+      "after_prompt_manifest": "/home/user/projects/pyproject/auto_vedio/artifacts/v11.4/raw_clips/prompt_edit/prompt_after_f1d13f4c2f63.prompt.json",
+      "same_seed": 99001,
+      "diff": {
+        "project_id": "v114_prompt_edit_proof",
+        "v_from": 1,
+        "v_to": 2,
+        "changed_shots": 1,
+        "diffs": [
+          {
+            "shot_id": "S01",
+            "before": "Quiet misty alpine lake at dawn with calm turquoise water, natural physical motion, grounded lighting, authentic optical texture, coherent spatial depth, landscape_cinema visual discipline. Temporal beats: [0.0s-1.67s] Opening: Quiet misty alpine lake at dawn with calm turquoise water (wide); [1.67s-3.33s] Progression: Quiet misty alpine lake at dawn with calm turquoise water with slow dolly in; [3.33s-5.0s] Settle: continuous natural motion, hold composition. Keyframe anchors: (frame 0 @ 00:00.00 (0.00s)): 首帧锚点: Quiet misty alpine lake at dawn with calm turquoise water | (frame 60 @ 00:02.12 (2.50s)): 中段动作帧: slow dolly in | (frame 119 @ 00:04.23 (4.96s)): 尾帧衔接: 保持主体与光影连续",
+            "after": "Dramatic fiery crimson sunset over an alpine lake with golden clouds reflecting on rippling amber water, 35mm cinema lens. Temporal beats: [0.0s-1.67s] Opening: Quiet misty alpine lake at dawn with calm turquoise water (wide); [1.67s-3.33s] Progression: Quiet misty alpine lake at dawn with calm turquoise water with slow dolly in; [3.33s-5.0s] Settle: continuous natural motion, hold composition. Keyframe anchors: (frame 0 @ 00:00.00 (0.00s)): 首帧锚点: Quiet misty alpine lake at dawn with calm turquoise water | (frame 60 @ 00:02.12 (2.50s)): 中段动作帧: slow dolly in | (frame 119 @ 00:04.23 (4.96s)): 尾帧衔接: 保持主体与光影连续",
+            "unified_diff": [
+              "--- S01@v1",
+              "+++ S01@v2",
+              "@@ -1 +1 @@",
+              "-Quiet misty alpine lake at dawn with calm turquoise water, natural physical motion, grounded lighting, authentic optical texture, coherent spatial depth, landscape_cinema visual discipline. Temporal beats: [0.0s-1.67s] Opening: Quiet misty alpine lake at dawn with calm turquoise water (wide); [1.67s-3.33s] Progression: Quiet misty alpine lake at dawn with calm turquoise water with slow dolly in; [3.33s-5.0s] Settle: continuous natural motion, hold composition. Keyframe anchors: (frame 0 @ 00:00.00 (0.00s)): 首帧锚点: Quiet misty alpine lake at dawn with calm turquoise water | (frame 60 @ 00:02.12 (2.50s)): 中段动作帧: slow dolly in | (frame 119 @ 00:04.23 (4.96s)): 尾帧衔接: 保持主体与光影连续",
+              "+Dramatic fiery crimson sunset over an alpine lake with golden clouds reflecting on rippling amber water, 35mm cinema lens. Temporal beats: [0.0s-1.67s] Opening: Quiet misty alpine lake at dawn with calm turquoise water (wide); [1.67s-3.33s] Progression: Quiet misty alpine lake at dawn with calm turquoise water with slow dolly in; [3.33s-5.0s] Settle: continuous natural motion, hold composition. Keyframe anchors: (frame 0 @ 00:00.00 (0.00s)): 首帧锚点: Quiet misty alpine lake at dawn with calm turquoise water | (frame 60 @ 00:02.12 (2.50s)): 中段动作帧: slow dolly in | (frame 119 @ 00:04.23 (4.96s)): 尾帧衔接: 保持主体与光影连续"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

@@ -35,3 +35,5 @@ deploy/backups/
 deploy/task-state.json
 deploy/acceptance-report.md
 deploy/execution-log.md
+backups/
+frontend/node_modules/

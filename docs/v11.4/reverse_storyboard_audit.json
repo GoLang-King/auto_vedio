@@ -1,0 +1,48 @@
+{
+  "total_candidates": 122,
+  "summary_counts": {
+    "hard_cut": 53,
+    "fast_motion": 55,
+    "transition": 14
+  },
+  "references": [
+    {
+      "ref_index": "1",
+      "source_name": "b766dc1ca6d6fc14a26d1d16f1423ba2_raw.mp4",
+      "candidate_count": 47,
+      "classification_counts": {
+        "hard_cut": 21,
+        "fast_motion": 24,
+        "transition": 2
+      },
+      "director_shot_count": 24,
+      "editing_rhythm": "contemplative",
+      "avg_shot_duration_s": 14.12
+    },
+    {
+      "ref_index": "2",
+      "source_name": "ad479c0cee1bff5b1d4998f24fa1d140_raw.mp4",
+      "candidate_count": 48,
+      "classification_counts": {
+        "transition": 12,
+        "hard_cut": 15,
+        "fast_motion": 21
+      },
+      "director_shot_count": 29,
+      "editing_rhythm": "fast",
+      "avg_shot_duration_s": 1.7
+    },
+    {
+      "ref_index": "3",
+      "source_name": "66fc24bf09425a3cdc188dcd8009b082_raw.mp4",
+      "candidate_count": 27,
+      "classification_counts": {
+        "hard_cut": 17,
+        "fast_motion": 10
+      },
+      "director_shot_count": 19,
+      "editing_rhythm": "contemplative",
+      "avg_shot_duration_s": 4.72
+    }
+  ]
+}

@@ -19,7 +19,7 @@ let _progressTick = { novel: null, edit: null };
 let _progressState = { novel: null, edit: null };
 const q = new URLSearchParams(location.search);
 $("edit").hidden = !editMode;
-$("sample").hidden = editMode;
+if ($("sample")) $("sample").hidden = true;
 $("novel").hidden = editMode;
 $(editMode ? "edit-nav" : "novel-nav").setAttribute("aria-current","page");
 $("heading").textContent = editMode ? "把素材剪成故事" : "先看分镜，再拍短剧";
@@ -556,19 +556,7 @@ if($("ref-search-btn")) $("ref-search-btn").addEventListener("click",searchRefs)
 if($("ref-search-q")) $("ref-search-q").addEventListener("keydown",event=>{
   if(event.key==="Enter"){event.preventDefault();searchRefs();}
 });
-$("sample").onclick=()=>{
-  const hasDraft=(($("story")?.value||"").trim().length>0 || ($("title")?.value||"").trim().length>0) && $("title")?.value!=="灯塔来信";
-  if(hasDraft && !confirm("当前已有输入内容，确定用内置试拍示例《灯塔来信》覆盖当前片名、正文与导演要求吗？")) return;
-  setMode("novel");
-  $("title").value="灯塔来信";
-  $("story").value="海雾吞没了最后一盏岸灯。守塔女孩把一只白纸船放在窗沿，压住船尾的铜钮扣。港外传来两短一长的汽笛，她凝视纸船，指尖发颤。她握住开关，把灯塔点亮。光束扫过漫雾海面，一艘正失去方向的船缓慢转回航道。";
-  $("brief").value="悬疑竖屏短剧。首镜从黑暗中只有汽笛的处境切入，白纸船和铜钮扣始终是同一件道具。用动作和表情而不是旁白推进，亮灯才释放紧张感。";
-  briefUserEdited=true;
-  updateStoryCount();
-  status("novel-status","已载入内置试拍小说《灯塔来信》，可直接点击「创建分镜与提示词」体验完整制作流程。",false);
-  $("title").scrollIntoView({block:"center",behavior:"smooth"});
-  scheduleSaveWorkspace();
-};
+// V11.4: 已移除“载入试拍小说”按钮及其前端业务逻辑（示例数据迁移至 tests/fixtures/sample_novel.json）。
 function updateStoryCount(){
   const field=$("story"), label=$("story-count");
   if(!field||!label) return;
@@ -591,7 +579,7 @@ if($("new-project")) $("new-project").onclick=()=>{
   }
   const hasAnything=!!task || ["title","story","brief","prompt","notes"].some(id=>($($(id)?id:"")?.value||"").trim().length>0);
   if(!hasAnything){
-    status("novel-status","当前已经是空白新建状态：直接输入片名与故事、搜小说，或点“载入试拍小说”即可开始。",false);
+    status("novel-status","当前已经是空白新建状态：直接输入片名与故事或搜小说即可开始。",false);
     $("title")?.focus();
     return;
   }

@@ -714,3 +714,22 @@ try:
     app.include_router(visual_quality_router)
 except Exception:  # pragma: no cover - 视觉增强依赖未安装时不影响基础 Web 服务
     pass
+
+from fastapi.staticfiles import StaticFiles
+
+from storyvision.api.v114 import router as v114_router  # noqa: E402
+
+app.include_router(v114_router)
+
+_DIST_DIR = STATIC / "dist"
+if (_DIST_DIR / "assets").is_dir():
+    app.mount("/app/assets", StaticFiles(directory=str(_DIST_DIR / "assets")), name="v114_assets")
+
+
+@app.get("/app", response_class=HTMLResponse)
+@app.get("/app/{subpath:path}", response_class=HTMLResponse)
+def v114_workbench_spa(subpath: str = ""):
+    index_file = _DIST_DIR / "index.html"
+    if not index_file.is_file():
+        raise HTTPException(503, "V11.4 前端尚未构建，请运行 frontend npm run build")
+    return HTMLResponse(index_file.read_text(encoding="utf-8"))
