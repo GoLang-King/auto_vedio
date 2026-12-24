@@ -203,7 +203,8 @@ class PromptEngine:
                 "shot_size": shot_size,
                 "camera": cam,
                 "director_note": desc,
-                "shot_prompt": str(vid_rec.output.get("motion_prompt") or desc),
+                "shot_prompt": str(item.get("video_prompt") or item.get("shot_prompt") or vid_rec.output.get("motion_prompt") or desc),
+                "image_prompt": str(item.get("image_prompt") or desc),
                 "negative_prompt": "plastic skin, flicker, warped anatomy, oversharpened halo, watermark",
                 "reference_assets": list(item.get("reference_assets") or refs),
                 "model_params": {
@@ -211,8 +212,8 @@ class PromptEngine:
                     "steps": 6 if engine == "ref2va" else 2,
                     "lora_weight": 1.0 if engine == "ref2va" else 0.0,
                     "seed": int(item.get("seed") or (1000 + idx)),
-                    "width": int(item.get("width") or 1280),
-                    "height": int(item.get("height") or 704),
+                    "width": int(item.get("width") or 864),
+                    "height": int(item.get("height") or 480),
                 },
                 "intervals": intervals,
                 "frame_plans": frame_overrides,
@@ -236,6 +237,31 @@ class PromptEngine:
             "skill_trace": skill_trace,
         }
         return self._save_new_version(project_id, state, fps=fps, note="初始化分层导演规划与提示词时间轴")
+
+    def import_director_plan(self, project_id: str, plan: dict, user_intent: str, style: str = "auto", *, aspect: str = "16:9") -> dict:
+        """Keep the reviewed V11.3 image/video prompts and full director provenance."""
+        bible = plan["bible"]
+        width, height = {"16:9": (864, 480), "9:16": (480, 864), "1:1": (640, 640)}[aspect]
+        shots = [{**s, "width": width, "height": height, "duration_s": s["duration"], "description": s.get("visual") or s.get("action"),
+                  "camera": s.get("camera_movement")} for s in bible["shots"]]
+        timeline = self.build_project_plan(project_id=project_id, user_intent=user_intent,
+                                           style=style, shots_input=shots)
+        state = timeline["state"]
+        state["layers"]["2_director_plan"] = {"source": "atelier.make_plan", "usage": plan.get("usage"),
+                                                  "requested_model": plan.get("requested_model"), "design": plan.get("design")}
+        state["layers"]["3_story_structure"] = {"timeline": bible.get("timeline"), "logline": bible.get("logline")}
+        state["layers"]["4_character_scene_bible"] = bible
+        state["director_reference"] = plan.get("reference")
+        return self._save_new_version(project_id, state, note="导入真实导演审核结果，保留独立图像及视频提示词")
+
+    def edit_image_prompt(self, project_id: str, shot_id: str, image_prompt: str) -> dict:
+        timeline = self.get_timeline(project_id)
+        state = timeline["state"]
+        shot = next((s for s in state["shots"] if s["shot_id"] == shot_id), None)
+        if shot is None:
+            raise KeyError(shot_id)
+        shot["image_prompt"] = image_prompt
+        return self._save_new_version(project_id, state, note=f"修改 {shot_id} 图片提示词")
 
     def compile_shot_request(self, shot: dict[str, Any]) -> CompiledInferenceRequest:
         """把镜头提示词 + 时间区间 + 逐帧画面规划编译成模型真实可用的推理请求。"""
@@ -262,7 +288,7 @@ class PromptEngine:
         params = dict(shot.get("model_params") or {})
         engine = str(params.get("engine") or "ref2va")
         control_mode = (
-            "frame_plan_compiled_via_segment_and_keyframe"
+            "shot_text_conditioning_only"
             if has_sub_shot_edits
             else "shot_level_native"
         )
@@ -383,6 +409,7 @@ class PromptEngine:
                     "expected_frame_description": expected_desc,
                     "has_explicit_frame_override": explicit_fp is not None,
                     "active_interval": matched_iv,
+                    "image_prompt": shot.get("image_prompt", ""),
                     "shot_prompt": shot["shot_prompt"],
                     "compiled_request": shot["compiled_request"],
                     "reference_assets": shot.get("reference_assets", []),

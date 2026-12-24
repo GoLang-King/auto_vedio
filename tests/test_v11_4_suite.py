@@ -261,7 +261,7 @@ def test_prompt_engine_12_layers_and_frame_inspection(tmp_path: Path):
 
     f0 = eng.inspect_frame("proj_landscape_01", 0)
     assert f0["shot_id"] == "S01"
-    assert f0["compiled_request"]["control_mode"] == "frame_plan_compiled_via_segment_and_keyframe"
+    assert f0["compiled_request"]["control_mode"] == "shot_text_conditioning_only"
 
     f130 = eng.inspect_frame("proj_landscape_01", 130)
     assert f130["shot_id"] == "S02"
@@ -467,7 +467,17 @@ def test_build_generation_conditions_filters_false_positives():
 # =========================================================================
 
 @pytest.fixture
-def client():
+def client(tmp_path, monkeypatch):
+    # API tests use the same application object as development. Bind every
+    # mutable store to the fixture directory before sending any request.
+    from storyvision.api import v114, workbench_runtime
+    from storyvision.api import studio
+    manager = SessionManager(tmp_path / "sessions.db")
+    engine = PromptEngine(tmp_path / "prompts.db")
+    monkeypatch.setattr(v114, "get_session_manager", lambda: manager)
+    monkeypatch.setattr(v114, "get_prompt_engine", lambda: engine)
+    monkeypatch.setattr(workbench_runtime, "get_prompt_engine", lambda: engine)
+    monkeypatch.setattr(studio, "_root", lambda: tmp_path / "web")
     return TestClient(web_app.app)
 
 
@@ -690,7 +700,7 @@ def test_api_skills_invoke_parametrized(client: TestClient, skill_id: str):
     assert r.json()["invocation"]["validation_ok"] is True
 
 
-def test_react_main_routes_replace_legacy_and_support_shot_regen_and_download(client: TestClient):
+def test_react_main_routes_replace_legacy_and_support_shot_regen_and_download(client: TestClient, monkeypatch, tmp_path):
     for route in ("/", "/materials", "/production"):
         r = client.get(route)
         assert r.status_code == 200
@@ -700,25 +710,25 @@ def test_react_main_routes_replace_legacy_and_support_shot_regen_and_download(cl
 
     pid = "e2e_regen_download_v114"
     b = client.post("/api/prompts/build", json={
-        "project_id": pid,
-        "user_intent": "高山云海日出慢推镜头",
-        "style": "landscape_cinema",
+        "project_id": pid, "user_intent": "高山云海日出慢推镜头", "style": "landscape_cinema",
     })
     assert b.status_code == 200
-
-    # 修改提示词后触发真实单镜局部重生成
     client.post(f"/api/prompts/{pid}/shot", json={"shot_id": "S01", "shot_prompt": "金红霞光照亮雪峰云海"})
+    # Offline API tests only assert dispatch. Actual GPU acceptance is a separate recorded browser run.
+    from storyvision.api import workbench_runtime as runtime
+    # This test must never discover a real render left by a previous run.
+    monkeypatch.setattr(runtime, "project_dir", lambda project_id: tmp_path / project_id)
+    submitted = []
+    def enqueue(project_id, shot_id, kind):
+        submitted.append((project_id, shot_id, kind))
+        return {"status": "queued", "job_id": "offline_dispatch", "project_id": project_id}
+    monkeypatch.setattr(runtime, "enqueue_render", enqueue)
     rg = client.post(f"/api/prompts/{pid}/regenerate-shot", json={"shot_id": "S01", "duration_s": 2.0})
-    assert rg.status_code == 200
-    rg_data = rg.json()
-    assert rg_data["ok"] is True
-    assert "金红霞光照亮雪峰云海" in rg_data["compiled_prompt"]
-
-    # 合成完整成片并真实下载 MP4
+    assert rg.status_code == 202
+    assert rg.json()["status"] == "queued"
+    assert "video_url" not in rg.json()
+    assert submitted == [(pid, "S01", "video")]
+    # No successful output can be invented from an unrendered timeline.
     ex = client.post(f"/api/prompts/{pid}/export")
-    assert ex.status_code == 200
-    assert ex.json()["file_size_bytes"] > 1000
-    dl = client.get(ex.json()["download_url"])
-    assert dl.status_code == 200
-    assert dl.headers["content-type"].startswith("video/mp4")
-    assert len(dl.content) > 1000
+    assert ex.status_code == 409
+    assert "缺少真实" in ex.json()["detail"]

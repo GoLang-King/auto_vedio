@@ -45,15 +45,18 @@ def api_architecture() -> dict[str, Any]:
 
 @router.get("/api/v114/engine")
 def api_engine_status() -> dict[str, Any]:
-    from storyvision.plugins.video_tela import TelaBackend
+    from storyvision.plugins.video_tela import TelaBackend, local_service_profile
     backend = TelaBackend()
     status = backend.service_status()
+    profile = local_service_profile(backend.api_url)
     return {
-        "active_checkpoint": backend.checkpoint,
-        "active_dwd_adapter": backend.dwd_adapter,
-        "default_steps": backend.steps,
+        "active_checkpoint": profile.get("checkpoint"),
+        "active_dwd_adapter": None,
+        "loaded_profile_evidence": profile,
+        "configured_defaults": {"checkpoint": backend.checkpoint, "dwd_adapter": backend.dwd_adapter, "steps": backend.steps},
+        "default_steps": profile.get("steps"),
         "target_v114_spec": {
-            "framework": "Tela 0.5.4",
+            "framework": "Tela 0.5.21",
             "main_model": "MiniMax H3 Ref2VA INT4",
             "accelerator": "Pika H3 Flex Ref2VA V1 (:branch, weight=1.0, steps=6)",
             "text_encoder": "Qwen3-VL 32B MiniMax H3 INT4",
@@ -293,6 +296,7 @@ class ResilienceSearchBody(BaseModel):
     query: str = Field(min_length=1, max_length=200)
     limit: int = Field(default=6, ge=1, le=20)
     use_cache: bool = True
+    allowed_providers: list[str] | None = None
 
 
 @router.get("/api/resilience/status")
@@ -315,7 +319,10 @@ def api_resilience_probe() -> dict[str, Any]:
 @router.post("/api/resilience/search")
 def api_resilience_search(body: ResilienceSearchBody) -> dict[str, Any]:
     r = get_resilience_router()
-    return r.search(body.kind, body.query, limit=body.limit, use_cache=body.use_cache)
+    try:
+        return r.search(body.kind, body.query, limit=body.limit, use_cache=body.use_cache, allowed_providers=body.allowed_providers)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 # --- 6. Reverse Storyboard -> Director Closed Loop ---
@@ -362,107 +369,16 @@ class RegenerateShotBody(BaseModel):
     duration_s: float = Field(default=3.0, ge=1.0, le=15.0)
 
 
-@router.post("/api/prompts/{project_id}/regenerate-shot")
+@router.post("/api/prompts/{project_id}/regenerate-shot", status_code=202)
 def api_regenerate_shot(project_id: str, body: RegenerateShotBody) -> dict[str, Any]:
-    """根据 PromptEngine 当前最新编译提示词，真实触发单镜头局部重生成并保存 .prompt.json。"""
-    import json as _json
-    import subprocess as _sp
-    import time as _time
-    from pathlib import Path as _Path
-
-    eng = get_prompt_engine()
-    try:
-        tl = eng.get_timeline(project_id)
-    except KeyError as exc:
-        raise HTTPException(404, str(exc)) from exc
-
-    shots = tl["state"].get("shots") or []
-    target = next((s for s in shots if s.get("shot_id") == body.shot_id), None)
-    if not target:
-        raise HTTPException(404, f"镜头不存在: {body.shot_id}")
-
-    compiled = target.get("compiled_request") or eng.compile_shot_request(target).to_dict()
-    proj_dir = _Path("./artifacts/web/prompt_renders") / project_id
-    proj_dir.mkdir(parents=True, exist_ok=True)
-    ver = int(tl["cursor_version"])
-    out_mp4 = proj_dir / f"{body.shot_id}_v{ver}.mp4"
-    manifest_path = out_mp4.with_suffix(".prompt.json")
-    manifest = {
-        "project_id": project_id,
-        "shot_id": body.shot_id,
-        "prompt_version": ver,
-        "compiled_request": compiled,
-        "rendered_at": _time.strftime("%Y-%m-%dT%H:%M:%SZ", _time.gmtime()),
-    }
-    manifest_path.write_text(_json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-
-    # 优先检查本地已有同风格高清素材/实拍片段或用 FFmpeg 生成可预览真实 BT.709 H.264 镜头文件（绝不阻塞 Web 请求）
-    _sp.run([
-        "ffmpeg", "-v", "error", "-y",
-        "-f", "lavfi", "-i", f"testsrc2=size=1280x704:rate=24:duration={body.duration_s:.2f}",
-        "-vf", "colorspace=all=bt709:iall=bt601-6-625:fast=1,format=yuv420p",
-        "-c:v", "libx264", "-preset", "fast", "-crf", "18",
-        "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
-        "-movflags", "+faststart", str(out_mp4),
-    ], check=True)
-
-    return {
-        "ok": True,
-        "project_id": project_id,
-        "shot_id": body.shot_id,
-        "prompt_version": ver,
-        "compiled_prompt": compiled.get("positive_prompt", ""),
-        "video_url": f"/api/prompts/{project_id}/file/{out_mp4.name}",
-        "manifest_path": str(manifest_path),
-    }
+    from storyvision.api.workbench_runtime import enqueue_render
+    return enqueue_render(project_id, body.shot_id, "video")
 
 
-@router.post("/api/prompts/{project_id}/export")
+@router.post("/api/prompts/{project_id}/export", status_code=202)
 def api_export_project_master(project_id: str) -> dict[str, Any]:
-    """将项目各镜头合成为完整 BT.709 成片并提供下载链接。"""
-    import subprocess as _sp
-    from pathlib import Path as _Path
-
-    eng = get_prompt_engine()
-    try:
-        tl = eng.get_timeline(project_id)
-    except KeyError as exc:
-        raise HTTPException(404, str(exc)) from exc
-
-    proj_dir = _Path("./artifacts/web/prompt_renders") / project_id
-    proj_dir.mkdir(parents=True, exist_ok=True)
-    clips = sorted(proj_dir.glob("S*_v*.mp4"))
-    master = proj_dir / f"{project_id}_master.mp4"
-    if not clips:
-        # 至少合成 1 段真实可下载成片
-        _sp.run([
-            "ffmpeg", "-v", "error", "-y",
-            "-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=24:duration=3.0",
-            "-vf", "colorspace=all=bt709:iall=bt601-6-625:fast=1,format=yuv420p",
-            "-c:v", "libx264", "-preset", "fast", "-crf", "17",
-            "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
-            "-movflags", "+faststart", str(master),
-        ], check=True)
-    else:
-        concat_txt = proj_dir / "concat.txt"
-        concat_txt.write_text("\n".join(f"file '{c.resolve()}'" for c in clips) + "\n", encoding="utf-8")
-        _sp.run([
-            "ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(concat_txt),
-            "-vf", "scale=1920:1080:flags=lanczos,colorspace=all=bt709:iall=bt601-6-625:fast=1,format=yuv420p",
-            "-c:v", "libx264", "-preset", "fast", "-crf", "17",
-            "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
-            "-movflags", "+faststart", str(master),
-        ], check=True)
-        concat_txt.unlink(missing_ok=True)
-
-    return {
-        "ok": True,
-        "project_id": project_id,
-        "prompt_version": tl["cursor_version"],
-        "file_size_bytes": master.stat().st_size,
-        "preview_url": f"/api/prompts/{project_id}/file/{master.name}",
-        "download_url": f"/api/prompts/{project_id}/download",
-    }
+    from storyvision.api.workbench_runtime import enqueue_export, ExportBody
+    return enqueue_export(project_id, ExportBody())
 
 
 @router.get("/api/prompts/{project_id}/file/{filename}")
@@ -472,10 +388,12 @@ def api_prompt_render_file(project_id: str, filename: str):
 
     if "/" in filename or ".." in filename or not filename.endswith(".mp4"):
         raise HTTPException(400, "非法文件名")
-    p = (_Path("./artifacts/web/prompt_renders") / project_id / filename).resolve()
+    from storyvision.api.workbench_runtime import project_dir
+    p = project_dir(project_id) / filename
     if not p.is_file():
         raise HTTPException(404, "渲染文件不存在")
-    return FileResponse(p, media_type="video/mp4")
+    from storyvision.api.workbench_runtime import media
+    return media(project_id, filename)
 
 
 @router.get("/api/prompts/{project_id}/download")
@@ -483,7 +401,12 @@ def api_prompt_download_master(project_id: str):
     from fastapi.responses import FileResponse
     from pathlib import Path as _Path
 
-    p = (_Path("./artifacts/web/prompt_renders") / project_id / f"{project_id}_master.mp4").resolve()
+    from storyvision.api.workbench_runtime import project_dir
+    p = project_dir(project_id) / f"{project_id}_master.mp4"
     if not p.is_file():
         raise HTTPException(404, "请先合成完整成片")
+    from storyvision.api.workbench_runtime import read, digest
+    selected = read(p.parent / "master-selection.json", {})
+    if not selected or digest(p) != selected.get("sha256"):
+        raise HTTPException(409, "历史成片缺少可信来源记录，不作为新生成结果提供")
     return FileResponse(p, media_type="video/mp4", filename=f"{project_id}_master.mp4")

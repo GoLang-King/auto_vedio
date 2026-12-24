@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { persist } from "zustand/middleware";
 import type {
   PromptTimelineData,
   QualityTier,
@@ -6,7 +7,12 @@ import type {
   WorkbenchId,
 } from "../types/studio";
 
+type WorkspaceData = Pick<WorkbenchState, "projectTitle" | "novelText" | "directorBrief" | "styleRoute" | "materialTopic" | "productionIdea" | "activeProjectId" | "previewUrl" | "selectedFrame" | "selectedShotId" | "promptTimeline" | "qualityTier">;
+const defaults = {projectTitle: "", novelText: "", directorBrief: "", styleRoute: "realistic_cinema", materialTopic: "", productionIdea: "", activeProjectId: "", previewUrl: "", selectedFrame: 0, selectedShotId: "S01", promptTimeline: null, qualityTier: "1080p" as QualityTier};
+function snapshot(s: WorkbenchState): WorkspaceData { return Object.fromEntries(Object.keys(defaults).map(k => [k, s[k as keyof WorkspaceData]])) as WorkspaceData; }
+
 interface WorkbenchState {
+  workspaces: Partial<Record<WorkbenchId, WorkspaceData>>;
   activeWorkbench: WorkbenchId;
   leftCollapsed: boolean;
   rightCollapsed: boolean;
@@ -42,8 +48,9 @@ interface WorkbenchState {
   resetLocalWorkspace: (wb: WorkbenchId, freshSession: SessionSnapshot) => void;
 }
 
-export const useWorkbenchStore = create<WorkbenchState>((set) => ({
+export const useWorkbenchStore = create<WorkbenchState>()(persist((set) => ({
   activeWorkbench: "novel",
+  workspaces: {},
   leftCollapsed: false,
   rightCollapsed: false,
   qualityTier: "1080p",
@@ -61,7 +68,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
   promptTimeline: null,
   statusBanner: "就绪 · StoryVision V11.4 专业影视工作站",
 
-  setActiveWorkbench: (wb) => set({ activeWorkbench: wb }),
+  setActiveWorkbench: (wb) => set(s => s.activeWorkbench === wb ? {} : ({workspaces: {...s.workspaces, [s.activeWorkbench]: snapshot(s)}, ...defaults, ...(s.workspaces[wb] || {}), activeWorkbench: wb})),
   toggleLeft: () => set((s) => ({ leftCollapsed: !s.leftCollapsed })),
   toggleRight: () => set((s) => ({ rightCollapsed: !s.rightCollapsed })),
   setQualityTier: (tier) => set({ qualityTier: tier }),
@@ -75,6 +82,8 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
   resetLocalWorkspace: (wb, freshSession) =>
     set((s) => ({
       sessions: { ...s.sessions, [wb]: freshSession },
+      workspaces: {...s.workspaces, [wb]: {...defaults}},
+      ...defaults,
       projectTitle: "",
       novelText: "",
       directorBrief: "",
@@ -87,4 +96,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set) => ({
       promptTimeline: null,
       statusBanner: `已重新开始（新会话 ${freshSession.session_id} · Epoch ${freshSession.epoch}），历史项目安全保留`,
     })),
+}), {
+  name: "storyvision-workspaces-v114",
+  partialize: (s) => ({...snapshot(s), activeWorkbench: s.activeWorkbench, workspaces: s.workspaces}),
 }));

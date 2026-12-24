@@ -98,85 +98,78 @@ def run(chapter_text: str, title: str = "未命名", opts: PipelineOptions | Non
         keys[card.shot_id] = store.upsert_shot(chapter_id, card, ShotRecord(shot_id=card.shot_id))
         bus.emit("shot.keyframe_ready", {"shot_id": card.shot_id})
 
-    # 3. 预览片段（首版：每镜 3s 静帧占位 → Ken Burns；关键帧图就绪后替换）
-    from storyvision.core.acceptance.technical import ken_burns_still
+    # A storyboard is not a video deliverable. Never manufacture still-frame
+    # clips or mark a shot accepted before a real provider result exists.
+    if not opts.render_key_shots:
+        report.errors.append("当前仅保存分镜计划，未运行真实视频推理；没有生成视频或可导出的预览。")
+        return report
 
-    clips: list[Path] = []
-    seg_dir = opts.out_dir / f"ch{chapter_id:04d}" / "segments"
-    seg_dir.mkdir(parents=True, exist_ok=True)
-    frame_paths: dict[str, Path] = {}
-    order: dict[str, int] = {}   # shot_id → 在 clips 中的下标，渲染成功后就地替换
+    # Render key shots through the configured provider. A preview is possible
+    # only when every planned shot has a real, decodable provider result.
+    rendered: dict[str, Path] = {}
+    backend = _make_backend(opts)
+    from storyvision.core.config import load_config
+    config = load_config(opts.config_path)
+    budget = config["budget"]
+    fallback_name = config["video"].get("fallback_backend")
+    fallback = None
+    if fallback_name and fallback_name != backend.name:
+        from dataclasses import replace
+        candidate = _make_backend(replace(opts, video_backend=fallback_name))
+        if candidate.health():
+            fallback = candidate
+    guard = BudgetGuard(store, BudgetPolicy(int(budget["max_retries_per_shot"]),
+                                            float(budget["max_cost_per_chapter"])))
     for card in cards:
         key = keys[card.shot_id]
-        store.set_status(key, ShotStatus.PENDING)
-        # 占位静帧：真实流程中此处是 Qwen-Image-2.1 定妆/关键帧产物
-        placeholder = seg_dir / f"{card.shot_id}_frame.png"
-        if not placeholder.exists():
-            _placeholder_frame(card, placeholder)
-        frame_paths[card.shot_id] = placeholder
-        clip = seg_dir / f"{card.shot_id}.mp4"
-        ken_burns_still(placeholder, card.duration_s, clip)
-        order[card.shot_id] = len(clips)
-        clips.append(clip)
-        cand_id = store.add_candidate(key, str(clip), "preview", accepted=True)
-        store.accept_candidate(key, cand_id)  # 同步 record.selected
-        store.set_status(key, ShotStatus.ACCEPTED)
-        bus.emit("shot.accepted", {"shot_id": card.shot_id, "path": str(clip)})
-
-    # 4. 关键镜头视频生成（可选；默认关，Sprint 2 打开）
-    rendered: dict[str, Path] = {}
-    if opts.render_key_shots:
-        backend = _make_backend(opts)
-        from storyvision.core.config import load_config
-        config = load_config(opts.config_path)
-        budget = config["budget"]
-        fallback_name = config["video"].get("fallback_backend")
-        fallback = None
-        if fallback_name and fallback_name != backend.name:
-            from dataclasses import replace
-            candidate = _make_backend(replace(opts, video_backend=fallback_name))
-            if candidate.health():
-                fallback = candidate
-        guard = BudgetGuard(store, BudgetPolicy(int(budget["max_retries_per_shot"]),
-                                                float(budget["max_cost_per_chapter"])))
-        for card in cards:
-            key = keys[card.shot_id]
-            if not card.is_key_shot:
-                continue
-            if not guard.can_retry(key):
-                report.errors.append(f"{card.shot_id}: 预算超限，跳过")
-                continue
-            store.set_status(key, ShotStatus.RENDERING, backend.name)
-            req = _render_request(card, opts, {
-                "out_dir": str(opts.out_dir / "tela"),
-                "placeholder_frame": str(frame_paths.get(card.shot_id, "")),
-            })
-            result = backend.render(req)
+        if not card.is_key_shot:
+            continue
+        if not guard.can_retry(key):
+            report.errors.append(f"{card.shot_id}: 预算超限，跳过")
+            continue
+        store.set_status(key, ShotStatus.RENDERING, backend.name)
+        req = _render_request(card, opts, {"out_dir": str(opts.out_dir / "tela")})
+        result = backend.render(req)
+        guard.record(key)
+        if result.error and fallback and guard.can_retry(key):
+            result = fallback.render(req)
             guard.record(key)
-            if result.error and fallback and guard.can_retry(key):
-                result = fallback.render(req)
-                guard.record(key)
-            if result.error:
-                store.set_status(key, ShotStatus.FAILED, backend.name)
-                report.errors.append(f"{card.shot_id}: {result.error}")
-                bus.emit("shot.failed", {"shot_id": card.shot_id, "error": result.error})
-            else:
-                cand_id = store.add_candidate(key, str(result.output), result.backend)
-                store.set_status(key, ShotStatus.CANDIDATES, result.backend)
-                # 已渲染的关键镜头替换掉占位预览片段，成片里就是真视频
-                rendered[card.shot_id] = result.output
-                from storyvision.core.editors.assemble import normalize_clip
-                normalized = seg_dir / f"{card.shot_id}-staged.mp4"
-                normalize_clip(result.output, normalized, width=1080, height=1920, fps=25,
-                               duration=card.duration_s)
-                clips[order[card.shot_id]] = normalized
-                bus.emit("shot.candidates", {"shot_id": card.shot_id, "candidate_id": cand_id})
+        output = result.output
+        if result.error or not output or not Path(output).is_file() or Path(output).stat().st_size == 0:
+            error = result.error or "视频 Provider 没有返回有效文件"
+            store.set_status(key, ShotStatus.FAILED, result.backend)
+            report.errors.append(f"{card.shot_id}: {error}")
+            bus.emit("shot.failed", {"shot_id": card.shot_id, "error": error})
+            continue
+        try:
+            from storyvision.core.acceptance.technical import probe
+            streams = probe(output).get("streams", [])
+            if not any(stream.get("codec_type") == "video" for stream in streams):
+                raise ValueError("产物没有可解码的视频流")
+        except Exception as exc:
+            store.set_status(key, ShotStatus.FAILED, result.backend)
+            report.errors.append(f"{card.shot_id}: 视频质量门禁失败: {exc}")
+            bus.emit("shot.failed", {"shot_id": card.shot_id, "error": str(exc)})
+            continue
+        cand_id = store.add_candidate(key, str(output), result.backend)
+        store.set_status(key, ShotStatus.CANDIDATES, result.backend)
+        rendered[card.shot_id] = Path(output)
+        bus.emit("shot.candidates", {"shot_id": card.shot_id, "candidate_id": cand_id})
 
-    # 5. 拼接预览
-    preview = opts.out_dir / f"ch{chapter_id:04d}" / "preview.mp4"
-    preview.parent.mkdir(parents=True, exist_ok=True)
-    _make_preview(clips, [], preview)
-    report.preview = preview
+    if len(rendered) == len(cards) and cards:
+        preview = opts.out_dir / f"ch{chapter_id:04d}" / "preview.mp4"
+        preview.parent.mkdir(parents=True, exist_ok=True)
+        _make_preview([rendered[card.shot_id] for card in cards], [], preview)
+        from storyvision.core.acceptance.technical import probe
+        if any(stream.get("codec_type") == "video" for stream in probe(preview).get("streams", [])):
+            report.preview = preview
+        else:
+            preview.unlink(missing_ok=True)
+            report.errors.append("成片预览质量门禁失败：没有可解码的视频流")
+    elif cards:
+        report.errors.append(
+            f"仅有 {len(rendered)}/{len(cards)} 个镜头取得有效真实视频；缺失镜头不会用占位片段填充，未导出预览。"
+        )
     return report
 
 
@@ -205,14 +198,9 @@ def _make_backend(opts: PipelineOptions):
 def _render_request(card: ShotCard, opts: PipelineOptions, extra: dict) -> "object":
     from storyvision.core.backends.base import RenderRequest
 
-    # 首尾帧：优先用镜头卡上的引用，其次用预览阶段生成的占位帧。
-    # FL2VA 后端硬性要求至少一个关键帧，缺帧会在 render() 里抛错。
+    # Only caller-provided or previously generated real frames may condition a render.
     first = card.first_frame_ref
     last = card.last_frame_ref
-    if not first and not last:
-        placeholder = extra.get("placeholder_frame")
-        if placeholder and Path(placeholder).exists():
-            first = str(placeholder)
 
     return RenderRequest(
         shot=card, size=opts.size, aspect=opts.aspect,
@@ -220,15 +208,4 @@ def _render_request(card: ShotCard, opts: PipelineOptions, extra: dict) -> "obje
         first_frame=Path(first) if first else None,
         last_frame=Path(last) if last else None,
         extra=extra,
-    )
-
-
-def _placeholder_frame(card: ShotCard, out: Path) -> None:
-    """灰底 + 镜头信息的占位帧（关键帧生成接入前的替身）。"""
-    subprocess.run(
-        ["ffmpeg", "-y", "-f", "lavfi",
-         "-i", f"color=c=0x303030:s=480x854:d=0.04",
-         "-vf", f"drawtext=text='{card.shot_id} {card.framing}':fontsize=28:fontcolor=white:x=(w-text_w)/2:y=(h-text_h)/2",
-         "-frames:v", "1", str(out)],
-        check=True, capture_output=True,
     )

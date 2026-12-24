@@ -1,187 +1,67 @@
-import React, { useState } from "react";
-import { Play, Sparkles, Wand2 } from "lucide-react";
-import { api } from "../api/client";
-import { useWorkbenchStore } from "../store/useWorkbenchStore";
+import React, {useEffect, useState} from "react";
+import {req} from "../api/client";
+import {action, base, ensureProject, isCurrent, Asset, Take} from "../api/workbench";
+import {useWorkbenchStore} from "../store/useWorkbenchStore";
+import type {PromptTimelineData} from "../types/studio";
 
-export const Workbenches: React.FC = () => {
-  const {
-    activeWorkbench,
-    qualityTier,
-    projectTitle,
-    novelText,
-    directorBrief,
-    styleRoute,
-    materialTopic,
-    productionIdea,
-    previewUrl,
-    setField,
-    setActiveProjectId,
-    setPromptTimeline,
-    setSelectedFrame,
-    setSelectedShotId,
-  } = useWorkbenchStore();
-
-  const [compiling, setCompiling] = useState(false);
-
-  const compilePlan = async (intent: string, label: string) => {
-    if (!intent.trim()) {
-      setField("statusBanner", "请先输入创作内容或题材描述");
-      return;
-    }
-    setCompiling(true);
-    try {
-      const pid = `${activeWorkbench}_${Date.now().toString(36)}`;
-      const tl = await api.buildPromptTimeline({
-        project_id: pid,
-        user_intent: intent.trim(),
-        style: styleRoute,
-        shots: [
-          { shot_id: "S01", duration_s: 5.0, description: `${label} · 建立镜头与空间层次`, shot_size: "wide", camera: "slow dolly in" },
-          { shot_id: "S02", duration_s: 5.0, description: `${label} · 主体动作与光影推进`, shot_size: "medium", camera: "calibrated tracking" },
-          { shot_id: "S03", duration_s: 5.0, description: `${label} · 情绪收束与景深留白`, shot_size: "close-up", camera: "steady tripod" },
-        ],
-        engine: "ref2va",
-        fps: 24,
-      });
-      setActiveProjectId(pid);
-      setPromptTimeline(tl);
-      setSelectedShotId("S01");
-      setSelectedFrame(0);
-      setField("statusBanner", `已通过 23 类影视 Skills 编译分层导演规划（${pid} · ${qualityTier}）`);
-    } catch (ex) {
-      setField("statusBanner", `编译失败: ${ex instanceof Error ? ex.message : "未知错误"}`);
-    } finally {
-      setCompiling(false);
-    }
-  };
-
-  return (
-    <main className="flex-1 min-w-0 flex flex-col overflow-hidden bg-studio-bg">
-      {/* 大面积专业视频预览监视器 */}
-      <div className="h-[44%] min-h-[200px] border-b border-studio-border p-3 flex flex-col bg-[#08090c]">
-        <div className="flex items-center justify-between text-[11px] font-mono text-studio-muted mb-1.5">
-          <span>PROGRAM MONITOR · BT.709 · {qualityTier.toUpperCase()}</span>
-          <span>16:9 NATIVE PREVIEW</span>
-        </div>
-        <div className="flex-1 rounded bg-black border border-studio-border flex items-center justify-center overflow-hidden relative">
-          {previewUrl ? (
-            <video src={previewUrl} controls className="max-h-full max-w-full object-contain" />
-          ) : (
-            <div className="text-center space-y-1.5 px-6">
-              <Play className="w-8 h-8 text-studio-muted/50 mx-auto" />
-              <div className="text-xs text-studio-muted">
-                专业成片监视器就绪 — 完成导演编译与生成后，在此逐帧检视高清/4K 成片
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* 三个独立平级创作工作台表单区 */}
-      <div className="flex-1 overflow-y-auto p-4">
-        {activeWorkbench === "novel" && (
-          <div className="max-w-4xl mx-auto space-y-3" data-testid="workbench-novel">
-            <div className="flex items-center justify-between">
-              <h1 className="text-sm font-semibold text-studio-text">小说生成视频工作台</h1>
-              <select
-                value={styleRoute}
-                onChange={(e) => setField("styleRoute", e.target.value)}
-                className="h-8 rounded bg-studio-panel border border-studio-border px-2 text-xs text-studio-text"
-              >
-                <option value="realistic_cinema">现代都市真人电影</option>
-                <option value="art_house_film">真人文艺电影</option>
-                <option value="anime_2d">二维手绘动画</option>
-                <option value="landscape_cinema">自然风景真实摄影</option>
-              </select>
-            </div>
-            <input
-              type="text"
-              data-testid="novel-title-input"
-              value={projectTitle}
-              onChange={(e) => setField("projectTitle", e.target.value)}
-              placeholder="片名（例如：晨雾海岸线）"
-              className="w-full h-9 rounded bg-studio-panel border border-studio-border px-3 text-xs text-studio-text focus:outline-none focus:border-studio-accent"
-            />
-            <textarea
-              rows={4}
-              data-testid="novel-story-input"
-              value={novelText}
-              onChange={(e) => setField("novelText", e.target.value)}
-              placeholder="输入原创小说正文或影视化脚本段落..."
-              className="w-full rounded bg-studio-panel border border-studio-border p-3 text-xs text-studio-text focus:outline-none focus:border-studio-accent"
-            />
-            <textarea
-              rows={2}
-              value={directorBrief}
-              onChange={(e) => setField("directorBrief", e.target.value)}
-              placeholder="导演视觉规范（景别、运镜、色彩、材质、人物一致性约束）"
-              className="w-full rounded bg-studio-panel border border-studio-border p-3 text-xs text-studio-text focus:outline-none focus:border-studio-accent"
-            />
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                data-testid="compile-director-btn"
-                disabled={compiling}
-                onClick={() => compilePlan(`${projectTitle} ${novelText} ${directorBrief}`, projectTitle || "小说短片")}
-                className="h-9 px-4 rounded bg-studio-accent hover:bg-studio-accent/90 text-white text-xs font-medium flex items-center gap-1.5"
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                {compiling ? "正在调用影视 Skills 编译..." : "编译导演分镜与提示词"}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {activeWorkbench === "materials" && (
-          <div className="max-w-4xl mx-auto space-y-3" data-testid="workbench-materials">
-            <h1 className="text-sm font-semibold text-studio-text">AI 自动剪辑工作台</h1>
-            <input
-              type="text"
-              data-testid="materials-topic-input"
-              value={materialTopic}
-              onChange={(e) => setField("materialTopic", e.target.value)}
-              placeholder="剪辑主题与叙事节奏（例如：雨后高山云海 60 秒自然风光剪辑）"
-              className="w-full h-9 rounded bg-studio-panel border border-studio-border px-3 text-xs text-studio-text focus:outline-none focus:border-studio-accent"
-            />
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                disabled={compiling}
-                onClick={() => compilePlan(materialTopic, materialTopic || "自动剪辑成片")}
-                className="h-9 px-4 rounded bg-studio-accent hover:bg-studio-accent/90 text-white text-xs font-medium flex items-center gap-1.5"
-              >
-                <Wand2 className="w-3.5 h-3.5" />
-                生成剪辑分镜时间轴
-              </button>
-            </div>
-          </div>
-        )}
-
-        {activeWorkbench === "production" && (
-          <div className="max-w-4xl mx-auto space-y-3" data-testid="workbench-production">
-            <h1 className="text-sm font-semibold text-studio-text">素材生成视频工作台</h1>
-            <textarea
-              rows={4}
-              data-testid="production-idea-input"
-              value={productionIdea}
-              onChange={(e) => setField("productionIdea", e.target.value)}
-              placeholder="输入创作构想，系统将结合视觉参考、人物/场景资产与反向分镜节奏生成多镜头高清成片..."
-              className="w-full rounded bg-studio-panel border border-studio-border p-3 text-xs text-studio-text focus:outline-none focus:border-studio-accent"
-            />
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                disabled={compiling}
-                onClick={() => compilePlan(productionIdea, "素材驱动影视项目")}
-                className="h-9 px-4 rounded bg-studio-accent hover:bg-studio-accent/90 text-white text-xs font-medium flex items-center gap-1.5"
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                编译素材驱动分镜与资产绑定
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
-    </main>
-  );
+const field="w-full rounded border border-studio-border bg-studio-bg px-3 py-2 text-xs";
+const button="rounded bg-studio-accent px-3 py-2 text-xs disabled:opacity-40";
+export const Workbenches:React.FC=()=>{
+ const s=useWorkbenchStore();
+ const [busy,setBusy]=useState(false),[duration,setDuration]=useState(6),[aspect,setAspect]=useState("16:9");
+ const [assetTakes,setAssetTakes]=useState<Take[]>([]);
+ const [assetPrompts,setAssetPrompts]=useState<Record<string,string>>({});
+ const [view,setView]=useState("default");
+ const [segments,setSegments]=useState<any[]>([]),[picked,setPicked]=useState<string[]>([]),[subtitleText,setSubtitleText]=useState("");
+ const [originalEntry,setOriginalEntry]=useState(false);
+ const wb=s.activeWorkbench;
+ const legacy=wb==="production"?"/legacy/production":wb==="materials"?"/legacy/materials":"/legacy";
+ const refreshTakes=async(pid:string)=>{const t=await req<{takes:Take[]}>(`${base(pid)}/takes`);if(isCurrent(pid))setAssetTakes(t.takes || []);};
+ useEffect(()=>{if(s.activeProjectId)refreshTakes(s.activeProjectId).catch(()=>{});},[s.activeProjectId]);
+ const run=async()=>{
+  const intent=wb==="novel"?s.novelText:wb==="materials"?s.materialTopic:s.productionIdea;
+  if(!intent.trim()){s.setField("statusBanner","请先输入创作内容");return;}
+  setBusy(true);
+  try{
+   const pid=await ensureProject();
+   if(wb==="materials"){
+    const items=await req<Asset[]>(`${base(pid)}/assets`);
+    const ids=items.filter(a=>["video","image"].includes(a.kind) && a.bindings.some(b=>b.purpose==="source")).map(a=>a.id);
+    if(!ids.length)throw new Error("请在左侧搜索或上传视频，并明确采用为剪辑素材");
+    const tl=await req<PromptTimelineData>(`${base(pid)}/edit-sources`,{method:"POST",body:JSON.stringify({topic:intent,asset_ids:ids,segments:segments.filter(x=>picked.includes(x.id)).map(x=>({asset_id:x.asset_id,start_s:x.start,end_s:x.end}))})});
+    if(isCurrent(pid)){s.setPromptTimeline(tl);s.setField("statusBanner","已将授权素材加入正式时间轴，可调整顺序、入出点和配乐后导出");}
+   }else{
+    const refs=await req<{references:Array<Record<string,unknown>>}>(`${base(pid)}/references`);
+    const res=await action(pid,"/director",{story:intent,title:s.projectTitle,brief:s.directorBrief,
+      style:({realistic_cinema:"drama",anime_2d:"animation",landscape_cinema:"documentary",art_house_film:"noir"} as Record<string,string>)[s.styleRoute] || s.styleRoute,
+      target_duration_s:duration,aspect,references:refs.references || []},job=>{if(isCurrent(pid))s.setField("statusBanner",`导演模型任务 ${job.status}，正在进行剧情分析、资产设计和分镜审核`);});
+    if(isCurrent(pid)){s.setPromptTimeline(res.timeline);s.setSelectedShotId(res.timeline.state.shots[0]?.shot_id || "");s.setSelectedFrame(0);s.setField("statusBanner",`真实导演规划完成，${res.timeline.state.shots.length} 个镜头。请审核人物、场景和独立图像/视频提示词`);}
+   }
+  }catch(e){if(useWorkbenchStore.getState().activeWorkbench===wb)s.setField("statusBanner",`流程未完成 · ${e instanceof Error?e.message:String(e)}`);}finally{setBusy(false);}
+ };
+ const analyzeSources=async()=>{setBusy(true);let pid="";try{pid=await ensureProject();const items=await req<Asset[]>(`${base(pid)}/assets`);const ids=items.filter(a=>a.kind==="video" && a.bindings.some(b=>b.purpose==="source")).map(a=>a.id);if(!ids.length)throw new Error("请先明确采用需要分析的视频素材");const data=await action(pid,"/source-analysis",{asset_ids:ids,topic:s.materialTopic,subtitle_text:subtitleText},j=>{if(isCurrent(pid))s.setField("statusBanner",`真实镜头边界与字幕分析 ${j.status}`);});if(isCurrent(pid)){setSegments(data.segments);setPicked(data.segments.map((x:any)=>x.id));s.setField("statusBanner",`已分析 ${data.segments.length} 个真实候选片段，请预览并选择`);}}catch(e){if(isCurrent(pid))s.setField("statusBanner",String(e));}finally{setBusy(false);}};
+ const generateAsset=async(kind:string,id:string,prompt:string)=>{
+  const pid=s.activeProjectId;if(!pid)return;
+  setBusy(true);
+  try{await action(pid,"/visual-assets",{asset_id:id,kind,prompt,view,seed:Math.floor(Math.random()*2147483647)});
+   if(isCurrent(pid)){await refreshTakes(pid);s.setField("statusBanner",`${id} 已生成二维视觉设定。关联镜头需检查身份和场景一致性后单独重做。`);}
+  }catch(e){if(isCurrent(pid))s.setField("statusBanner",String(e));}finally{setBusy(false);}
+ };
+ const bible=(s.promptTimeline?.state.layers["4_character_scene_bible"] || {}) as Record<string,Array<Record<string,any>>>;
+ return <main className="flex-1 min-h-0 min-w-0 overflow-y-auto bg-studio-bg p-4 space-y-4">
+  <header className="flex justify-between items-center"><h1 className="font-semibold text-sm">{wb==="novel"?"小说生成视频":wb==="materials"?"AI 自动剪辑":"素材生成视频"}</h1><button className="text-xs underline text-studio-muted" onClick={()=>setOriginalEntry(!originalEntry)}>{originalEntry?"收起原版入口":"打开原版完整功能入口"}</button></header>
+  {originalEntry && <div className="border border-studio-border rounded"><p className="p-2 text-xs text-studio-amber">保留原版业务入口用于核对与恢复。此入口的可用性仍需逐项验收。</p><iframe title="原版业务工作台" src={legacy} className="w-full h-[650px]"/></div>}
+  <section className="space-y-2" data-testid={`workbench-${wb}`}>
+   <p className="text-xs text-studio-muted">{wb==="novel"?"小说全文 → 导演分析 → 人物与场景 → 定妆与关键帧 → 视频 → 成片":wb==="materials"?"搜索或上传 → 预览并采用剪辑素材 → 片段时间轴 → 配乐 → 导出":"生产素材与视觉参考 → 选择继承维度 → 导演分镜 → 视觉资产与关键帧 → 多参考视频"}</p>
+   {wb!=="materials" && <input data-testid="novel-title-input" aria-label="项目片名" className={field} placeholder="片名" value={s.projectTitle} onChange={e=>s.setField("projectTitle",e.target.value)}/>}
+   {wb==="novel" && <textarea rows={6} data-testid="novel-story-input" aria-label="小说全文" className={field} placeholder="输入小说全文，导演模型会分析剧情、人物关系和场景" value={s.novelText} onChange={e=>s.setField("novelText",e.target.value)}/>}
+   {wb==="production" && <textarea rows={5} data-testid="production-idea-input" aria-label="素材创作构想" className={field} placeholder="输入创作构想，并在左侧采用生产素材或分析视觉参考" value={s.productionIdea} onChange={e=>s.setField("productionIdea",e.target.value)}/>}
+   {wb==="materials" && <input data-testid="materials-topic-input" aria-label="剪辑主题" className={field} placeholder="输入剪辑主题，左侧素材需明确采用为剪辑素材" value={s.materialTopic} onChange={e=>s.setField("materialTopic",e.target.value)}/>}
+   {wb==="materials" && <div className="space-y-2"><textarea aria-label="源素材字幕SRT或VTT" className={field} rows={2} placeholder="可选源字幕，实际用于镜头候选分析" value={subtitleText} onChange={e=>setSubtitleText(e.target.value)}/><button disabled={busy} className={button} onClick={analyzeSources}>分析完整镜头与字幕候选片段</button>{segments.map(seg=><label key={seg.id} className="flex gap-2 text-xs"><input type="checkbox" checked={picked.includes(seg.id)} onChange={e=>setPicked(e.target.checked?[...picked,seg.id]:picked.filter(x=>x!==seg.id))}/>{seg.name} · {seg.start}–{seg.end}s · {seg.preview_text || seg.text || "实际切点边界"}</label>)}</div>}
+   {wb!=="materials" && <><textarea className={field} rows={2} aria-label="导演要求" placeholder="导演要求，包括镜头数量、景别、摄影、情绪、视觉构图与连续性" value={s.directorBrief} onChange={e=>s.setField("directorBrief",e.target.value)}/><div className="flex gap-3 items-center text-xs"><label>目标时长（秒） <input type="number" min={3} max={1200} value={duration} onChange={e=>setDuration(Number(e.target.value))} className="bg-studio-panel rounded w-20 p-2"/></label><select aria-label="影视画风" className="bg-studio-panel p-2" value={s.styleRoute} onChange={e=>s.setField("styleRoute",e.target.value)}><option value="realistic_cinema">真人电影</option><option value="art_house_film">悬疑文艺</option><option value="anime_2d">二维动画</option><option value="landscape_cinema">自然纪实</option><option value="stylized3d">三维渲染画风（二维输出）</option></select></div></>}
+   <label className="text-xs block">生成画面比例 <select aria-label="生成画面比例" className="bg-studio-panel p-2" value={aspect} onChange={e=>setAspect(e.target.value)}><option value="16:9">16∶9 横屏</option><option value="9:16">9∶16 竖屏</option><option value="1:1">1∶1 方形</option></select></label><button data-testid="compile-director-btn" disabled={busy} className={button} onClick={run}>{busy?"正在处理真实任务…":wb==="materials"?"将已采用素材编排至剪辑时间轴":"调用真实导演模型生成分镜"}</button>
+  </section>
+  <section className="rounded border border-studio-border bg-black min-h-48 p-2"><div className="text-[10px] text-studio-muted mb-2">视频监视器 · {s.qualityTier} · 生成分辨率与交付分辨率分别记录</div>{s.previewUrl?<video key={s.previewUrl} src={s.previewUrl} controls className="max-h-80 w-full object-contain"/>:<p className="text-center text-studio-muted text-xs py-16">尚无采用视频。真实推理完成或选择授权剪辑素材后可预览。</p>}</section>
+  {wb!=="materials" && ["characters","scenes","props"].map((pool,index)=><section key={pool} className="rounded border border-studio-border p-3 space-y-2"><h2 className="text-xs font-semibold">{["人物定妆与视觉设定（二维参考图）","场景资产","道具资产"][index]} · {bible[pool]?.length || 0}</h2>{pool==="characters" && <select aria-label="人物视图" value={view} onChange={e=>setView(e.target.value)} className="bg-studio-panel text-xs p-1"><option value="default">默认设定</option><option value="front">正面</option><option value="side">侧面</option><option value="full">全身</option><option value="expression">表情</option></select>}{(bible[pool] || []).map(item=>{const prompt=assetPrompts[item.id] ?? [item.name,item.appearance,item.hair,item.costume,item.description,item.lighting,item.palette,item.specification].filter(Boolean).join(", ");const versions=assetTakes.filter(t=>t.shot_id===item.id);return <div key={item.id} className="border-t border-studio-border pt-2 space-y-1"><p className="text-xs">{item.id} · {item.name}</p><textarea aria-label={`${item.id}资产提示词`} className={field} rows={2} value={prompt} onChange={e=>setAssetPrompts({...assetPrompts,[item.id]:e.target.value})}/><div className="flex gap-2 overflow-x-auto">{versions.map(t=><button key={t.take_id} title="预览此版本" onClick={()=>window.open(t.url,"_blank","noopener")}><img src={t.url} className="h-28 rounded"/></button>)}</div><select aria-label={`${item.id}采用资产版本`} className={field} defaultValue="" onChange={async e=>{const pid=s.activeProjectId;await req(`${base(pid)}/selection`,{method:"PUT",body:JSON.stringify({take_id:e.target.value})});if(isCurrent(pid))s.setField("statusBanner",`${item.id} 资产版本已采用，关联镜头已标记需重做`);}}><option value="" disabled>选择历史资产版本</option>{versions.map((t,i)=><option key={t.take_id} value={t.take_id}>版本 {i+1} · {t.take_id.slice(0,8)}</option>)}</select><button className={button} disabled={busy} onClick={()=>generateAsset(["character","scene","prop"][index],item.id,prompt)}>独立生成 / 重做</button></div>})}</section>)}
+ </main>;
 };

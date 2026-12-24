@@ -1,178 +1,44 @@
-import React, { useEffect, useState } from "react";
-import { Download, Film, RefreshCw } from "lucide-react";
-import { api } from "../api/client";
-import { useWorkbenchStore } from "../store/useWorkbenchStore";
-
-export const TimelineDock: React.FC = () => {
-  const {
-    activeProjectId,
-    promptTimeline,
-    selectedFrame,
-    selectedShotId,
-    setSelectedFrame,
-    setSelectedShotId,
-    setField,
-  } = useWorkbenchStore();
-  const [busyShot, setBusyShot] = useState("");
-  const [exporting, setExporting] = useState(false);
-  const [downloadUrl, setDownloadUrl] = useState("");
-
-  useEffect(() => {
-    if (!activeProjectId) setDownloadUrl("");
-  }, [activeProjectId]);
-
-  const handleRegenerateShot = async (shotId: string) => {
-    if (!activeProjectId) return;
-    setBusyShot(shotId);
-    try {
-      const res = await api.regenerateShot(activeProjectId, shotId, 3.0);
-      setField("previewUrl", res.video_url);
-      setField("statusBanner", `镜头 ${shotId} 已按最新提示词 v${res.prompt_version} 完成局部重生成`);
-    } catch (ex) {
-      setField("statusBanner", `局部重生成失败: ${ex instanceof Error ? ex.message : "未知错误"}`);
-    } finally {
-      setBusyShot("");
-    }
-  };
-
-  const handleExportMaster = async () => {
-    if (!activeProjectId) return;
-    setExporting(true);
-    try {
-      const res = await api.exportMaster(activeProjectId);
-      setField("previewUrl", res.preview_url);
-      setDownloadUrl(res.download_url);
-      setField("statusBanner", `完整 BT.709 成片已合成（${Math.round(res.file_size_bytes / 1024)} KB），可直接下载`);
-    } catch (ex) {
-      setField("statusBanner", `成片合成失败: ${ex instanceof Error ? ex.message : "未知错误"}`);
-    } finally {
-      setExporting(false);
-    }
-  };
-
-  const shots = promptTimeline?.state.shots || [];
-  const totalFrames = shots.reduce((acc, s) => acc + s.frame_count, 0);
-  const fps = promptTimeline?.fps || 24;
-
-  return (
-    <section
-      aria-label="专业提示词多轨时间轴"
-      className="h-44 border-t border-studio-border bg-studio-panel flex flex-col shrink-0"
-    >
-      <div className="h-8 px-3 border-b border-studio-border flex items-center justify-between text-[11px] font-mono">
-        <div className="flex items-center gap-3">
-          <span className="text-studio-text font-semibold">TIMELINE</span>
-          <span className="text-studio-accent">
-            FRAME {selectedFrame} / {Math.max(0, totalFrames - 1)}
-          </span>
-          <span className="text-studio-muted">
-            {(selectedFrame / fps).toFixed(2)}s @ {fps}fps
-          </span>
-        </div>
-        <div className="flex items-center gap-2">
-          {activeProjectId && (
-            <button
-              type="button"
-              data-testid="export-master-btn"
-              disabled={exporting}
-              onClick={handleExportMaster}
-              className="h-6 px-2 rounded bg-studio-emerald/20 hover:bg-studio-emerald/30 border border-studio-emerald/40 text-studio-emerald text-[11px] flex items-center gap-1"
-            >
-              <Film className="w-3 h-3" />
-              {exporting ? "合成中..." : "合成完整成片"}
-            </button>
-          )}
-          {downloadUrl && (
-            <a
-              href={downloadUrl}
-              download
-              data-testid="download-master-link"
-              className="h-6 px-2 rounded bg-studio-accent text-white text-[11px] flex items-center gap-1"
-            >
-              <Download className="w-3 h-3" />
-              下载成片
-            </a>
-          )}
-          <input
-            type="range"
-            aria-label="逐帧时间轴定位"
-            min={0}
-            max={Math.max(0, totalFrames - 1)}
-            value={Math.min(selectedFrame, Math.max(0, totalFrames - 1))}
-            onChange={(e) => {
-              const f = Number(e.target.value);
-              setSelectedFrame(f);
-              const hit = shots.find((s) => f >= s.start_frame && f <= s.end_frame);
-              if (hit) setSelectedShotId(hit.shot_id);
-            }}
-            className="w-48 accent-studio-accent"
-          />
-        </div>
-      </div>
-
-      <div className="flex-1 overflow-x-auto overflow-y-hidden p-2.5 flex items-stretch gap-2">
-        {shots.length === 0 ? (
-          <div className="w-full h-full rounded border border-dashed border-studio-border flex items-center justify-center text-xs text-studio-muted">
-            时间轴空闲 — 编译分镜或导入反向分镜后，将在此显示镜头轨、时间区间轨与关键帧锚点
-          </div>
-        ) : (
-          shots.map((shot) => {
-            const active = shot.shot_id === selectedShotId;
-            return (
-              <div
-                key={shot.shot_id}
-                onClick={() => {
-                  setSelectedShotId(shot.shot_id);
-                  setSelectedFrame(shot.start_frame);
-                }}
-                className={`min-w-[220px] flex-1 rounded border p-2 cursor-pointer flex flex-col justify-between transition-colors ${
-                  active
-                    ? "bg-studio-accent/15 border-studio-accent"
-                    : "bg-studio-bg border-studio-border hover:border-studio-muted"
-                }`}
-              >
-                <div className="flex items-center justify-between text-[11px] font-mono">
-                  <span className="text-studio-text font-semibold">
-                    {shot.shot_id} · {shot.shot_size}
-                  </span>
-                  <span className="text-studio-muted">
-                    F{shot.start_frame}-{shot.end_frame} ({shot.duration_s}s)
-                  </span>
-                </div>
-                <div className="text-[11px] text-studio-muted truncate my-1">
-                  {shot.director_note}
-                </div>
-                <div className="flex items-center justify-between gap-1">
-                  <div className="flex items-center gap-1">
-                    {shot.intervals.map((iv) => (
-                      <span
-                        key={iv.interval_id}
-                        className="px-1.5 py-0.5 rounded bg-studio-elevated text-[10px] font-mono text-studio-text/80"
-                        title={iv.prompt}
-                      >
-                        {iv.start_s}-{iv.end_s}s
-                      </span>
-                    ))}
-                  </div>
-                  <button
-                    type="button"
-                    data-testid={`regen-shot-${shot.shot_id}`}
-                    disabled={busyShot === shot.shot_id}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleRegenerateShot(shot.shot_id);
-                    }}
-                    className="p-1 rounded bg-studio-elevated hover:bg-studio-accent text-studio-text disabled:opacity-50"
-                    title="按最新编译提示词独立重新生成此镜头"
-                  >
-                    <RefreshCw className={`w-3 h-3 ${busyShot === shot.shot_id ? "animate-spin" : ""}`} />
-                  </button>
-                </div>
-              </div>
-            );
-          })
-        )}
-      </div>
-    </section>
-  );
+import React,{useEffect,useState} from "react";
+import {req} from "../api/client";
+import {action,Asset,base,isCurrent,Take} from "../api/workbench";
+import {useWorkbenchStore} from "../store/useWorkbenchStore";
+const cls="bg-studio-bg border border-studio-border rounded px-2 py-1 text-xs";
+export const TimelineDock:React.FC=()=>{
+ const s=useWorkbenchStore(); const pid=s.activeProjectId;
+ const [takes,setTakes]=useState<Take[]>([]),[selection,setSelection]=useState<Record<string,string>>({});
+ const [busy,setBusy]=useState(""),[download,setDownload]=useState("");
+ const [order,setOrder]=useState<string[]>([]),[trims,setTrims]=useState<Record<string,{in_s:number;out_s:number}>>({});
+ const [options,setOptions]=useState(false),[music,setMusic]=useState<Asset[]>([]),[musicId,setMusicId]=useState("");
+ const [gain,setGain]=useState(.6),[original,setOriginal]=useState(1),[musicIn,setMusicIn]=useState(0),[musicOut,setMusicOut]=useState(0),[musicStart,setMusicStart]=useState(0),[fadeIn,setFadeIn]=useState(.3),[fadeOut,setFadeOut]=useState(.5),[subtitles,setSubtitles]=useState("");
+ const [aspect,setAspect]=useState("16:9"),[enhancement,setEnhancement]=useState("ai"),[transition,setTransition]=useState("cut");
+ const [impacted,setImpacted]=useState<Record<string,unknown>>({});
+ const shots=s.promptTimeline?.state.shots || [];const fps=s.promptTimeline?.fps || 24;
+ const refresh=async()=>{if(!pid)return;const data=await req<{takes:Take[];selection:Record<string,string>;impacted:Record<string,unknown>}>(`${base(pid)}/takes`);if(isCurrent(pid)){setTakes(data.takes || []);setSelection(data.selection || {});setImpacted(data.impacted || {});}};
+ useEffect(()=>{setDownload("");setMusicId("");setMusic([]);setTakes([]);setSelection({});setTrims({});if(pid)refresh().catch(()=>{});},[pid,shots.map(x=>x.shot_id).join(",")]);
+ useEffect(()=>{setOrder(old=>[...old.filter(id=>shots.some(x=>x.shot_id===id)),...shots.filter(x=>!old.includes(x.shot_id)).map(x=>x.shot_id)]);},[shots.map(x=>x.shot_id).join(",")]);
+ useEffect(()=>{if(!pid)return;let cancelled=false;req<any>(`${base(pid)}/edit`).then(e=>{if(cancelled || !isCurrent(pid))return;if(e.clips?.length){setOrder(e.clips.map((x:any)=>x.shot_id));setTrims(Object.fromEntries(e.clips.map((x:any)=>[x.shot_id,{in_s:x.in_s,out_s:x.out_s}])));}setMusicId(e.music_id || "");setGain(e.music_gain ?? .6);setOriginal(e.original_gain ?? 1);setMusicIn(e.music_in_s || 0);setMusicOut(e.music_out_s || 0);setMusicStart(e.music_start_s || 0);setFadeIn(e.fade_in_s ?? .3);setFadeOut(e.fade_out_s ?? .5);setSubtitles(e.subtitles || "");setAspect(e.aspect || "16:9");setEnhancement(e.enhancement || "ai");setTransition(e.transition || "cut");}).catch(()=>{});return()=>{cancelled=true;};},[pid,shots.map(x=>x.shot_id+":"+x.duration_s).join(",")]);
+ const run=async(id:string,kind:string)=>{
+  if(!pid)return;setBusy(`${id}:${kind}`);
+  try{const result=await action(pid,"/render",{shot_id:id,kind},j=>{if(isCurrent(pid))s.setField("statusBanner",`${id} ${kind} · ${j.status}，等待真实模型产物`);});
+   if(isCurrent(pid)){await refresh();if(kind==="video")s.setField("previewUrl",result.url);s.setField("statusBanner",`${id} ${kind} 推理及解码校验完成。请继续检查内容质量。`);}
+  }catch(e){if(isCurrent(pid))s.setField("statusBanner",`真实生成未完成 · ${String(e)}`);}finally{setBusy("");}
+ };
+ const choose=async(t:Take)=>{await req(`${base(pid)}/selection`,{method:"PUT",body:JSON.stringify({take_id:t.take_id})});if(isCurrent(pid)){await refresh();if(t.kind==="video")s.setField("previewUrl",t.url);}};
+ const showOptions=async()=>{setOptions(!options);if(pid){const assets=await req<Asset[]>(`${base(pid)}/assets`);if(isCurrent(pid)){setMusic(assets.filter(a=>a.kind==="music"));const adopted=assets.find(a=>a.kind==="music" && a.bindings.length);if(adopted && !musicId)setMusicId(adopted.id);}}};
+ const settings=()=>({clips:order.map(id=>({shot_id:id,take_id:selection[id+":video"] || "",in_s:trims[id]?.in_s || 0,out_s:trims[id]?.out_s || shots.find(x=>x.shot_id===id)?.duration_s})),profile:s.qualityTier,music_id:musicId,music_gain:gain,original_gain:original,music_in_s:musicIn,music_out_s:musicOut || null,music_start_s:musicStart,fade_in_s:fadeIn,fade_out_s:fadeOut,subtitles,aspect,enhancement,transition});
+ const saveTimeline=async()=>{if(!pid)return;try{await req(`${base(pid)}/edit`,{method:"PUT",body:JSON.stringify(settings())});if(isCurrent(pid))s.setField("statusBanner","镜头顺序、入出点、转场与音轨设置已保存至当前项目");}catch(e){if(isCurrent(pid))s.setField("statusBanner",String(e));}};
+ const exportMaster=async()=>{
+  if(!pid)return;setBusy("export");
+  try{const result=await action(pid,"/export",settings(),j=>{if(isCurrent(pid))s.setField("statusBanner",`成片导出 ${j.status}，正在依据采用版本编码、混音和质量检查`);});
+   if(isCurrent(pid)){s.setField("previewUrl",result.preview_url);setDownload(result.download_url);s.setField("statusBanner",`成片解码校验通过 · ${result.quality.quality.width}×${result.quality.quality.height} · ${result.quality.quality.duration_s}s。内容验收仍需人工确认。`);}
+  }catch(e){if(isCurrent(pid))s.setField("statusBanner",`导出未完成 · ${String(e)}`);}finally{setBusy("");}
+ };
+ const move=(i:number,d:number)=>{const next=[...order];const j=i+d;if(j<0 || j>=next.length)return;[next[i],next[j]]=[next[j],next[i]];setOrder(next);};
+ const numeric=(label:string,value:number,onChange:(n:number)=>void)=><label className="text-xs flex flex-col gap-1">{label}<input type="number" aria-label={label} min={0} step={.1} className={cls+" w-24"} value={value} onChange={e=>onChange(Number(e.target.value))}/></label>;
+ return <section aria-label="专业提示词多轨时间轴" className="max-h-[46vh] min-h-52 overflow-y-auto border-t border-studio-border bg-studio-panel shrink-0 p-2 space-y-2">
+  <header className="flex gap-2 items-center text-xs"><b>时间轴</b><span>F{s.selectedFrame} · {(s.selectedFrame/fps).toFixed(2)}s · {fps}fps</span><input className="flex-1 min-w-10" type="range" aria-label="逐帧时间轴定位" min={0} max={Math.max(0,shots.reduce((a,x)=>a+x.frame_count,0)-1)} value={s.selectedFrame} onChange={e=>{const f=Number(e.target.value);s.setSelectedFrame(f);const shot=shots.find(x=>f>=x.start_frame&&f<=x.end_frame);if(shot)s.setSelectedShotId(shot.shot_id);}}/><button className={cls} disabled={!pid} onClick={saveTimeline}>保存时间轴</button><button className={cls} onClick={showOptions}>配乐与导出设置</button><button className={cls} data-testid="export-master-btn" disabled={!!busy || !pid} onClick={exportMaster}>{busy==="export"?"真实导出中…":"合成完整成片"}</button>{download && <a className={cls} data-testid="download-master-link" href={download} download>下载成片</a>}</header>
+  <p className="text-[10px] text-studio-muted">镜头文本原生生效范围为整镜。帧规划和时间区间会编入整镜文本条件，无法保证精确到指定帧。重做关键帧后需重做视频才进入成片。</p>
+  <div className="flex gap-2 overflow-x-auto">{!shots.length?<p className="text-xs text-studio-muted p-4">尚无正式时间轴。先完成导演分镜或采用授权剪辑素材。</p>:order.map((id,index)=>{const shot=shots.find(x=>x.shot_id===id);if(!shot)return null;const versions=takes.filter(t=>t.shot_id===id && t.kind==="video");const keyframes=takes.filter(t=>t.shot_id===id && t.kind==="keyframe");const frame=keyframes.find(t=>t.take_id===selection[id+":keyframe"]);return <article key={id} className={`min-w-64 max-w-72 rounded border p-2 space-y-1 text-xs ${s.selectedShotId===id?"border-studio-accent":"border-studio-border"}`} onClick={()=>{s.setSelectedShotId(id);s.setSelectedFrame(shot.start_frame);}}><header className="flex justify-between"><b>{index+1}. {id} · {shot.duration_s}s</b><span><button title="前移镜头" onClick={()=>move(index,-1)}>↑</button> <button title="后移镜头" onClick={()=>move(index,1)}>↓</button></span></header>{!!impacted[id] && <p className="text-studio-amber">参考资产已变化，请检查并独立重做此镜头</p>}<p className="truncate" title={shot.director_note}>{shot.director_note}</p><div className="flex gap-1 items-center"><span>关键帧轨</span>{frame && <img src={frame.url} className="h-12"/>}<button className={cls} disabled={!!busy} onClick={()=>run(id,"keyframe")}>独立重做</button></div><select className={cls+" w-full"} aria-label={`${id}关键帧版本`} value={selection[id+":keyframe"] || ""} onChange={e=>{const take=keyframes.find(t=>t.take_id===e.target.value);if(take)choose(take);}}><option value="">尚无采用关键帧</option>{keyframes.map((t,i)=><option key={t.take_id} value={t.take_id}>关键帧 {i+1} · 提示词 v{t.prompt_version}</option>)}</select><div className="flex gap-1 items-center"><span>视频轨</span><button className={cls} data-testid={`regen-shot-${id}`} disabled={!!busy} onClick={()=>run(id,"video")}>{busy===`${id}:video`?"推理中…":"真实生成 / 重做"}</button></div><select aria-label={`${id}采用视频版本`} className={cls+" w-full"} value={selection[id+":video"] || ""} onChange={e=>{const take=versions.find(t=>t.take_id===e.target.value);if(take)choose(take);}}><option value="">尚无有效采用版本</option>{versions.map((t,i)=><option key={t.take_id} value={t.take_id}>版本 {i+1} · 提示词 {t.prompt_version ?? "授权素材"}</option>)}</select><div className="flex gap-1">{numeric("入点秒",trims[id]?.in_s || 0,n=>setTrims({...trims,[id]:{in_s:n,out_s:trims[id]?.out_s || shot.duration_s}}))}{numeric("出点秒",trims[id]?.out_s || shot.duration_s,n=>setTrims({...trims,[id]:{in_s:trims[id]?.in_s || 0,out_s:n}}))}</div><div className="text-[10px] text-studio-muted">提示词轨 · v{s.promptTimeline?.cursor_version} · {shot.intervals.length} 个可编辑区间</div><button className={cls} onClick={()=>{const t=versions.find(t=>t.take_id===selection[id+":video"]);if(t)s.setField("previewUrl",t.url);}}>预览采用镜头</button></article>;})}</div>
+  {options && <div className="border-t border-studio-border pt-2 space-y-2"><div className="flex flex-wrap gap-2 text-xs"><label>输出比例<select aria-label="输出比例" className={cls} value={aspect} onChange={e=>setAspect(e.target.value)}><option value="16:9">16∶9 横屏</option><option value="9:16">9∶16 竖屏</option><option value="1:1">1∶1 方形</option></select></label><label>高清方法<select aria-label="高清方法" className={cls} value={enhancement} onChange={e=>setEnhancement(e.target.value)}><option value="ai">实际 AI 增强</option><option value="lanczos">Lanczos 重采样（4K仍要求AI）</option></select></label><label>转场<select aria-label="转场" className={cls} value={transition} onChange={e=>setTransition(e.target.value)}><option value="cut">硬切</option><option value="fade_black">淡入淡出至黑场</option></select></label><span>编辑后点“保存时间轴”，导出也会保存。</span></div><div className="flex flex-wrap gap-2"><label className="text-xs">配乐轨<select aria-label="时间轴配乐" className={cls+" ml-2"} value={musicId} onChange={e=>setMusicId(e.target.value)}><option value="">不配乐</option>{music.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label>{numeric("音乐音量",gain,setGain)}{numeric("原声音量",original,setOriginal)}{numeric("配乐入点",musicIn,setMusicIn)}{numeric("配乐出点（0至结尾）",musicOut,setMusicOut)}{numeric("时间轴起点",musicStart,setMusicStart)}{numeric("淡入秒",fadeIn,setFadeIn)}{numeric("淡出秒",fadeOut,setFadeOut)}</div>{musicId && <div className="bg-studio-accent/20 border border-studio-accent rounded p-1 text-[10px]">音频轨 · 起于 {musicStart}s · 入点 {musicIn}s · 音量 {gain} · 淡入 {fadeIn}s / 淡出 {fadeOut}s<audio src={music.find(a=>a.id===musicId)?.url} controls className="h-8 w-full"/></div>}<textarea aria-label="成片字幕SRT" rows={2} className={cls+" w-full"} placeholder="可选 SRT 字幕，导出时实际烧录" value={subtitles} onChange={e=>setSubtitles(e.target.value)}/><p className="text-[10px] text-studio-amber">1080p / 2K 可选真实 AI 增强或重采样，4K 调用 AI 超分引擎；完整记录实际方法。全部需要最终解码及人工内容验收。</p></div>}
+ </section>;
 };

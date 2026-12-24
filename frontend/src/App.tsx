@@ -130,7 +130,7 @@ export const App: React.FC = () => {
 
       <div className="flex-1 min-h-0 flex overflow-hidden">
         {!leftCollapsed && (
-          <AssetSidebar
+          <AssetSidebar key={"assets-" + activeWorkbench + (activeSessionId || "")}
             tasks={Array.isArray(tasksData) ? tasksData : []}
             onSelectHistoryTask={(id) =>
               setField("statusBanner", `已定位历史项目 ${id}（只读保留，不覆盖当前新建草稿）`)
@@ -139,11 +139,11 @@ export const App: React.FC = () => {
         )}
 
         <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
-          <Workbenches />
-          <TimelineDock />
+          <Workbenches key={"workbench-" + activeWorkbench + (activeSessionId || "")} />
+          <TimelineDock key={"timeline-" + activeWorkbench + (activeSessionId || "")} />
         </div>
 
-        {!rightCollapsed && <PromptInspector skills={skillsData?.skills || []} />}
+        {!rightCollapsed && <PromptInspector key={"inspector-" + activeWorkbench + (activeSessionId || "")} skills={skillsData?.skills || []} />}
       </div>
 
       <footer className="h-6 px-3 border-t border-studio-border bg-studio-panel flex items-center justify-between text-[11px] font-mono text-studio-muted shrink-0">

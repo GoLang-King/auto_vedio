@@ -283,7 +283,7 @@ def _run_material(task_id: str, body: MaterialTask) -> None:
 
 
 def _serve_v114_workbench_or_legacy(legacy_file: str) -> HTMLResponse:
-    dist_index = STATIC / "dist" / "index.html"
+    dist_index = Path(os.environ.get("STORYVISION_FRONTEND_DIST", str(STATIC / "dist"))) / "index.html"
     if dist_index.is_file():
         return HTMLResponse(dist_index.read_text(encoding="utf-8"), headers={"Cache-Control": "no-cache"})
     f = STATIC / legacy_file
@@ -477,6 +477,8 @@ def list_tasks() -> list[dict]:
     if ARTIFACTS.exists():
         for d in sorted(ARTIFACTS.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True):
             if not d.is_dir() or d.name.startswith("_") or (d / "material_request.json").is_file():
+                continue
+            if not any((d / marker).is_file() for marker in ("input/request.json", "input/studio.json", "logs/production_report.json", "revision.json")):
                 continue
             rep = _read_json(d / "logs" / "production_report.json") or {}
             rev = _read_json(d / "revision.json") or {}
@@ -732,8 +734,10 @@ from fastapi.staticfiles import StaticFiles
 from storyvision.api.v114 import router as v114_router  # noqa: E402
 
 app.include_router(v114_router)
+from storyvision.api.workbench_runtime import router as workbench_router
+app.include_router(workbench_router)
 
-_DIST_DIR = STATIC / "dist"
+_DIST_DIR = Path(os.environ.get("STORYVISION_FRONTEND_DIST", str(STATIC / "dist")))
 if (_DIST_DIR / "assets").is_dir():
     app.mount("/assets", StaticFiles(directory=str(_DIST_DIR / "assets")), name="v114_root_assets")
     app.mount("/app/assets", StaticFiles(directory=str(_DIST_DIR / "assets")), name="v114_assets")

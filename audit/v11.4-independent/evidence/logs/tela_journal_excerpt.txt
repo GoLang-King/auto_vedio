@@ -1,0 +1,187 @@
+--- GPU offload model directory ---
+CUDA_VISIBLE_DEVICES=GPU-c05003a6-2247-ea47-e5f6-3199cf238248
+TELA_MODELS=/home/user/.tela/models
+STORYVISION_TELA_BIN=/home/user/.local/bin/tela
+--- Tela user service recent journal ---
+Dec 23 17:38:27 user-Legion-Y7000-IRX9 tela[1990539]: render · render · 3.0 s at 0.86 MP · 51.0 s (DiT 40.8 · encode 7.4 · decode 0.1 · other 2.8) · 16.8 s per output second · vae SolH3DWDHead
+Dec 23 17:38:27 user-Legion-Y7000-IRX9 tela[1990539]: [tela:perf] qkv_chunk=OFF(rows<=32k) quant_norm=ON attn_gate=ON mlp_gate=ON swiglu_quant=ON cuda_graph=OFF(streamed_blocks) pdl=OFF(sm<90) text_evictions=1 streamed_blocks=41/50 load=0.03s enc=7.36s dit=40.77s vae=0.07s total=50.98s peak_vram=4.47GiB vram_plan=resident=9/50,ring=block,qkv_chunk=0,head_groups=1,branch_stream=off,peak_mib=6685
+Dec 23 17:38:27 user-Legion-Y7000-IRX9 tela[1990539]: [tela:perf:warn] cuda_graph=OFF(streamed_blocks); text_evictions=1 (text_encoder evicted after encode_prompt)
+Dec 23 17:38:29 user-Legion-Y7000-IRX9 tela[1990539]: model checkpoint=/home/user/.tela/models/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors [path]
+Dec 23 17:38:29 user-Legion-Y7000-IRX9 tela[1990539]: model text_encoder=/home/user/.tela/models/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors [explicit]
+Dec 23 17:38:29 user-Legion-Y7000-IRX9 tela[1990539]: model video_vae_decode=/home/user/.tela/models/vae/minimax_h3_video_vae_int8_convrot.safetensors [explicit]
+Dec 23 17:38:29 user-Legion-Y7000-IRX9 tela[1990539]: model audio_vae=/home/user/.tela/models/vae/minimax_h3_audio_vae_fp32.safetensors [explicit]
+Dec 23 17:38:29 user-Legion-Y7000-IRX9 tela[1990539]: model dwd_adapter=/home/user/.tela/models/loras/pi_h3_1_5_2step_dwd_adapter_int8_convrot.safetensors [explicit]
+Dec 23 17:39:18 user-Legion-Y7000-IRX9 tela[1990539]: dwd_head loaded SolH3DWDHead layers=8 format=int8_convrot weights_mib=612.9
+Dec 23 17:39:20 user-Legion-Y7000-IRX9 tela[1990539]: render · render · 3.0 s at 0.86 MP · 50.8 s (DiT 40.8 · encode 7.2 · decode 0.1 · other 2.7) · 16.7 s per output second · vae SolH3DWDHead
+Dec 23 17:39:20 user-Legion-Y7000-IRX9 tela[1990539]: [tela:perf] qkv_chunk=OFF(rows<=32k) quant_norm=ON attn_gate=ON mlp_gate=ON swiglu_quant=ON cuda_graph=OFF(streamed_blocks) pdl=OFF(sm<90) text_evictions=1 streamed_blocks=41/50 load=0.03s enc=7.25s dit=40.81s vae=0.07s total=50.84s peak_vram=4.47GiB vram_plan=resident=9/50,ring=block,qkv_chunk=0,head_groups=1,branch_stream=off,peak_mib=6686
+Dec 23 17:39:20 user-Legion-Y7000-IRX9 tela[1990539]: [tela:perf:warn] cuda_graph=OFF(streamed_blocks); text_evictions=1 (text_encoder evicted after encode_prompt)
+Dec 23 17:39:21 user-Legion-Y7000-IRX9 tela[1990539]: model checkpoint=/home/user/.tela/models/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors [path]
+Dec 23 17:39:21 user-Legion-Y7000-IRX9 tela[1990539]: model text_encoder=/home/user/.tela/models/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors [explicit]
+Dec 23 17:39:21 user-Legion-Y7000-IRX9 tela[1990539]: model video_vae_decode=/home/user/.tela/models/vae/minimax_h3_video_vae_int8_convrot.safetensors [explicit]
+Dec 23 17:39:21 user-Legion-Y7000-IRX9 tela[1990539]: model audio_vae=/home/user/.tela/models/vae/minimax_h3_audio_vae_fp32.safetensors [explicit]
+Dec 23 17:39:21 user-Legion-Y7000-IRX9 tela[1990539]: model dwd_adapter=/home/user/.tela/models/loras/pi_h3_1_5_2step_dwd_adapter_int8_convrot.safetensors [explicit]
+Dec 23 17:40:10 user-Legion-Y7000-IRX9 tela[1990539]: dwd_head loaded SolH3DWDHead layers=8 format=int8_convrot weights_mib=612.9
+Dec 23 17:40:12 user-Legion-Y7000-IRX9 tela[1990539]: render · render · 3.0 s at 0.86 MP · 51.0 s (DiT 40.9 · encode 7.2 · decode 0.1 · other 2.7) · 16.8 s per output second · vae SolH3DWDHead
+Dec 23 17:40:12 user-Legion-Y7000-IRX9 tela[1990539]: [tela:perf] qkv_chunk=OFF(rows<=32k) quant_norm=ON attn_gate=ON mlp_gate=ON swiglu_quant=ON cuda_graph=OFF(streamed_blocks) pdl=OFF(sm<90) text_evictions=1 streamed_blocks=41/50 load=0.02s enc=7.25s dit=40.91s vae=0.07s total=50.96s peak_vram=4.47GiB vram_plan=resident=9/50,ring=block,qkv_chunk=0,head_groups=1,branch_stream=off,peak_mib=6685
+Dec 23 17:40:12 user-Legion-Y7000-IRX9 tela[1990539]: [tela:perf:warn] cuda_graph=OFF(streamed_blocks); text_evictions=1 (text_encoder evicted after encode_prompt)
+Dec 23 17:40:14 user-Legion-Y7000-IRX9 tela[1990539]: model checkpoint=/home/user/.tela/models/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors [path]
+Dec 23 17:40:14 user-Legion-Y7000-IRX9 tela[1990539]: model text_encoder=/home/user/.tela/models/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors [explicit]
+Dec 23 17:40:14 user-Legion-Y7000-IRX9 tela[1990539]: model video_vae_decode=/home/user/.tela/models/vae/minimax_h3_video_vae_int8_convrot.safetensors [explicit]
+Dec 23 17:40:14 user-Legion-Y7000-IRX9 tela[1990539]: model audio_vae=/home/user/.tela/models/vae/minimax_h3_audio_vae_fp32.safetensors [explicit]
+Dec 23 17:40:14 user-Legion-Y7000-IRX9 tela[1990539]: model dwd_adapter=/home/user/.tela/models/loras/pi_h3_1_5_2step_dwd_adapter_int8_convrot.safetensors [explicit]
+Dec 23 17:41:03 user-Legion-Y7000-IRX9 tela[1990539]: dwd_head loaded SolH3DWDHead layers=8 format=int8_convrot weights_mib=612.9
+Dec 23 17:41:05 user-Legion-Y7000-IRX9 tela[1990539]: render · render · 3.0 s at 0.86 MP · 51.0 s (DiT 40.9 · encode 7.3 · decode 0.1 · other 2.7) · 16.8 s per output second · vae SolH3DWDHead
+Dec 23 17:41:05 user-Legion-Y7000-IRX9 tela[1990539]: [tela:perf] qkv_chunk=OFF(rows<=32k) quant_norm=ON attn_gate=ON mlp_gate=ON swiglu_quant=ON cuda_graph=OFF(streamed_blocks) pdl=OFF(sm<90) text_evictions=1 streamed_blocks=41/50 load=0.03s enc=7.29s dit=40.89s vae=0.07s total=50.98s peak_vram=4.47GiB vram_plan=resident=9/50,ring=block,qkv_chunk=0,head_groups=1,branch_stream=off,peak_mib=6685
+Dec 23 17:41:05 user-Legion-Y7000-IRX9 tela[1990539]: [tela:perf:warn] cuda_graph=OFF(streamed_blocks); text_evictions=1 (text_encoder evicted after encode_prompt)
+Dec 23 17:41:08 user-Legion-Y7000-IRX9 tela[1990539]: model checkpoint=/home/user/.tela/models/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors [path]
+Dec 23 17:41:08 user-Legion-Y7000-IRX9 tela[1990539]: model text_encoder=/home/user/.tela/models/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors [explicit]
+Dec 23 17:41:08 user-Legion-Y7000-IRX9 tela[1990539]: model video_vae_decode=/home/user/.tela/models/vae/minimax_h3_video_vae_int8_convrot.safetensors [explicit]
+Dec 23 17:41:08 user-Legion-Y7000-IRX9 tela[1990539]: model audio_vae=/home/user/.tela/models/vae/minimax_h3_audio_vae_fp32.safetensors [explicit]
+Dec 23 17:41:08 user-Legion-Y7000-IRX9 tela[1990539]: model dwd_adapter=/home/user/.tela/models/loras/pi_h3_1_5_2step_dwd_adapter_int8_convrot.safetensors [explicit]
+Dec 23 17:41:57 user-Legion-Y7000-IRX9 tela[1990539]: dwd_head loaded SolH3DWDHead layers=8 format=int8_convrot weights_mib=612.9
+Dec 23 17:41:59 user-Legion-Y7000-IRX9 tela[1990539]: render · render · 3.0 s at 0.86 MP · 51.2 s (DiT 40.9 · encode 7.5 · decode 0.1 · other 2.8) · 16.8 s per output second · vae SolH3DWDHead
+Dec 23 17:41:59 user-Legion-Y7000-IRX9 tela[1990539]: [tela:perf] qkv_chunk=OFF(rows<=32k) quant_norm=ON attn_gate=ON mlp_gate=ON swiglu_quant=ON cuda_graph=OFF(streamed_blocks) pdl=OFF(sm<90) text_evictions=1 streamed_blocks=41/50 load=0.02s enc=7.46s dit=40.94s vae=0.07s total=51.23s peak_vram=4.47GiB vram_plan=resident=9/50,ring=block,qkv_chunk=0,head_groups=1,branch_stream=off,peak_mib=6685
+Dec 23 17:41:59 user-Legion-Y7000-IRX9 tela[1990539]: [tela:perf:warn] cuda_graph=OFF(streamed_blocks); text_evictions=1 (text_encoder evicted after encode_prompt)
+Dec 23 17:42:01 user-Legion-Y7000-IRX9 tela[1990539]: model checkpoint=/home/user/.tela/models/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors [path]
+Dec 23 17:42:01 user-Legion-Y7000-IRX9 tela[1990539]: model text_encoder=/home/user/.tela/models/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors [explicit]
+Dec 23 17:42:01 user-Legion-Y7000-IRX9 tela[1990539]: model video_vae_decode=/home/user/.tela/models/vae/minimax_h3_video_vae_int8_convrot.safetensors [explicit]
+Dec 23 17:42:01 user-Legion-Y7000-IRX9 tela[1990539]: model audio_vae=/home/user/.tela/models/vae/minimax_h3_audio_vae_fp32.safetensors [explicit]
+Dec 23 17:42:01 user-Legion-Y7000-IRX9 tela[1990539]: model dwd_adapter=/home/user/.tela/models/loras/pi_h3_1_5_2step_dwd_adapter_int8_convrot.safetensors [explicit]
+Dec 23 17:42:50 user-Legion-Y7000-IRX9 tela[1990539]: dwd_head loaded SolH3DWDHead layers=8 format=int8_convrot weights_mib=612.9
+Dec 23 17:42:52 user-Legion-Y7000-IRX9 tela[1990539]: render · render · 3.0 s at 0.86 MP · 51.0 s (DiT 40.9 · encode 7.3 · decode 0.1 · other 2.7) · 16.8 s per output second · vae SolH3DWDHead
+Dec 23 17:42:52 user-Legion-Y7000-IRX9 tela[1990539]: [tela:perf] qkv_chunk=OFF(rows<=32k) quant_norm=ON attn_gate=ON mlp_gate=ON swiglu_quant=ON cuda_graph=OFF(streamed_blocks) pdl=OFF(sm<90) text_evictions=1 streamed_blocks=41/50 load=0.02s enc=7.29s dit=40.89s vae=0.07s total=50.99s peak_vram=4.47GiB vram_plan=resident=9/50,ring=block,qkv_chunk=0,head_groups=1,branch_stream=off,peak_mib=6685
+Dec 23 17:42:52 user-Legion-Y7000-IRX9 tela[1990539]: [tela:perf:warn] cuda_graph=OFF(streamed_blocks); text_evictions=1 (text_encoder evicted after encode_prompt)
+Dec 23 17:42:54 user-Legion-Y7000-IRX9 tela[1990539]: model checkpoint=/home/user/.tela/models/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors [path]
+Dec 23 17:42:54 user-Legion-Y7000-IRX9 tela[1990539]: model text_encoder=/home/user/.tela/models/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors [explicit]
+Dec 23 17:42:54 user-Legion-Y7000-IRX9 tela[1990539]: model video_vae_decode=/home/user/.tela/models/vae/minimax_h3_video_vae_int8_convrot.safetensors [explicit]
+Dec 23 17:42:54 user-Legion-Y7000-IRX9 tela[1990539]: model audio_vae=/home/user/.tela/models/vae/minimax_h3_audio_vae_fp32.safetensors [explicit]
+Dec 23 17:42:54 user-Legion-Y7000-IRX9 tela[1990539]: model dwd_adapter=/home/user/.tela/models/loras/pi_h3_1_5_2step_dwd_adapter_int8_convrot.safetensors [explicit]
+Dec 23 17:43:44 user-Legion-Y7000-IRX9 tela[1990539]: dwd_head loaded SolH3DWDHead layers=8 format=int8_convrot weights_mib=612.9
+Dec 23 17:43:46 user-Legion-Y7000-IRX9 tela[1990539]: render · render · 3.0 s at 0.86 MP · 51.2 s (DiT 41.0 · encode 7.3 · decode 0.1 · other 2.8) · 16.8 s per output second · vae SolH3DWDHead
+Dec 23 17:43:46 user-Legion-Y7000-IRX9 tela[1990539]: [tela:perf] qkv_chunk=OFF(rows<=32k) quant_norm=ON attn_gate=ON mlp_gate=ON swiglu_quant=ON cuda_graph=OFF(streamed_blocks) pdl=OFF(sm<90) text_evictions=1 streamed_blocks=41/50 load=0.02s enc=7.33s dit=40.97s vae=0.07s total=51.15s peak_vram=4.47GiB vram_plan=resident=9/50,ring=block,qkv_chunk=0,head_groups=1,branch_stream=off,peak_mib=6685
+Dec 23 17:43:46 user-Legion-Y7000-IRX9 tela[1990539]: [tela:perf:warn] cuda_graph=OFF(streamed_blocks); text_evictions=1 (text_encoder evicted after encode_prompt)
+Dec 23 17:43:47 user-Legion-Y7000-IRX9 tela[1990539]: model checkpoint=/home/user/.tela/models/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors [path]
+Dec 23 17:43:47 user-Legion-Y7000-IRX9 tela[1990539]: model text_encoder=/home/user/.tela/models/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors [explicit]
+Dec 23 17:43:47 user-Legion-Y7000-IRX9 tela[1990539]: model video_vae_decode=/home/user/.tela/models/vae/minimax_h3_video_vae_int8_convrot.safetensors [explicit]
+Dec 23 17:43:47 user-Legion-Y7000-IRX9 tela[1990539]: model audio_vae=/home/user/.tela/models/vae/minimax_h3_audio_vae_fp32.safetensors [explicit]
+Dec 23 17:43:47 user-Legion-Y7000-IRX9 tela[1990539]: model dwd_adapter=/home/user/.tela/models/loras/pi_h3_1_5_2step_dwd_adapter_int8_convrot.safetensors [explicit]
+Dec 23 17:44:36 user-Legion-Y7000-IRX9 tela[1990539]: dwd_head loaded SolH3DWDHead layers=8 format=int8_convrot weights_mib=612.9
+Dec 23 17:44:38 user-Legion-Y7000-IRX9 tela[1990539]: render · render · 3.0 s at 0.86 MP · 51.2 s (DiT 41.0 · encode 7.3 · decode 0.1 · other 2.8) · 16.8 s per output second · vae SolH3DWDHead
+Dec 23 17:44:38 user-Legion-Y7000-IRX9 tela[1990539]: [tela:perf] qkv_chunk=OFF(rows<=32k) quant_norm=ON attn_gate=ON mlp_gate=ON swiglu_quant=ON cuda_graph=OFF(streamed_blocks) pdl=OFF(sm<90) text_evictions=1 streamed_blocks=41/50 load=0.02s enc=7.28s dit=41.02s vae=0.07s total=51.19s peak_vram=4.47GiB vram_plan=resident=9/50,ring=block,qkv_chunk=0,head_groups=1,branch_stream=off,peak_mib=6686
+Dec 23 17:44:38 user-Legion-Y7000-IRX9 tela[1990539]: [tela:perf:warn] cuda_graph=OFF(streamed_blocks); text_evictions=1 (text_encoder evicted after encode_prompt)
+Dec 23 17:44:39 user-Legion-Y7000-IRX9 tela[1990539]: model checkpoint=/home/user/.tela/models/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors [path]
+Dec 23 17:44:39 user-Legion-Y7000-IRX9 tela[1990539]: model text_encoder=/home/user/.tela/models/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors [explicit]
+Dec 23 17:44:39 user-Legion-Y7000-IRX9 tela[1990539]: model video_vae_decode=/home/user/.tela/models/vae/minimax_h3_video_vae_int8_convrot.safetensors [explicit]
+Dec 23 17:44:39 user-Legion-Y7000-IRX9 tela[1990539]: model audio_vae=/home/user/.tela/models/vae/minimax_h3_audio_vae_fp32.safetensors [explicit]
+Dec 23 17:44:39 user-Legion-Y7000-IRX9 tela[1990539]: model dwd_adapter=/home/user/.tela/models/loras/pi_h3_1_5_2step_dwd_adapter_int8_convrot.safetensors [explicit]
+Dec 23 17:45:28 user-Legion-Y7000-IRX9 tela[1990539]: dwd_head loaded SolH3DWDHead layers=8 format=int8_convrot weights_mib=612.9
+Dec 23 17:45:30 user-Legion-Y7000-IRX9 tela[1990539]: render · render · 3.0 s at 0.86 MP · 51.2 s (DiT 41.0 · encode 7.3 · decode 0.1 · other 2.8) · 16.8 s per output second · vae SolH3DWDHead
+Dec 23 17:45:30 user-Legion-Y7000-IRX9 tela[1990539]: [tela:perf] qkv_chunk=OFF(rows<=32k) quant_norm=ON attn_gate=ON mlp_gate=ON swiglu_quant=ON cuda_graph=OFF(streamed_blocks) pdl=OFF(sm<90) text_evictions=1 streamed_blocks=41/50 load=0.02s enc=7.30s dit=40.99s vae=0.07s total=51.15s peak_vram=4.47GiB vram_plan=resident=9/50,ring=block,qkv_chunk=0,head_groups=1,branch_stream=off,peak_mib=6685
+Dec 23 17:45:30 user-Legion-Y7000-IRX9 tela[1990539]: [tela:perf:warn] cuda_graph=OFF(streamed_blocks); text_evictions=1 (text_encoder evicted after encode_prompt)
+Dec 23 17:45:31 user-Legion-Y7000-IRX9 tela[1990539]: model checkpoint=/home/user/.tela/models/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors [path]
+Dec 23 17:45:31 user-Legion-Y7000-IRX9 tela[1990539]: model text_encoder=/home/user/.tela/models/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors [explicit]
+Dec 23 17:45:31 user-Legion-Y7000-IRX9 tela[1990539]: model video_vae_decode=/home/user/.tela/models/vae/minimax_h3_video_vae_int8_convrot.safetensors [explicit]
+Dec 23 17:45:31 user-Legion-Y7000-IRX9 tela[1990539]: model audio_vae=/home/user/.tela/models/vae/minimax_h3_audio_vae_fp32.safetensors [explicit]
+Dec 23 17:45:31 user-Legion-Y7000-IRX9 tela[1990539]: model dwd_adapter=/home/user/.tela/models/loras/pi_h3_1_5_2step_dwd_adapter_int8_convrot.safetensors [explicit]
+Dec 23 17:46:21 user-Legion-Y7000-IRX9 tela[1990539]: dwd_head loaded SolH3DWDHead layers=8 format=int8_convrot weights_mib=612.9
+Dec 23 17:46:23 user-Legion-Y7000-IRX9 tela[1990539]: render · render · 3.0 s at 0.86 MP · 51.2 s (DiT 41.0 · encode 7.3 · decode 0.1 · other 2.8) · 16.8 s per output second · vae SolH3DWDHead
+Dec 23 17:46:23 user-Legion-Y7000-IRX9 tela[1990539]: [tela:perf] qkv_chunk=OFF(rows<=32k) quant_norm=ON attn_gate=ON mlp_gate=ON swiglu_quant=ON cuda_graph=OFF(streamed_blocks) pdl=OFF(sm<90) text_evictions=1 streamed_blocks=41/50 load=0.02s enc=7.31s dit=40.99s vae=0.08s total=51.17s peak_vram=4.47GiB vram_plan=resident=9/50,ring=block,qkv_chunk=0,head_groups=1,branch_stream=off,peak_mib=6685
+Dec 23 17:46:23 user-Legion-Y7000-IRX9 tela[1990539]: [tela:perf:warn] cuda_graph=OFF(streamed_blocks); text_evictions=1 (text_encoder evicted after encode_prompt)
+Dec 23 18:01:07 user-Legion-Y7000-IRX9 tela[1990539]: model checkpoint=/home/user/.tela/models/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors [path]
+Dec 23 18:01:07 user-Legion-Y7000-IRX9 tela[1990539]: model text_encoder=/home/user/.tela/models/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors [explicit]
+Dec 23 18:01:07 user-Legion-Y7000-IRX9 tela[1990539]: model video_vae_decode=/home/user/.tela/models/vae/minimax_h3_video_vae_int8_convrot.safetensors [explicit]
+Dec 23 18:01:07 user-Legion-Y7000-IRX9 tela[1990539]: model audio_vae=/home/user/.tela/models/vae/minimax_h3_audio_vae_fp32.safetensors [explicit]
+Dec 23 18:01:07 user-Legion-Y7000-IRX9 tela[1990539]: model dwd_adapter=/home/user/.tela/models/loras/pi_h3_1_5_2step_dwd_adapter_int8_convrot.safetensors [explicit]
+Dec 23 18:01:57 user-Legion-Y7000-IRX9 tela[1990539]: dwd_head loaded SolH3DWDHead layers=8 format=int8_convrot weights_mib=612.9
+Dec 23 18:01:59 user-Legion-Y7000-IRX9 tela[1990539]: render · render · 3.0 s at 0.86 MP · 51.7 s (DiT 40.3 · encode 7.4 · decode 0.1 · other 3.9) · 17.0 s per output second · vae SolH3DWDHead
+Dec 23 18:01:59 user-Legion-Y7000-IRX9 tela[1990539]: [tela:perf] qkv_chunk=OFF(rows<=32k) quant_norm=ON attn_gate=ON mlp_gate=ON swiglu_quant=ON cuda_graph=OFF(streamed_blocks) pdl=OFF(sm<90) text_evictions=1 streamed_blocks=41/50 load=0.75s enc=7.39s dit=40.32s vae=0.07s total=51.71s peak_vram=4.47GiB vram_plan=resident=9/50,ring=block,qkv_chunk=0,head_groups=1,branch_stream=off,peak_mib=6687
+Dec 23 18:01:59 user-Legion-Y7000-IRX9 tela[1990539]: [tela:perf:warn] cuda_graph=OFF(streamed_blocks); text_evictions=1 (text_encoder evicted after encode_prompt)
+Dec 23 18:03:39 user-Legion-Y7000-IRX9 tela[1990539]: model checkpoint=/home/user/.tela/models/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors [path]
+Dec 23 18:03:39 user-Legion-Y7000-IRX9 tela[1990539]: model text_encoder=/home/user/.tela/models/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors [explicit]
+Dec 23 18:03:39 user-Legion-Y7000-IRX9 tela[1990539]: model video_vae_decode=/home/user/.tela/models/vae/minimax_h3_video_vae_int8_convrot.safetensors [explicit]
+Dec 23 18:03:39 user-Legion-Y7000-IRX9 tela[1990539]: model audio_vae=/home/user/.tela/models/vae/minimax_h3_audio_vae_fp32.safetensors [explicit]
+Dec 23 18:03:39 user-Legion-Y7000-IRX9 tela[1990539]: model dwd_adapter=/home/user/.tela/models/loras/pi_h3_1_5_2step_dwd_adapter_int8_convrot.safetensors [explicit]
+Dec 23 18:04:29 user-Legion-Y7000-IRX9 tela[1990539]: dwd_head loaded SolH3DWDHead layers=8 format=int8_convrot weights_mib=612.9
+Dec 23 18:04:31 user-Legion-Y7000-IRX9 tela[1990539]: render · render · 3.0 s at 0.86 MP · 51.5 s (DiT 40.8 · encode 7.2 · decode 0.1 · other 3.4) · 16.9 s per output second · vae SolH3DWDHead
+Dec 23 18:04:31 user-Legion-Y7000-IRX9 tela[1990539]: [tela:perf] qkv_chunk=OFF(rows<=32k) quant_norm=ON attn_gate=ON mlp_gate=ON swiglu_quant=ON cuda_graph=OFF(streamed_blocks) pdl=OFF(sm<90) text_evictions=1 streamed_blocks=41/50 load=0.72s enc=7.24s dit=40.80s vae=0.07s total=51.52s peak_vram=4.47GiB vram_plan=resident=9/50,ring=block,qkv_chunk=0,head_groups=1,branch_stream=off,peak_mib=6687
+Dec 23 18:04:31 user-Legion-Y7000-IRX9 tela[1990539]: [tela:perf:warn] cuda_graph=OFF(streamed_blocks); text_evictions=1 (text_encoder evicted after encode_prompt)
+Dec 23 18:05:16 user-Legion-Y7000-IRX9 tela[1990539]: model checkpoint=/home/user/.tela/models/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors [path]
+Dec 23 18:05:16 user-Legion-Y7000-IRX9 tela[1990539]: model text_encoder=/home/user/.tela/models/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors [explicit]
+Dec 23 18:05:16 user-Legion-Y7000-IRX9 tela[1990539]: model video_vae_decode=/home/user/.tela/models/vae/minimax_h3_video_vae_int8_convrot.safetensors [explicit]
+Dec 23 18:05:16 user-Legion-Y7000-IRX9 tela[1990539]: model audio_vae=/home/user/.tela/models/vae/minimax_h3_audio_vae_fp32.safetensors [explicit]
+Dec 23 18:05:16 user-Legion-Y7000-IRX9 tela[1990539]: model dwd_adapter=/home/user/.tela/models/loras/pi_h3_1_5_2step_dwd_adapter_int8_convrot.safetensors [explicit]
+Dec 23 18:06:05 user-Legion-Y7000-IRX9 tela[1990539]: dwd_head loaded SolH3DWDHead layers=8 format=int8_convrot weights_mib=612.9
+Dec 23 18:06:07 user-Legion-Y7000-IRX9 tela[1990539]: render · render · 3.0 s at 0.86 MP · 51.8 s (DiT 40.7 · encode 7.5 · decode 0.1 · other 3.5) · 17.0 s per output second · vae SolH3DWDHead
+Dec 23 18:06:07 user-Legion-Y7000-IRX9 tela[1990539]: [tela:perf] qkv_chunk=OFF(rows<=32k) quant_norm=ON attn_gate=ON mlp_gate=ON swiglu_quant=ON cuda_graph=OFF(streamed_blocks) pdl=OFF(sm<90) text_evictions=1 streamed_blocks=41/50 load=0.73s enc=7.54s dit=40.75s vae=0.07s total=51.83s peak_vram=4.47GiB vram_plan=resident=9/50,ring=block,qkv_chunk=0,head_groups=1,branch_stream=off,peak_mib=6687
+Dec 23 18:06:07 user-Legion-Y7000-IRX9 tela[1990539]: [tela:perf:warn] cuda_graph=OFF(streamed_blocks); text_evictions=1 (text_encoder evicted after encode_prompt)
+Dec 23 18:06:41 user-Legion-Y7000-IRX9 tela[1990539]: model checkpoint=/home/user/.tela/models/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors [path]
+Dec 23 18:06:41 user-Legion-Y7000-IRX9 tela[1990539]: model text_encoder=/home/user/.tela/models/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors [explicit]
+Dec 23 18:06:41 user-Legion-Y7000-IRX9 tela[1990539]: model video_vae_decode=/home/user/.tela/models/vae/minimax_h3_video_vae_int8_convrot.safetensors [explicit]
+Dec 23 18:06:41 user-Legion-Y7000-IRX9 tela[1990539]: model audio_vae=/home/user/.tela/models/vae/minimax_h3_audio_vae_fp32.safetensors [explicit]
+Dec 23 18:06:41 user-Legion-Y7000-IRX9 tela[1990539]: model dwd_adapter=/home/user/.tela/models/loras/pi_h3_1_5_2step_dwd_adapter_int8_convrot.safetensors [explicit]
+Dec 23 18:07:31 user-Legion-Y7000-IRX9 tela[1990539]: dwd_head loaded SolH3DWDHead layers=8 format=int8_convrot weights_mib=612.9
+Dec 23 18:07:33 user-Legion-Y7000-IRX9 tela[1990539]: render · render · 3.0 s at 0.86 MP · 51.5 s (DiT 40.7 · encode 7.3 · decode 0.1 · other 3.5) · 16.9 s per output second · vae SolH3DWDHead
+Dec 23 18:07:33 user-Legion-Y7000-IRX9 tela[1990539]: [tela:perf] qkv_chunk=OFF(rows<=32k) quant_norm=ON attn_gate=ON mlp_gate=ON swiglu_quant=ON cuda_graph=OFF(streamed_blocks) pdl=OFF(sm<90) text_evictions=1 streamed_blocks=41/50 load=0.72s enc=7.28s dit=40.68s vae=0.07s total=51.49s peak_vram=4.47GiB vram_plan=resident=9/50,ring=block,qkv_chunk=0,head_groups=1,branch_stream=off,peak_mib=6685
+Dec 23 18:07:33 user-Legion-Y7000-IRX9 tela[1990539]: [tela:perf:warn] cuda_graph=OFF(streamed_blocks); text_evictions=1 (text_encoder evicted after encode_prompt)
+Dec 23 18:07:35 user-Legion-Y7000-IRX9 tela[1990539]: model checkpoint=/home/user/.tela/models/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors [path]
+Dec 23 18:07:35 user-Legion-Y7000-IRX9 tela[1990539]: model text_encoder=/home/user/.tela/models/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors [explicit]
+Dec 23 18:07:35 user-Legion-Y7000-IRX9 tela[1990539]: model video_vae_decode=/home/user/.tela/models/vae/minimax_h3_video_vae_int8_convrot.safetensors [explicit]
+Dec 23 18:07:35 user-Legion-Y7000-IRX9 tela[1990539]: model audio_vae=/home/user/.tela/models/vae/minimax_h3_audio_vae_fp32.safetensors [explicit]
+Dec 23 18:07:35 user-Legion-Y7000-IRX9 tela[1990539]: model dwd_adapter=/home/user/.tela/models/loras/pi_h3_1_5_2step_dwd_adapter_int8_convrot.safetensors [explicit]
+Dec 23 18:08:23 user-Legion-Y7000-IRX9 tela[1990539]: dwd_head loaded SolH3DWDHead layers=8 format=int8_convrot weights_mib=612.9
+Dec 23 18:08:26 user-Legion-Y7000-IRX9 tela[1990539]: render · render · 3.0 s at 0.86 MP · 50.8 s (DiT 40.7 · encode 7.3 · decode 0.1 · other 2.7) · 16.7 s per output second · vae SolH3DWDHead
+Dec 23 18:08:26 user-Legion-Y7000-IRX9 tela[1990539]: [tela:perf] qkv_chunk=OFF(rows<=32k) quant_norm=ON attn_gate=ON mlp_gate=ON swiglu_quant=ON cuda_graph=OFF(streamed_blocks) pdl=OFF(sm<90) text_evictions=1 streamed_blocks=41/50 load=0.02s enc=7.27s dit=40.74s vae=0.07s total=50.80s peak_vram=4.47GiB vram_plan=resident=9/50,ring=block,qkv_chunk=0,head_groups=1,branch_stream=off,peak_mib=6685
+Dec 23 18:08:26 user-Legion-Y7000-IRX9 tela[1990539]: [tela:perf:warn] cuda_graph=OFF(streamed_blocks); text_evictions=1 (text_encoder evicted after encode_prompt)
+Dec 24 00:47:03 user-Legion-Y7000-IRX9 tela[1990539]: serve shutdown complete (renders=38)
+Dec 24 01:00:18 user-Legion-Y7000-IRX9 preflight-tela.sh[2501318]: [preflight-tela] OK diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors (20970379616 bytes)
+Dec 24 01:00:18 user-Legion-Y7000-IRX9 preflight-tela.sh[2501318]: [preflight-tela] OK text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors (27141342152 bytes)
+Dec 24 01:00:18 user-Legion-Y7000-IRX9 preflight-tela.sh[2501318]: [preflight-tela] OK loras/pi_h3_1_5_2step_dwd_adapter_int8_convrot.safetensors (2192176240 bytes)
+Dec 24 01:00:18 user-Legion-Y7000-IRX9 preflight-tela.sh[2501318]: [preflight-tela] GPU ready: NVIDIA GeForce RTX 4060 Laptop GPU, GPU-c05003a6-2247-ea47-e5f6-3199cf238248
+Dec 24 01:00:18 user-Legion-Y7000-IRX9 tela[2501329]:     2483503     6,204 MiB  tela render
+Dec 24 01:00:49 user-Legion-Y7000-IRX9 preflight-tela.sh[2504502]: [preflight-tela] OK diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors (20970379616 bytes)
+Dec 24 01:00:49 user-Legion-Y7000-IRX9 preflight-tela.sh[2504502]: [preflight-tela] OK text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors (27141342152 bytes)
+Dec 24 01:00:49 user-Legion-Y7000-IRX9 preflight-tela.sh[2504502]: [preflight-tela] OK loras/pi_h3_1_5_2step_dwd_adapter_int8_convrot.safetensors (2192176240 bytes)
+Dec 24 01:00:49 user-Legion-Y7000-IRX9 preflight-tela.sh[2504502]: [preflight-tela] GPU ready: NVIDIA GeForce RTX 4060 Laptop GPU, GPU-c05003a6-2247-ea47-e5f6-3199cf238248
+Dec 24 01:00:49 user-Legion-Y7000-IRX9 tela[2504563]: model checkpoint=/home/user/.tela/models/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors [path]
+Dec 24 01:00:49 user-Legion-Y7000-IRX9 tela[2504563]: model text_encoder=/home/user/.tela/models/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors [explicit]
+Dec 24 01:00:49 user-Legion-Y7000-IRX9 tela[2504563]: model video_vae_decode=/home/user/.tela/models/vae/minimax_h3_video_vae_int8_convrot.safetensors [explicit]
+Dec 24 01:00:49 user-Legion-Y7000-IRX9 tela[2504563]: model audio_vae=/home/user/.tela/models/vae/minimax_h3_audio_vae_fp32.safetensors [explicit]
+Dec 24 01:00:49 user-Legion-Y7000-IRX9 tela[2504563]: model dwd_adapter=/home/user/.tela/models/loras/pi_h3_1_5_2step_dwd_adapter_int8_convrot.safetensors [explicit]
+Dec 24 01:00:49 user-Legion-Y7000-IRX9 tela[2504563]: dwd_adapter folding DiT adapter overlay + LoRA from pi_h3_1_5_2step_dwd_adapter_int8_convrot.safetensors
+Dec 24 01:00:51 user-Legion-Y7000-IRX9 tela[2504563]:     2504201     5,784 MiB  tela render
+Dec 24 01:01:22 user-Legion-Y7000-IRX9 preflight-tela.sh[2513888]: [preflight-tela] OK diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors (20970379616 bytes)
+Dec 24 01:01:22 user-Legion-Y7000-IRX9 preflight-tela.sh[2513888]: [preflight-tela] OK text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors (27141342152 bytes)
+Dec 24 01:01:22 user-Legion-Y7000-IRX9 preflight-tela.sh[2513888]: [preflight-tela] OK loras/pi_h3_1_5_2step_dwd_adapter_int8_convrot.safetensors (2192176240 bytes)
+Dec 24 01:01:22 user-Legion-Y7000-IRX9 preflight-tela.sh[2513888]: [preflight-tela] GPU ready: NVIDIA GeForce RTX 4060 Laptop GPU, GPU-c05003a6-2247-ea47-e5f6-3199cf238248
+Dec 24 01:01:22 user-Legion-Y7000-IRX9 tela[2513900]:     2504201     6,204 MiB  tela render
+Dec 24 01:01:53 user-Legion-Y7000-IRX9 preflight-tela.sh[2518120]: [preflight-tela] OK diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors (20970379616 bytes)
+Dec 24 01:01:53 user-Legion-Y7000-IRX9 preflight-tela.sh[2518120]: [preflight-tela] OK text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors (27141342152 bytes)
+Dec 24 01:01:53 user-Legion-Y7000-IRX9 preflight-tela.sh[2518120]: [preflight-tela] OK loras/pi_h3_1_5_2step_dwd_adapter_int8_convrot.safetensors (2192176240 bytes)
+Dec 24 01:01:53 user-Legion-Y7000-IRX9 preflight-tela.sh[2518120]: [preflight-tela] GPU ready: NVIDIA GeForce RTX 4060 Laptop GPU, GPU-c05003a6-2247-ea47-e5f6-3199cf238248
+Dec 24 01:01:53 user-Legion-Y7000-IRX9 tela[2518131]:     2504201     6,204 MiB  tela render
+Dec 24 01:02:24 user-Legion-Y7000-IRX9 preflight-tela.sh[2519415]: [preflight-tela] OK diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors (20970379616 bytes)
+Dec 24 01:02:24 user-Legion-Y7000-IRX9 preflight-tela.sh[2519415]: [preflight-tela] OK text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors (27141342152 bytes)
+Dec 24 01:02:24 user-Legion-Y7000-IRX9 preflight-tela.sh[2519415]: [preflight-tela] OK loras/pi_h3_1_5_2step_dwd_adapter_int8_convrot.safetensors (2192176240 bytes)
+Dec 24 01:02:24 user-Legion-Y7000-IRX9 preflight-tela.sh[2519415]: [preflight-tela] GPU ready: NVIDIA GeForce RTX 4060 Laptop GPU, GPU-c05003a6-2247-ea47-e5f6-3199cf238248
+Dec 24 01:02:25 user-Legion-Y7000-IRX9 tela[2519426]:     2504201     6,206 MiB  tela render
+Dec 24 01:09:34 user-Legion-Y7000-IRX9 systemd[1828]: Failed to start tela-serve.service - Tela warm HTTP inference server (V11.4 MiniMax-H3 Ref2VA INT4 + Pika H3 Flex, RTX 4060).
+Dec 24 01:09:42 user-Legion-Y7000-IRX9 systemd[1828]: Starting tela-serve.service - Tela warm HTTP inference server (V11.4 MiniMax-H3 Ref2VA INT4 + Pika H3 Flex, RTX 4060)...
+Dec 24 01:09:42 user-Legion-Y7000-IRX9 preflight-tela.sh[2539706]: [preflight-tela] OK diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors (20970379616 bytes)
+Dec 24 01:09:42 user-Legion-Y7000-IRX9 preflight-tela.sh[2539706]: [preflight-tela] OK text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors (27141342152 bytes)
+Dec 24 01:09:42 user-Legion-Y7000-IRX9 preflight-tela.sh[2539706]: [preflight-tela] OK loras/pi_h3_1_5_2step_dwd_adapter_int8_convrot.safetensors (2192176240 bytes)
+Dec 24 01:09:42 user-Legion-Y7000-IRX9 preflight-tela.sh[2539706]: [preflight-tela] GPU ready: NVIDIA GeForce RTX 4060 Laptop GPU, GPU-c05003a6-2247-ea47-e5f6-3199cf238248
+Dec 24 01:09:42 user-Legion-Y7000-IRX9 systemd[1828]: Started tela-serve.service - Tela warm HTTP inference server (V11.4 MiniMax-H3 Ref2VA INT4 + Pika H3 Flex, RTX 4060).
+Dec 24 01:09:42 user-Legion-Y7000-IRX9 tela[2539717]: model checkpoint=/home/user/.tela/models/diffusion_models/minimax-h3-ref2va-int4.safetensors [path]
+Dec 24 01:09:42 user-Legion-Y7000-IRX9 tela[2539717]: model text_encoder=/home/user/.tela/models/text_encoders/qwen3vl_32b_minimax_h3_int4.safetensors [explicit]
+Dec 24 01:09:42 user-Legion-Y7000-IRX9 tela[2539717]: model video_vae_decode=/home/user/.tela/models/vae/minimax_h3_video_vae_int8_convrot.safetensors [explicit]
+Dec 24 01:09:42 user-Legion-Y7000-IRX9 tela[2539717]: model audio_vae=/home/user/.tela/models/vae/minimax_h3_audio_vae_fp32.safetensors [explicit]
+Dec 24 01:09:42 user-Legion-Y7000-IRX9 tela[2539717]: model lora=/home/user/.tela/models/loras/pika_h3_flex_ref2va_v1_bf16.safetensors [explicit]
+Dec 24 01:09:45 user-Legion-Y7000-IRX9 tela[2539717]: w4a4 self-contained (11.0 GiB · loaded in 2.77 s · minimax-h3-ref2va-int4.safetensors)
+Dec 24 01:09:45 user-Legion-Y7000-IRX9 tela[2539717]: dit_load budget_mib=6298 refiner=host resident=28/50 heap_mapped_mib=5492.0 heap_used_mib=9804.0 checkpoint_tail_bytes=4480785408
+Dec 24 01:09:46 user-Legion-Y7000-IRX9 tela[2539717]: lora_branch attached 208 factor pairs + 0 shadow-folded linears (1865.5 MiB, mapped=792.0 MiB)
+Dec 24 01:09:46 user-Legion-Y7000-IRX9 tela[2539717]:   . : = +###   sfumato - tela v0.5.21  ready in 3.4 s
+Dec 24 01:09:46 user-Legion-Y7000-IRX9 tela[2539717]:   . : = +###   weights    minimax-h3-ref2va-int4 | 11.4 GiB streamed (28/50)
+Dec 24 01:09:46 user-Legion-Y7000-IRX9 tela[2539717]:    : = +####   LoRAs      pika_h3_flex_ref2va_v1_bf16 1.0 branch
+Dec 24 01:09:46 user-Legion-Y7000-IRX9 tela[2539717]: serve ready model=minimax-h3-ref2va-int4.safetensors ready_s=3.57
+--- Tela API status ---
+{"ready":true,"status":"ok"}

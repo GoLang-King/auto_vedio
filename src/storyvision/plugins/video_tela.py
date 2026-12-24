@@ -43,6 +43,29 @@ REF2VA_AUDIO_VAE = "minimax_h3_audio_vae_fp32.safetensors"
 REF2VA_DEFAULT_STEPS = 6
 
 
+def local_service_profile(api_url: str = "http://127.0.0.1:8765") -> dict:
+    """Read the local serve process arguments, never infer a loaded model from installed files."""
+    from urllib.parse import urlsplit
+    parsed = urlsplit(api_url)
+    if parsed.hostname not in {"localhost", "127.0.0.1", "::1"}:
+        return {"verified": False, "reason": "remote service does not report its loaded profile"}
+    for path in Path("/proc").glob("[0-9]*/cmdline"):
+        try:
+            args = path.read_bytes().decode().strip("\0").split("\0")
+        except (OSError, UnicodeError):
+            continue
+        if len(args) < 2 or Path(args[0]).name != "tela" or args[1] != "serve":
+            continue
+        values = {args[i]: args[i+1] for i in range(2, len(args)-1) if args[i].startswith("--")}
+        listen = values.get("--listen", "")
+        if listen and listen.rsplit(":",1)[-1] != str(parsed.port or 8765):
+            continue
+        return {"verified": True, "basis": "local /proc serve command line", "pid": int(path.parent.name),
+                "checkpoint": values.get("--checkpoint"), "lora": values.get("--lora"),
+                "steps": int(values["--steps"]) if values.get("--steps", "").isdigit() else None}
+    return {"verified": False, "reason": "local serve process not identified"}
+
+
 def ref2va_weights_status(models_dir: Path | str | None = None) -> dict[str, object]:
     """核验 V11.4 Ref2VA 全部必需权重是否存在且非 .part 残缺文件。"""
     base = Path(models_dir or os.environ.get("TELA_MODELS") or (Path.home() / ".tela" / "models"))
@@ -337,6 +360,16 @@ class TelaBackend(VideoBackend):
             # 服务端启动参数固定 checkpoint/dwd-adapter/quant/vram；请求侧显式重申 pi-Flow 参数
             "options": ["spark=on", "shift=12/3"],
         }
+        if self._is_ref2va_mode(req):
+            # Ref2VA uses the loaded service profile. pi-H3 DWD sampling does not apply.
+            payload.pop("sampler")
+            payload["steps"] = REF2VA_DEFAULT_STEPS
+            payload["options"] = ["spark=on"]
+            refs = list(req.extra.get("ref_paths") or [])
+            if refs:
+                payload["refs"] = [file_to_data_uri(Path(p)) for p in refs]
+        if req.extra.get("negative_prompt"):
+            payload["prompt_neg"] = req.extra["negative_prompt"]
         if req.first_frame is not None:
             payload["first_frame"] = file_to_data_uri(req.first_frame)
         if req.last_frame is not None:
@@ -367,6 +400,16 @@ class TelaBackend(VideoBackend):
             )
         try:
             health = client.health(timeout_s=4.0)
+            profile = local_service_profile(self.api_url)
+            if profile.get("verified"):
+                loaded = profile.get("checkpoint")
+                requested = str(req.extra.get("engine") or "")
+                if requested in {"fl2va", "pi_h3"} and "ref2va" in str(loaded):
+                    raise TelaHttpError("当前服务加载 Ref2VA，不能将本请求标记为 FL2VA 推理")
+                self.checkpoint = loaded or self.checkpoint
+                if "ref2va" in self.checkpoint:
+                    self.dwd_adapter = ""
+                    self.steps = profile.get("steps") or REF2VA_DEFAULT_STEPS
             payload = self.build_http_payload(req)
             from storyvision.core.director import prompt_manifest
             path = out.with_suffix(".prompt.json")
@@ -389,9 +432,13 @@ class TelaBackend(VideoBackend):
                 except TelaHttpError:
                     pass
 
+            def _submitted(job_id):
+                manifest.update(status="submitted", job_id=job_id)
+                prompt_manifest.write(path, manifest)
+
             info = client.render_video(
                 payload, out, timeout_s=req.extra.get("timeout_s", self.api_timeout_s),
-                on_progress=_progress,
+                on_progress=_progress, on_submitted=_submitted,
             )
             elapsed = time.monotonic() - t0
             manifest.update(status="completed", job_id=info.get("job_id"), output_file=out.name)
@@ -409,9 +456,9 @@ class TelaBackend(VideoBackend):
                 "steps": self.steps,
                 "requested_steps": payload["steps"],
                 "prompt_manifest": path.name,
-                "sampler": "piflow",
-                "cfg": 1.0,
-                "shift": "12/3",
+                "sampler": payload.get("sampler", "service_default"),
+                "cfg": payload["cfg"],
+                "shift": "service_default" if self._is_ref2va_mode(req) else "12/3",
                 "seed": int(req.extra.get("seed", -1)),
                 "frames": payload["frames"],
                 "width": payload["width"],
@@ -438,7 +485,7 @@ class TelaBackend(VideoBackend):
     def render(self, req: RenderRequest) -> RenderResult:
         if not self.supports_first_last_frame and (req.first_frame or req.last_frame):
             raise ValueError("后端不支持首尾帧，拒绝静默丢帧")
-        if req.first_frame is None and req.last_frame is None:
+        if req.first_frame is None and req.last_frame is None and not self._is_ref2va_mode(req):
             raise ValueError("tela FL2VA 需要至少一个关键帧（first/last frame）")
         if self.mode == "http":
             return self._render_http(req)

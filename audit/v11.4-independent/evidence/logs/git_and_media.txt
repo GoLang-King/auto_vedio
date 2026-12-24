@@ -1,0 +1,124 @@
+--- remote refs ---
+d215ca608c94af70bb61239cba770971f772ace3	refs/heads/develop
+0e3666fccc6264b89be35f52af21a8660181d9e0	refs/heads/master
+--- deliverable video probes and hashes ---
+### artifacts/v11.4/videos/v114_landscape_60s_1080p.mp4
+6f03228859d580a5f644bdfee641ed9683108b57aa68a1172fecd897a32a74b7  artifacts/v11.4/videos/v114_landscape_60s_1080p.mp4
+{
+    "programs": [
+
+    ],
+    "streams": [
+        {
+            "index": 0,
+            "codec_name": "h264",
+            "codec_type": "video",
+            "width": 1920,
+            "height": 1080,
+            "r_frame_rate": "24/1",
+            "avg_frame_rate": "24/1",
+            "nb_frames": "876"
+        }
+    ],
+    "format": {
+        "duration": "36.500000",
+        "size": "45425507"
+    }
+}
+DECODE_EXIT=0
+### artifacts/v11.4/videos/v114_landscape_15s_4k_enhanced.mp4
+a7cb3a49ed3a867f03b5a655799db0b5d097dc92cd4a63a17eab928ead1c73b6  artifacts/v11.4/videos/v114_landscape_15s_4k_enhanced.mp4
+{
+    "programs": [
+
+    ],
+    "streams": [
+        {
+            "index": 0,
+            "codec_name": "h264",
+            "codec_type": "video",
+            "width": 3840,
+            "height": 2112,
+            "r_frame_rate": "24/1",
+            "avg_frame_rate": "24/1",
+            "nb_frames": "219"
+        }
+    ],
+    "format": {
+        "duration": "9.125000",
+        "size": "45103053"
+    }
+}
+DECODE_EXIT=0
+### artifacts/v11.4/videos/v114_urban_realistic_1080p.mp4
+2c3bac1e2003cd12c326b005c8f679578cbd06f22318e45aac57db0028d7f578  artifacts/v11.4/videos/v114_urban_realistic_1080p.mp4
+{
+    "programs": [
+
+    ],
+    "streams": [
+        {
+            "index": 0,
+            "codec_name": "h264",
+            "codec_type": "video",
+            "width": 1964,
+            "height": 1080,
+            "r_frame_rate": "24/1",
+            "avg_frame_rate": "24/1",
+            "nb_frames": "73"
+        }
+    ],
+    "format": {
+        "duration": "3.041667",
+        "size": "5305320"
+    }
+}
+DECODE_EXIT=0
+### artifacts/v11.4/videos/v114_arthouse_film_1080p.mp4
+46395ec291971d1401210289df49a9cad599ce198b4c54b5cc5ff7a6bbd087a9  artifacts/v11.4/videos/v114_arthouse_film_1080p.mp4
+{
+    "programs": [
+
+    ],
+    "streams": [
+        {
+            "index": 0,
+            "codec_name": "h264",
+            "codec_type": "video",
+            "width": 1964,
+            "height": 1080,
+            "r_frame_rate": "24/1",
+            "avg_frame_rate": "24/1",
+            "nb_frames": "73"
+        }
+    ],
+    "format": {
+        "duration": "3.041667",
+        "size": "5237852"
+    }
+}
+DECODE_EXIT=0
+### artifacts/v11.4/videos/v114_anime_2d_1080p.mp4
+ce62efb7f7dac58fbad2e51ae111d3de1d9829980d32e8ef3811abc49f4b1b20  artifacts/v11.4/videos/v114_anime_2d_1080p.mp4
+{
+    "programs": [
+
+    ],
+    "streams": [
+        {
+            "index": 0,
+            "codec_name": "h264",
+            "codec_type": "video",
+            "width": 1964,
+            "height": 1080,
+            "r_frame_rate": "24/1",
+            "avg_frame_rate": "24/1",
+            "nb_frames": "73"
+        }
+    ],
+    "format": {
+        "duration": "3.041667",
+        "size": "5270419"
+    }
+}
+DECODE_EXIT=0

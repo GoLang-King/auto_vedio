@@ -31,12 +31,12 @@ def test_render_request_uses_card_ref_over_placeholder(card, tmp_path):
     assert req.last_frame is None
 
 
-def test_render_request_falls_back_to_placeholder(card, tmp_path):
+def test_render_request_ignores_placeholder_condition(card, tmp_path):
     ph = tmp_path / "S01_frame.png"
     ph.write_bytes(b"x")
     opts = PipelineOptions(out_dir=tmp_path)
     req = _render_request(card, opts, {"placeholder_frame": str(ph)})
-    assert req.first_frame == ph
+    assert req.first_frame is None
 
 
 def test_render_request_card_ref_wins(card, tmp_path):
@@ -81,6 +81,7 @@ def test_pipeline_options_from_config_explicit_wins(tmp_path, monkeypatch):
 def fake_cards(monkeypatch):
     """替掉 LLM 调用，返回固定镜头单（含 1 个关键镜头）。"""
     from storyvision.core.pipeline import novel2video as nv
+    nv.autoload_plugins()
 
     cards = [
         ShotCard(shot_id="S01", plot_basis="原文一", framing="全景",
@@ -109,7 +110,8 @@ def test_render_errors_do_not_abort_chapter(tmp_path, fake_cards, monkeypatch):
 
     assert report.key_shots == 1
     assert any("模拟失败" in e for e in report.errors)
-    assert report.preview is not None and report.preview.exists()
+    assert report.preview is None
+    assert any("不会用占位片段填充" in e for e in report.errors)
 
 
 def test_budget_rows_written_on_render(tmp_path, fake_cards, monkeypatch):

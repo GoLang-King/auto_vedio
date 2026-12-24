@@ -1,12 +1,10 @@
-"""Music search and download backed by go-music-dl + a QQ Music fallback.
+"""Music search and authorized downloads backed by go-music-dl.
 
 ``go-music-dl`` (guohuiyuan/go-music-dl, 7.5k+ stars) is the primary engine:
 NetEase, Bilibili, Soda and a dozen other sources are searched concurrently by
-its local Web service.  Its upstream QQ search API currently returns error
-2001, so QQ Music is queried through the classic public search endpoint and
-downloaded with an anonymous vkey (falling back to a matching Bilibili track
-when the QQ track is VIP-only).  Soda playback needs a Qishui signer; when the
-user configures ``QISHUI_SIGNER_URL`` go-music-dl handles it automatically.
+its local Web service. QQ metadata is queried through the public search
+endpoint. Platform results without an authorized audio URL remain metadata
+only and must be acquired through the source platform or uploaded locally.
 """
 from __future__ import annotations
 
@@ -56,6 +54,8 @@ class MusicResult:
     album: str = ""
     duration: int = 0
     cover: str = ""
+    page_url: str = ""
+    preview_url: str = ""
     extra: dict[str, Any] | None = None
 
     def public(self) -> dict[str, Any]:
@@ -64,6 +64,7 @@ class MusicResult:
             "source_label": SOURCE_LABELS.get(self.source, self.source),
             "name": self.name, "artist": self.artist, "album": self.album,
             "duration": int(self.duration or 0), "cover": self.cover,
+            "page_url": self.page_url, "preview_url": self.preview_url,
             "extra": self.extra or {},
         }
 
@@ -107,12 +108,17 @@ def _parse_music_html(page: str) -> tuple[list[MusicResult], list[str]]:
             duration = int(float(attrs.get("duration") or 0))
         except ValueError:
             duration = 0
+        extra = _parse_extra(attrs.get("extra", ""))
         cards.append(MusicResult(
             id=ident, source=source, name=name,
             artist=attrs.get("artist", "").strip(),
             album=attrs.get("album", "").strip(),
             duration=duration, cover=attrs.get("cover", "").strip(),
-            extra=_parse_extra(attrs.get("extra", "")),
+            page_url=(attrs.get("page_url", "").strip()
+                      or str(extra.get("page_url") or extra.get("webpage_url") or "").strip()),
+            preview_url=(attrs.get("preview_url", "").strip()
+                         or str(extra.get("preview_url") or extra.get("play_url") or "").strip()),
+            extra=extra,
         ))
     return cards, errors
 
@@ -181,6 +187,7 @@ def qq_search(query: str, limit: int = 12) -> list[MusicResult]:
             id=mid, source="qq", name=str(song.get("name") or song.get("title") or "").strip(),
             artist=artist, album=str(album.get("name") or song.get("albumname") or "").strip(),
             duration=duration, cover=cover,
+            page_url=f"https://y.qq.com/n/ryqq/song/{mid}",
             extra={
                 "songmid": mid, "media_mid": (song.get("file") or {}).get("media_mid") or "",
                 "songid": song.get("id"), "pay": pay,
@@ -194,14 +201,22 @@ def search_music(query: str, sources: list[str] | None = None, limit: int = 12) 
     query = (query or "").strip()
     if not query:
         raise CrawlerError("请输入歌名、歌手或音乐链接", status_code=422)
-    requested = [s.strip().lower() for s in (sources or DEFAULT_SOURCES) if s and s.strip()]
-    requested = [s for s in requested if s in SOURCE_LABELS] or list(DEFAULT_SOURCES)
+    requested = [s.strip().lower() for s in (DEFAULT_SOURCES if sources is None else sources) if s and s.strip()]
+    if not requested or set(requested) - set(SOURCE_LABELS):
+        raise CrawlerError("请选择有效的音乐来源，不会自动跨平台搜索", status_code=422)
     warnings: dict[str, str] = {}
     results: list[MusicResult] = []
 
     # A direct share link can be pasted here; go-music-dl parses supported URLs itself.
     link = extract_url(query)
     if link:
+        from urllib.parse import urlsplit
+        host = (urlsplit(link).hostname or "").lower()
+        domains = {"netease": ("music.163.com", "163cn.tv"), "qq": ("y.qq.com", "c.y.qq.com"),
+                   "soda": ("qishui.douyin.com", "soda.douyin.com"), "bilibili": ("bilibili.com", "b23.tv")}
+        platform = next((key for key, values in domains.items() if any(host == d or host.endswith("." + d) for d in values)), None)
+        if platform not in requested:
+            raise CrawlerError("音乐分享链接的平台未被选中或不受支持", status_code=422)
         cards, warns = _music_dl_search(link, requested)
         warnings.update(warns)
         results.extend(cards)
@@ -210,9 +225,13 @@ def search_music(query: str, sources: list[str] | None = None, limit: int = 12) 
     else:
         remote_sources = [s for s in requested if s != "qq"]
         if remote_sources:
-            cards, warns = _music_dl_search(query, remote_sources, limit_per_source=limit)
-            warnings.update(warns)
-            results.extend(cards)
+            for source in remote_sources:
+                try:
+                    cards, warns = _music_dl_search(query, [source], limit_per_source=limit)
+                    warnings.update(warns)
+                    results.extend(cards)
+                except CrawlerError as exc:
+                    warnings[source] = str(exc)
         if "qq" in requested:
             try:
                 results.extend(qq_search(query, limit=limit))
@@ -221,6 +240,7 @@ def search_music(query: str, sources: list[str] | None = None, limit: int = 12) 
 
     # Group by source in the canonical requested order so the UI feels predictable.
     order = {source: i for i, source in enumerate(requested)}
+    results = [r for r in results if r.source in requested]
     results.sort(key=lambda r: (order.get(r.source, 99), 0))
     # de-dupe by source+id and by (name, artist) across mirrored cards
     dedup: list[MusicResult] = []
@@ -293,57 +313,6 @@ def _go_music_download(result: MusicResult) -> tuple[bytes, str, str]:
     return data, ext, response.headers.get("Content-Type", "")
 
 
-def _qq_vkey(songmid: str) -> tuple[str, list[str]]:
-    data = {
-        "req_0": {"module": "vkey.GetVkeyServer", "method": "CgiGetVkey", "param": {
-            "guid": "10000", "songmid": [songmid], "songtype": [0],
-            "uin": "0", "loginflag": 1, "platform": "20"}},
-        "comm": {"uin": 0, "format": "json", "ct": 24, "cv": 0},
-    }
-    url = "https://u.y.qq.com/cgi-bin/musicu.fcg?format=json&data=" + urllib.parse.quote(
-        json.dumps(data, ensure_ascii=False, separators=(",", ":")))
-    response = _music_session().get(url, headers=_qq_headers(), timeout=20)
-    response.raise_for_status()
-    payload = response.json()
-    body = (payload.get("req_0") or {}).get("data") or {}
-    infos = body.get("midurlinfo") or []
-    purl = str((infos[0] if infos else {}).get("purl") or "")
-    sip = [str(s) for s in (body.get("sip") or []) if s]
-    return purl, sip
-
-
-def _qq_download(result: MusicResult) -> tuple[bytes, str, str, str]:
-    """Return (bytes, ext, content_type, note). Falls back to Bilibili for VIP-only tracks."""
-    try:
-        purl, sip = _qq_vkey(result.id)
-    except Exception as exc:  # noqa: BLE001
-        raise CrawlerError(f"QQ音乐取流失败：{exc}", status_code=502) from exc
-    if purl and sip:
-        url = sip[0].rstrip("/") + "/" + purl.lstrip("/")
-        try:
-            response = _music_session().get(url, headers=_qq_headers(), timeout=60)
-            if response.status_code == 200:
-                data = response.content
-                _validate_audio_bytes(data, response.headers.get("Content-Type", ""))
-                ext = _sniff_audio_ext(data, response.headers.get("Content-Type", ""), purl)
-                return data, ext, response.headers.get("Content-Type", "audio/mp4"), "QQ音乐 vkey 直取"
-        except requests.RequestException:
-            pass
-    # VIP-only / no anonymous vkey: match the same song on Bilibili via go-music-dl.
-    fallback, _ = _music_dl_search(f"{result.name} {result.artist}".strip(), ["bilibili"], limit_per_source=8)
-    if fallback:
-        target_tokens = set(re.findall(r"[\u3400-\u9fffA-Za-z0-9]+", (result.name + " " + result.artist).lower()))
-        def score(card: MusicResult) -> int:
-            text = (card.name + " " + card.artist).lower()
-            return sum(1 for token in target_tokens if token and token in text)
-        best = max(fallback, key=score)
-        data, ext, ctype = _go_music_download(best)
-        return data, ext, ctype, f"QQ音乐匿名取流不可用（会员曲目），已自动匹配哔哩哔哩：{best.name}"
-    raise CrawlerError(
-        "QQ音乐该曲目为会员/版权受限，匿名 vkey 不可用，且未能在哔哩哔哩匹配到可下载版本；"
-        "请换用网易云音乐或哔哩哔哩的搜索结果。", status_code=422)
-
-
 def _music_id(result: MusicResult) -> str:
     import hashlib
 
@@ -377,9 +346,11 @@ def download_music(payload: dict[str, Any]) -> dict[str, Any]:
 
     note = ""
     if source == "qq":
-        data, ext, ctype, note = _qq_download(result)
-    else:
-        data, ext, ctype = _go_music_download(result)
+        raise CrawlerError(
+            "QQ音乐搜索仅提供歌曲信息和官方详情页，不通过匿名取流或会员限制下载。"
+            "请在来源平台核验授权后上传本地音频。",
+            status_code=422)
+    data, ext, ctype = _go_music_download(result)
     if source == "soda" and len(data) < 500_000:
         note = (note + "；" if note else "") + "汽水音乐返回的是试听片段（配置 QISHUI_SIGNER_URL 后可取完整版）"
     filename = f"{music_id}.{ext}"

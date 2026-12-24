@@ -1,0 +1,26 @@
+{
+  "test_kind": "local adapter payload construction only, no inference or network request",
+  "engine_profile": "ref2va",
+  "checkpoint": "minimax-h3-ref2va-int4.safetensors",
+  "constructor_steps": 2,
+  "requested_extra_steps": 6,
+  "reference_paths_requested": [
+    "/tmp/audit_ref_a.png",
+    "/tmp/audit_ref_b.png"
+  ],
+  "http_payload": {
+    "prompt": "A red kite crosses a still blue sky.",
+    "width": 864,
+    "height": 480,
+    "frames": 39,
+    "seed": 31337,
+    "audio": "none",
+    "cfg": 1.0,
+    "sampler": "piflow",
+    "steps": 2,
+    "options": [
+      "spark=on",
+      "shift=12/3"
+    ]
+  }
+}

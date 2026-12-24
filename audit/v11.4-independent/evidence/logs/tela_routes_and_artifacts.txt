@@ -1,0 +1,72 @@
+--- Tela API routes ---
+curl: (22) The requested URL returned error: 404
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "/usr/lib/python3.12/json/__init__.py", line 293, in load
+    return loads(fp.read(),
+           ^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/json/__init__.py", line 346, in loads
+    return _default_decoder.decode(s)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/json/decoder.py", line 337, in decode
+    obj, end = self.raw_decode(s, idx=_w(s, 0).end())
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/json/decoder.py", line 355, in raw_decode
+    raise JSONDecodeError("Expecting value", s, err.value) from None
+json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)
+--- Tela models ---
+{"data":[{"bytes":11773627872,"capabilities":{"audio":true,"controlnet":true,"dials":true,"image":true,"video":true},"created":1798018232,"default_fps":24.0,"family":"h3","format":"INT4","id":"minimax-h3-ref2va-int4.safetensors","object":"model","owned_by":"tela","source":"explicit","upscaler":false},{"bytes":20970379616,"capabilities":{"audio":true,"controlnet":true,"dials":true,"image":true,"video":true},"created":1797416438,"default_fps":24.0,"family":"h3","format":"INT8","id":"minimax_h3_fl2va_pruned_int8_convrot.safetensors","object":"model","owned_by":"tela","source":"explicit","upscaler":false}],"object":"list"}
+--- ref2va artifacts and reports ---
+artifacts/v11.4/engine_ab/ref2va_01_alpine_clouds.mp4 581668
+artifacts/v11.4/engine_ab/ref2va_02_forest_creek.mp4 2020913
+artifacts/v11.4/engine_ab/ref2va_03_coastal_waves.mp4 1087018
+artifacts/v11.4/engine_ab/ref2va_04_rainy_highway.mp4 1651324
+artifacts/v11.4/engine_ab/ref2va_05_sunrise_grassland.mp4 1143462
+artifacts/v11.4/engine_ab/ref2va_06_urban_realistic.mp4 1018168
+artifacts/v11.4/engine_ab/ref2va_07_arthouse_film.mp4 1020925
+artifacts/v11.4/engine_ab/ref2va_08_anime_2d.mp4 2180125
+artifacts/v11.4/engine_ab/ref2va_smoke_min.mp4 67091
+artifacts/v11.4/raw_clips/landscape60s/L01_cd4154299e4e.mp4 715328
+artifacts/v11.4/raw_clips/landscape60s/L01_cd4154299e4e.prompt.json 982
+artifacts/v11.4/raw_clips/landscape60s/L02_8ecf6a8a905e.mp4 2011270
+artifacts/v11.4/raw_clips/landscape60s/L02_8ecf6a8a905e.prompt.json 961
+artifacts/v11.4/raw_clips/landscape60s/L03_1ff85b2c14a8.mp4 2266928
+artifacts/v11.4/raw_clips/landscape60s/L03_1ff85b2c14a8.prompt.json 959
+artifacts/v11.4/raw_clips/landscape60s/L04_851c6e665c54.mp4 2081277
+artifacts/v11.4/raw_clips/landscape60s/L04_851c6e665c54.prompt.json 962
+artifacts/v11.4/raw_clips/landscape60s/L05_b701b619aec7.mp4 3609100
+artifacts/v11.4/raw_clips/landscape60s/L05_b701b619aec7.prompt.json 949
+artifacts/v11.4/raw_clips/landscape60s/L06_68d9d3a97825.mp4 2407674
+artifacts/v11.4/raw_clips/landscape60s/L06_68d9d3a97825.prompt.json 953
+artifacts/v11.4/raw_clips/landscape60s/L07_8a6947791f23.mp4 2174368
+artifacts/v11.4/raw_clips/landscape60s/L07_8a6947791f23.prompt.json 952
+artifacts/v11.4/raw_clips/landscape60s/L08_6e2b53bd5239.mp4 3775247
+artifacts/v11.4/raw_clips/landscape60s/L08_6e2b53bd5239.prompt.json 946
+artifacts/v11.4/raw_clips/landscape60s/L09_c4980e551f39.mp4 1154431
+artifacts/v11.4/raw_clips/landscape60s/L09_c4980e551f39.prompt.json 941
+artifacts/v11.4/raw_clips/landscape60s/L10_33cae7c7429f.mp4 1609457
+artifacts/v11.4/raw_clips/landscape60s/L10_33cae7c7429f.prompt.json 960
+artifacts/v11.4/raw_clips/landscape60s/L11_973222d66d53.mp4 691737
+artifacts/v11.4/raw_clips/landscape60s/L11_973222d66d53.prompt.json 948
+artifacts/v11.4/raw_clips/landscape60s/L12_9ebed277b4e2.mp4 920279
+artifacts/v11.4/raw_clips/landscape60s/L12_9ebed277b4e2.prompt.json 944
+artifacts/v11.4/raw_clips/prompt_edit/prompt_after_f1d13f4c2f63.mp4 1655512
+artifacts/v11.4/raw_clips/prompt_edit/prompt_after_f1d13f4c2f63.prompt.json 950
+artifacts/v11.4/raw_clips/prompt_edit/prompt_before_f63ee83e674f.mp4 682908
+artifacts/v11.4/raw_clips/prompt_edit/prompt_before_f63ee83e674f.prompt.json 935
+artifacts/v11.4/raw_clips/styles/anime_2d_1080p_5db4813a27ab.mp4 3005149
+artifacts/v11.4/raw_clips/styles/anime_2d_1080p_5db4813a27ab.prompt.json 1058
+artifacts/v11.4/raw_clips/styles/arthouse_film_1080p_ad8fb8a5d602.mp4 1794602
+artifacts/v11.4/raw_clips/styles/arthouse_film_1080p_ad8fb8a5d602.prompt.json 1067
+artifacts/v11.4/raw_clips/styles/urban_realistic_1080p_dfdb68ecf86d.mp4 1552273
+artifacts/v11.4/raw_clips/styles/urban_realistic_1080p_dfdb68ecf86d.prompt.json 1092
+artifacts/v11.4/raw_clips/v114_landscape_15s_native_1280x704.mp4 6521005
+artifacts/v11.4/videos/v114_anime_2d_1080p.mp4 5270419
+artifacts/v11.4/videos/v114_anime_2d_1080p.mp4.vq_meta.json 2699
+artifacts/v11.4/videos/v114_arthouse_film_1080p.mp4 5237852
+artifacts/v11.4/videos/v114_arthouse_film_1080p.mp4.vq_meta.json 2700
+artifacts/v11.4/videos/v114_landscape_15s_4k_enhanced.mp4 45103053
+artifacts/v11.4/videos/v114_landscape_15s_4k_enhanced.mp4.vq_meta.json 2716
+artifacts/v11.4/videos/v114_landscape_60s_1080p.mp4 45425507
+artifacts/v11.4/videos/v114_urban_realistic_1080p.mp4 5305320
+artifacts/v11.4/videos/v114_urban_realistic_1080p.mp4.vq_meta.json 2704

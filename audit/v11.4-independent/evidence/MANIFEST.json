@@ -1,0 +1,57 @@
+{
+  "audit_source_sha": "d215ca608c94af70bb61239cba770971f772ace3",
+  "available": [
+    {
+      "path": "evidence/logs/baseline.txt",
+      "purpose": "Git baseline, HTTP health and service state"
+    },
+    {
+      "path": "evidence/logs/git_and_media.txt",
+      "purpose": "remote SHA, media SHA-256, ffprobe and decode status"
+    },
+    {
+      "path": "evidence/logs/runtime_identity.txt",
+      "purpose": "process, cgroup, loaded files and memory"
+    },
+    {
+      "path": "evidence/logs/model_paths_and_units.txt",
+      "purpose": "model hashes, systemd units and paths"
+    },
+    {
+      "path": "evidence/logs/runtime_model_hashes.txt",
+      "purpose": "VAE hashes and health status"
+    },
+    {
+      "path": "evidence/logs/tela_journal_excerpt.txt",
+      "purpose": "Tela startup model/LoRA/quantization evidence"
+    },
+    {
+      "path": "evidence/logs/pytest.txt",
+      "purpose": "pytest output and exit code"
+    },
+    {
+      "path": "evidence/logs/frontend.txt",
+      "purpose": "TypeScript, Vitest and production build output"
+    },
+    {
+      "path": "evidence/logs/source_spot_checks.txt",
+      "purpose": "source inventory, task status and file sizes"
+    },
+    {
+      "path": "evidence/videos/review_contact.jpg",
+      "purpose": "representative frames extracted from the five named video files"
+    },
+    {
+      "path": "evidence/model_requests/http_payload_probe.json",
+      "purpose": "local Ref2VA adapter payload construction probe, no server request"
+    }
+  ],
+  "not_collected": [
+    "browser screenshots as files",
+    "fresh formal-workbench model request manifests",
+    "fresh benchmark series for three consecutive inferences",
+    "security scanner output",
+    "clean-clone install/build evidence",
+    "database recovery output"
+  ]
+}

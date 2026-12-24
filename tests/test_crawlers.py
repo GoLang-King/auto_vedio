@@ -22,6 +22,8 @@ def test_music_html_parser_supports_single_quoted_extra_and_errors():
         data-name="晴天 &amp; 雨"
         data-artist="周杰伦"
         data-cover="http://example.test/c.jpg"
+        data-page_url="https://music.example/song/123"
+        data-preview_url="https://media.example/preview/123.mp3"
         data-extra='{&#34;song_id&#34;:&#34;123&#34;}'></li>
     <li class="song-card" data-id="BV1xx|22" data-source="bilibili" data-name="晴天 MV" data-artist="up" data-duration="267"></li>
     """
@@ -32,7 +34,37 @@ def test_music_html_parser_supports_single_quoted_extra_and_errors():
     assert first["artist"] == "周杰伦" and first["duration"] == 270
     assert first["extra"] == {"song_id": "123"}
     assert first["source_label"] == "网易云音乐"
+    assert first["page_url"] == "https://music.example/song/123"
+    assert first["preview_url"] == "https://media.example/preview/123.mp3"
     assert cards[1].source == "bilibili" and cards[1].id == "BV1xx|22"
+
+
+def test_qq_search_has_official_page_but_no_invented_preview(monkeypatch):
+    class Response:
+        status_code = 200
+
+        def json(self):
+            return {"code": 0, "data": {"song": {"list": [{
+                "mid": "mid123", "name": "授权状态待核验", "interval": 180,
+                "album": {"mid": "album123", "name": "Album"},
+                "singer": [{"name": "Artist"}], "pay": {},
+            }]}}}
+
+    class Session:
+        def get(self, *_args, **_kwargs):
+            return Response()
+
+    monkeypatch.setattr(music_mod, "_music_session", lambda: Session())
+    result = music_mod.qq_search("授权状态待核验")[0].public()
+    assert result["page_url"] == "https://y.qq.com/n/ryqq/song/mid123"
+    assert result["preview_url"] == ""
+
+
+def test_qq_download_is_refused_without_platform_authorized_audio(monkeypatch, tmp_path):
+    monkeypatch.setattr(music_mod, "asset_dir", lambda _kind: tmp_path)
+    with pytest.raises(CrawlerError, match="不通过匿名取流"):
+        music_mod.download_music({"source": "qq", "id": "mid123", "name": "licensed test"})
+    assert not list(tmp_path.iterdir())
 
 
 def test_audio_selection_modes():

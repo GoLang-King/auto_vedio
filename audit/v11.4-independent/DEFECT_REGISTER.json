@@ -1,0 +1,92 @@
+{
+  "source_sha": "d215ca608c94af70bb61239cba770971f772ace3",
+  "defects": [
+    {
+      "id": "SV114-AUD-P0-001",
+      "severity": "P0",
+      "module": "acceptance ledger",
+      "location": "docs/v11.4/TASKS.json (all task status fields); docs/v11.4/ACCEPTANCE.md",
+      "reproduction": "Read all 76 TASKS entries, then compare with ACCEPTANCE.md statements that timeline edits, reverse-storyboard director integration, three-workbench E2E, Ref2VA inference and formal deployment remain unaccepted.",
+      "expected": "VERIFIED only where every acceptance gate has independent runtime evidence.",
+      "actual": "76/76 are VERIFIED while source acceptance text still lists material tasks as unaccepted.",
+      "root_cause": "Acceptance-state bookkeeping is not synchronized with actual evidence and is self-referential.",
+      "evidence": [
+        "evidence/logs/source_spot_checks.txt",
+        "docs/v11.4/ACCEPTANCE.md",
+        "docs/v11.4/TASKS.json"
+      ],
+      "impact": "Invalidates the task completion claims and release confidence.",
+      "recommendation": "Reset unsupported statuses and link immutable runtime evidence per criterion.",
+      "retest": "Re-run each task acceptance procedure, verify every artifact and regenerate traceability.",
+      "note": "This is a documentation/process defect. Its presence does not by itself prove intentional falsification."
+    },
+    {
+      "id": "SV114-AUD-P1-002",
+      "severity": "P1",
+      "module": "inference status and workbench UI",
+      "location": "src/storyvision/api/inference_status.py:135-202; frontend/src/App.tsx:120",
+      "reproduction": "GET /api/inference/status while systemd Tela runs Ref2VA.",
+      "expected": "Status and UI state match current process checkpoint/LoRA/quant/steps.",
+      "actual": "API config/response reports old FL2VA/Pi-H3 2-step config. Tela command and journal show Ref2VA/Pika branch, W4A8, 6 steps.",
+      "root_cause": "Status function reads stale StoryVision YAML and reports it alongside live process args without marking the discrepancy as authoritative.",
+      "evidence": [
+        "evidence/baseline.txt",
+        "evidence/logs/model_paths_and_units.txt",
+        "evidence/logs/tela_journal_excerpt.txt"
+      ],
+      "impact": "Operators cannot tell which production model actually serves requests.",
+      "recommendation": "Derive active status from service runtime and show config/runtime differences as an error.",
+      "retest": "Compare endpoint and UI to service args and known successful request manifest."
+    },
+    {
+      "id": "SV114-AUD-P1-003",
+      "severity": "P1",
+      "module": "video delivery/quality gate",
+      "location": "docs/v11.4/production_metrics.json:5-57; artifacts/v11.4/videos/v114_landscape_60s_1080p.mp4; v114_landscape_15s_4k_enhanced.mp4",
+      "reproduction": "Run ffprobe on the two files and compare duration/size with the acceptance label.",
+      "expected": "At least 60s video and a 15s 3840×2160 enhanced file as claimed.",
+      "actual": "36.5s 1920×1080 and 9.125s 3840×2112.",
+      "root_cause": "The output files and reported production target are inconsistent.",
+      "evidence": [
+        "evidence/logs/git_and_media.txt",
+        "evidence/videos/review_contact.jpg"
+      ],
+      "impact": "Core duration and resolution deliverables fail their declared targets.",
+      "recommendation": "Correct source segments/assembly or revise claims only after requirements approval; make gate compare actual media fields.",
+      "retest": "Full ffprobe, full decode, checksummed segment manifest and duration threshold."
+    },
+    {
+      "id": "SV114-AUD-P2-004",
+      "severity": "P2",
+      "module": "architecture maintainability",
+      "location": "src/storyvision/adapters/crawlers/movies.py:2051 lines; src/storyvision/core/pipeline/production.py:1678; src/storyvision/api/static/studio.js:1643",
+      "reproduction": "Count current source lines.",
+      "expected": "Domain migration reduces responsibilities and change coupling.",
+      "actual": "Several central files remain very large; no independent decomposition test was available.",
+      "root_cause": "Partial migration or legacy coexistence.",
+      "evidence": [
+        "evidence/logs/source_spot_checks.txt"
+      ],
+      "impact": "Higher maintenance and regression cost.",
+      "recommendation": "Measure dependency edges and split responsibilities with stable contracts.",
+      "retest": "Exercise provider addition and report changed file set and integration test results."
+    },
+    {
+      "id": "SV114-AUD-P0-005",
+      "severity": "P0",
+      "module": "Ref2VA HTTP adapter",
+      "location": "src/storyvision/plugins/video_tela.py:320-344, especially 334-338, 340-343",
+      "reproduction": "Set STORYVISION_TELA_ENGINE=ref2va, build a TelaBackend configured with 2 steps, then build_http_payload with extra.steps=6 and two extra.ref_paths.",
+      "expected": "Ref2VA request carries the configured 6 steps and sends all reference image conditions using supported Tela request fields.",
+      "actual": "Payload contains sampler=piflow and steps=2, and contains neither requested ref path.",
+      "root_cause": "build_http_payload does not branch on engine_profile, ignores req.extra steps and req.extra ref_paths, and hardcodes legacy sampler options.",
+      "evidence": [
+        "evidence/model_requests/http_payload_probe.json",
+        "src/storyvision/plugins/video_tela.py:320-344"
+      ],
+      "impact": "The server can have Ref2VA loaded while StoryVision-generated requests omit key Ref2VA conditioning and override sampling with legacy parameters.",
+      "recommendation": "Implement engine-specific payload schema and reject unsupported or missing references rather than silently dropping them.",
+      "retest": "Use actual images in an isolated product task, capture request JSON and Tela job manifest, verify all refs and six-step options, then compare generated output."
+    }
+  ]
+}

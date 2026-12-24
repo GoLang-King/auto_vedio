@@ -247,7 +247,7 @@ def _file(name: str):
 @router.get("/production")
 def production_page():
     from fastapi.responses import HTMLResponse
-    dist_index = Path(__file__).parent / "static" / "dist" / "index.html"
+    dist_index = Path(os.environ.get("STORYVISION_FRONTEND_DIST", str(Path(__file__).parent / "static" / "dist"))) / "index.html"
     if dist_index.is_file():
         return HTMLResponse(dist_index.read_text(encoding="utf-8"), headers={"Cache-Control": "no-cache"})
     return _file("production.html")

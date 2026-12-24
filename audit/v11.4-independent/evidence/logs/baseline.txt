@@ -1,0 +1,57 @@
+### non-destructive baseline checks
+2026-12-24T01:20:53+08:00
+## develop...origin/develop
+?? audit/
+d215ca608c94af70bb61239cba770971f772ace3
+origin	https://github.com/GoLang-King/auto_vedio.git (fetch)
+origin	https://github.com/GoLang-King/auto_vedio.git (push)
+### health
+{"ok":true,"config_path":"/home/user/projects/pyproject/auto_vedio/storyvision.yaml","tela":{"bin":"/home/user/.local/bin/tela","health":true,"mode":"http","api_url":"http://127.0.0.1:8765","ready":true,"service":{"url":"http://127.0.0.1:8765","available":true,"ready":true,"status":"ok","error":"","version":"0.5.21","gpu":"RTX 4060 Laptop GPU","vram_free_mb":1244,"vram_total_mb":7857,"jobs_queued":0,"jobs_in_progress":0,"renders":0,"preload_codecs":false,"residency":{"aux_evictions":0,"aux_resident":false,"aux_tier":"disk","degraded_reason":"preload_disabled","has_aux_stages":true,"heap_parks":0,"host_resident_bytes":2769638400,"preload_requested":false,"spill_bytes":241916928},"raw_health":{"abi_version":5,"gpu":"RTX 4060 Laptop GPU","jobs_in_progress":0,"jobs_queued":0,"ok":true,"preload_codecs":false,"ready":true,"renders":0,"residency":{"aux_evictions":0,"aux_resident":false,"aux_tier":"disk","degraded_reason":"preload_disabled","has_aux_stages":true,"heap_parks":0,"host_resident_bytes":2769638400,"preload_requested":false,"spill_bytes":241916928},"status":"ok","version":"0.5.21","vram_free_mb":1244,"vram_total_mb":7857}}},"image_backend":{"name":"tela","health":true,"mode":"http"},"tts":{"name":"edge","health":true},"llm":{"base_url":"http://127.0.0.1:8899/v1","model":"qwen4-35b-a3b"},"ffmpeg":true,"budget_cny":20.0}
+{"generated_at":1798046453.2795033,"ok":true,"tela_service":{"url":"http://127.0.0.1:8765","available":true,"ready":true,"status":"ok","error":"","version":"0.5.21","gpu":"RTX 4060 Laptop GPU","vram_free_mb":1244,"vram_total_mb":7857,"jobs_queued":0,"jobs_in_progress":0,"renders":0,"preload_codecs":false,"residency":{"aux_evictions":0,"aux_resident":false,"aux_tier":"disk","degraded_reason":"preload_disabled","has_aux_stages":true,"heap_parks":0,"host_resident_bytes":2769638400,"preload_requested":false,"spill_bytes":241916928},"raw_health":{"abi_version":5,"gpu":"RTX 4060 Laptop GPU","jobs_in_progress":0,"jobs_queued":0,"ok":true,"preload_codecs":false,"ready":true,"renders":0,"residency":{"aux_evictions":0,"aux_resident":false,"aux_tier":"disk","degraded_reason":"preload_disabled","has_aux_stages":true,"heap_parks":0,"host_resident_bytes":2769638400,"preload_requested":false,"spill_bytes":241916928},"status":"ok","version":"0.5.21","vram_free_mb":1244,"vram_total_mb":7857},"latest_video":null,"active_videos":[]},"models_catalog":{"data":[{"bytes":11773627872,"capabilities":{"audio":true,"controlnet":true,"dials":true,"image":true,"video":true},"created":1798018232,"default_fps":24.0,"family":"h3","format":"INT4","id":"minimax-h3-ref2va-int4.safetensors","object":"model","owned_by":"tela","source":"explicit","upscaler":false},{"bytes":20970379616,"capabilities":{"audio":true,"controlnet":true,"dials":true,"image":true,"video":true},"created":1797416438,"default_fps":24.0,"family":"h3","format":"INT8","id":"minimax_h3_fl2va_pruned_int8_convrot.safetensors","object":"model","owned_by":"tela","source":"explicit","upscaler":false}],"object":"list"},"config":{"mode":"http","api_url":"http://127.0.0.1:8765","checkpoint":"minimax_h3_fl2va_pruned_int8_convrot.safetensors","dwd_adapter":"pi_h3_1_5_2step_dwd_adapter_int8_convrot.safetensors","steps":2,"sampler":"piflow","cfg":1.0,"shift":"12/3","lora":"none","quant":"dit=int8, text=int8","vram_budget":"7gb"},"models":{"checkpoint":{"name":"minimax_h3_fl2va_pruned_int8_convrot.safetensors","present":true,"path":"/home/user/.tela/models/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors","bytes":20970379616,"expected_bytes":20970379616,"complete":true},"dwd_adapter":{"name":"pi_h3_1_5_2step_dwd_adapter_int8_convrot.safetensors","present":true,"path":"/home/user/.tela/models/loras/pi_h3_1_5_2step_dwd_adapter_int8_convrot.safetensors","bytes":2192176240,"expected_bytes":2192176240,"complete":true}},"pi_h3_adapter":{"configured":"pi_h3_1_5_2step_dwd_adapter_int8_convrot.safetensors","file_present":true,"loaded_in_service":null,"service_pid":2539717,"serve_flags":{"device":"0","listen":"127.0.0.1:8765","checkpoint":"minimax-h3-ref2va-int4.safetensors","dwd_adapter":null,"vram_budget":"7gb","quant":["dit=w4a8","text=w4a8","vae-video-dec=int8"],"steps":"6","sampler":null,"cfg":null},"note":"由 tela serve 启动参数 --dwd-adapter 加载；/health 不单独暴露 adapter 字段，loaded_in_service 依据运行进程命令行 + /readyz；无法读取进程时为 null"},"gpu":{"available":true,"gpus":[{"uuid":"GPU-c05003a6-2247-ea47-e5f6-3199cf238248","name":"NVIDIA GeForce RTX 4060 Laptop GPU","utilization_pct":38,"memory_used_mb":6613,"memory_total_mb":8188}],"compute_apps":[{"pid":"1288572","process_name":"/home/user/projects/pyproject/comfy/ComfyUI/venv/bin/python","used_gpu_memory_mb":"154"},{"pid":"2539717","process_name":"/home/user/.local/bin/tela","used_gpu_memory_mb":"6378"}],"error":""},"residency":{"aux_evictions":0,"aux_resident":false,"aux_tier":"disk","degraded_reason":"preload_disabled","has_aux_stages":true,"heap_parks":0,"host_resident_bytes":2769638400,"preload_requested":false,"spill_bytes":241916928},"residency_note":"来自 Tela /health 的 residency 字段：aux_tier/aux_resident/host_resident_bytes/spill_bytes/preload_codecs；GPU 显存驻留与主机内存驻留分开报告，未返回的字段为未知","tasks":{"queued":0,"in_progress":0,"active":[],"latest":null},"error":""}
+{"abi_version":5,"gpu":"RTX 4060 Laptop GPU","jobs_in_progress":0,"jobs_queued":0,"ok":true,"preload_codecs":false,"ready":true,"renders":0,"residency":{"aux_evictions":0,"aux_resident":false,"aux_tier":"disk","degraded_reason":"preload_disabled","has_aux_stages":true,"heap_parks":0,"host_resident_bytes":2769638400,"preload_requested":false,"spill_bytes":241916928},"status":"ok","version":"0.5.21","vram_free_mb":1244,"vram_total_mb":7857}
+### model directory manifest
+diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors 20970379616 bytes
+loras/pi_h3_1_5_2step_dwd_adapter_int8_convrot.safetensors 2192176240 bytes
+text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors 27141342152 bytes
+vae/minimax_h3_audio_vae_fp32.safetensors 605254808 bytes
+vae/minimax_h3_video_vae_int8_convrot.safetensors 2811065184 bytes
+vae/ostris_h3_image_vae_fp16.safetensors 1168505512 bytes
+### session API paths
+/materials
+/legacy/materials
+/api/materials
+/api/materials/{task_id}
+/api/material-sources/default-segments
+/api/material-sources/platform-search
+/api/material-sources/platform-import
+/api/production/drafts
+/api/production/drafts/{draft_id}/media
+/production
+/legacy/production
+/production.js
+/api/production
+/api/production/{task_id}
+/api/production/{task_id}/{action}
+/api/production/{task_id}/library/{asset_id}
+/api/production-public-references
+/api/production/{task_id}/retake/{kind}/{sid}
+/api/production/{task_id}/prompt-context
+/api/sessions/{workbench}
+/api/sessions/{workbench}/reset
+/api/sessions/id/{session_id}
+/api/sessions/callback-guard
+/api/sessions/{session_id}/events
+/api/prompts/build
+/api/prompts/{project_id}
+/api/prompts/{project_id}/frame/{frame_index}
+/api/prompts/{project_id}/frame
+/api/prompts/{project_id}/interval
+/api/prompts/{project_id}/shot
+/api/prompts/{project_id}/undo
+/api/prompts/{project_id}/redo
+/api/prompts/{project_id}/diff
+/api/storyboard/reverse
+/api/prompts/{project_id}/regenerate-shot
+/api/prompts/{project_id}/export
+/api/prompts/{project_id}/file/{filename}
+/api/prompts/{project_id}/download

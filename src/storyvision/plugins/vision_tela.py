@@ -132,6 +132,9 @@ class TelaImageBackend(ImageBackend):
             "response_format": "b64_json",
             "options": ["spark=on", f"shift={req.shift}"],
         }
+        if "ref2va" in self.checkpoint.lower():
+            payload.pop("sampler")
+            payload["options"] = ["spark=on"]
         if req.negative:
             payload["prompt_neg"] = req.negative
         refs: list = []
@@ -165,16 +168,28 @@ class TelaImageBackend(ImageBackend):
             )
         t0 = time.monotonic()
         try:
+            from storyvision.core.director import prompt_manifest
+            from storyvision.plugins.video_tela import local_service_profile
+            profile = local_service_profile(self.api_url)
+            self.checkpoint = profile.get("checkpoint") or self.checkpoint
+            payload = self.build_http_payload(req)
+            manifest = {"transport": "tela_http", "request": prompt_manifest._summarize(payload),
+                        "loaded_profile_evidence": profile, "status": "prepared"}
+            manifest_path = out.with_suffix(".prompt.json")
+            prompt_manifest.write(manifest_path, manifest)
             info = client.render_image(
-                self.build_http_payload(req), out,
+                payload, out,
                 timeout_s=req.extra.get("timeout_s", self.api_timeout_s),
             )
             elapsed = time.monotonic() - t0
+            manifest.update(status="completed", output_file=out.name)
+            prompt_manifest.write(manifest_path, manifest)
             return ImageResult(
                 kind=req.kind, label=label, path=out, elapsed_s=elapsed,
                 seed=req.seed,
                 meta={"transport": "http", "service_url": self.api_url, "bytes": info["bytes"],
-                      "checkpoint": self.checkpoint, "sampler": req.sampler,
+                      "checkpoint": self.checkpoint, "sampler": payload.get("sampler", "service_default"),
+                      "prompt_manifest": manifest_path.name, "loaded_profile_evidence": profile,
                       "steps": req.steps, "cfg": req.cfg, "shift": req.shift},
             )
         except TelaHttpError as e:

@@ -57,6 +57,7 @@ export interface PromptShot {
   shot_size: string;
   camera: string;
   director_note: string;
+  image_prompt?: string;
   shot_prompt: string;
   negative_prompt: string;
   reference_assets: string[];
@@ -93,6 +94,7 @@ export interface FrameInspection {
   expected_frame_description: string;
   has_explicit_frame_override: boolean;
   active_interval: PromptInterval | null;
+  image_prompt?: string;
   shot_prompt: string;
   compiled_request: CompiledRequest;
   reference_assets: string[];

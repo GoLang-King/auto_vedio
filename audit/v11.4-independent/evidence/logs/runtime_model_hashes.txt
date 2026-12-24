@@ -1,0 +1,64 @@
+--- remaining runtime model hashes ---
+52a2c8c73583c86e4f41cdcce3a6ad0ea562987bc0bf3d60a0cef5f5c8e60c0e  /home/user/.tela/models/vae/minimax_h3_video_vae_int8_convrot.safetensors
+8e505d95dd1561d47abd43d4238fd40d9bb1ae9e147ed0a4cba778d76ae4db48  /home/user/.tela/models/vae/minimax_h3_audio_vae_fp32.safetensors
+4df6e2d4f36682c1c3c61bb11fcf862467a1ac261033cd520ec9a873d73a029c  /home/user/.tela/models/vae/ostris_h3_image_vae_fp16.safetensors
+--- status persistence and model state ---
+{
+  "bin": "/home/user/.local/bin/tela",
+  "health": true,
+  "mode": "http",
+  "api_url": "http://127.0.0.1:8765",
+  "ready": true,
+  "service": {
+    "url": "http://127.0.0.1:8765",
+    "available": true,
+    "ready": true,
+    "status": "ok",
+    "error": "",
+    "version": "0.5.21",
+    "gpu": "RTX 4060 Laptop GPU",
+    "vram_free_mb": 1244,
+    "vram_total_mb": 7857,
+    "jobs_queued": 0,
+    "jobs_in_progress": 0,
+    "renders": 0,
+    "preload_codecs": false,
+    "residency": {
+      "aux_evictions": 0,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "preload_disabled",
+      "has_aux_stages": true,
+      "heap_parks": 0,
+      "host_resident_bytes": 2769638400,
+      "preload_requested": false,
+      "spill_bytes": 241916928
+    },
+    "raw_health": {
+      "abi_version": 5,
+      "gpu": "RTX 4060 Laptop GPU",
+      "jobs_in_progress": 0,
+      "jobs_queued": 0,
+      "ok": true,
+      "preload_codecs": false,
+      "ready": true,
+      "renders": 0,
+      "residency": {
+        "aux_evictions": 0,
+        "aux_resident": false,
+        "aux_tier": "disk",
+        "degraded_reason": "preload_disabled",
+        "has_aux_stages": true,
+        "heap_parks": 0,
+        "host_resident_bytes": 2769638400,
+        "preload_requested": false,
+        "spill_bytes": 241916928
+      },
+      "status": "ok",
+      "version": "0.5.21",
+      "vram_free_mb": 1244,
+      "vram_total_mb": 7857
+    }
+  }
+}
+

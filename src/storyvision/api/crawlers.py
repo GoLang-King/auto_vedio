@@ -132,7 +132,7 @@ def reference_search(request: Request, q: str = Query(min_length=1, max_length=1
     from storyvision.adapters.crawlers import visual_refs
 
     sources = _sources(request.query_params.getlist("sources"))
-    return visual_refs.search_visual_refs(q, sources=sources or None, limit=limit)
+    return visual_refs.search_visual_refs(q, sources=sources if "sources" in request.query_params else None, limit=limit)
 
 
 # ------------------------------------------------------------------ music
@@ -141,7 +141,7 @@ def reference_search(request: Request, q: str = Query(min_length=1, max_length=1
 @router.get("/music/search")
 def music_search(request: Request, q: str = Query(min_length=1, max_length=1000), limit: int = Query(default=10, ge=1, le=20)) -> dict:
     sources = _sources(request.query_params.getlist("sources"))
-    return music_mod.search_music(q, sources=sources or None, limit=limit)
+    return music_mod.search_music(q, sources=sources if "sources" in request.query_params else None, limit=limit)
 
 
 @router.post("/music/download")

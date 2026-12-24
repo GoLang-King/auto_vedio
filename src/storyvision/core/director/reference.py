@@ -173,23 +173,10 @@ def _read_visual(path: Path, frames: list) -> tuple[dict, dict]:
     )
     usage["frames_analyzed"] = sent_frames
     parsed = _extract_json(raw)
-    defaults = {
-        "medium": "写实影像风格，质感自然克制",
-        "character_design": "自然人体比例与贴合剧情的日常服饰造型",
-        "sets": "具有真实材质层次与空间纵深的室内外场景",
-        "lighting": "主次分明的自然光与环境实用光",
-        "lens_and_framing": "远中近景交替，注重前景层次与主体留白",
-        "grade_and_texture": "电影级自然色彩分级，保留细微胶片质感",
-        "expression": "克制真实的面部微表情与动作演绎",
-        "pacing_and_cuts": "中速叙事节奏，动静镜头交替推进",
-        "frame_observations": f"已检视 {sent_frames} 帧关键画面并提取整体色调与构图特征。",
-    }
-    normalized = {}
-    for field, fallback in defaults.items():
-        val = str(parsed.get(field) or "").strip()
-        limit = 1550 if field == "frame_observations" else 1150
-        normalized[field] = val[:limit] if len(val) >= 4 else fallback
-    return VisualReading.model_validate(normalized).model_dump(), usage
+    # Missing evidence is an analysis failure. Never fill unknown observations
+    # with generic descriptions that appear to have come from the reference.
+    return VisualReading.model_validate(parsed).model_dump(), usage
+
 
 
 def _template_director_brief(analyses: list[tuple[str, dict, str]], notes: str = "") -> str:

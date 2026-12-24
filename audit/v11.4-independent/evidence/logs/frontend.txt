@@ -1,0 +1,37 @@
+Lifecycle scripts included in storyvision-workbench@11.4.0:
+  test
+    vitest run
+available via `npm run-script`:
+  dev
+    vite
+  build
+    tsc --noEmit && vite build
+  typecheck
+    tsc --noEmit
+
+> storyvision-workbench@11.4.0 test
+> vitest run --run
+
+
+ RUN  v2.1.9 /home/user/projects/pyproject/auto_vedio/frontend
+
+ ✓ src/App.test.tsx (3 tests) 110ms
+
+ Test Files  1 passed (1)
+      Tests  3 passed (3)
+   Start at  01:22:59
+   Duration  1.12s (transform 99ms, setup 52ms, collect 212ms, tests 110ms, environment 315ms, prepare 314ms)
+
+
+> storyvision-workbench@11.4.0 build
+> tsc --noEmit && vite build
+
+vite v6.4.6 building for production...
+transforming...
+✓ 1632 modules transformed.
+rendering chunks...
+computing gzip size...
+../src/storyvision/api/static/dist/index.html                   0.53 kB │ gzip:  0.39 kB
+../src/storyvision/api/static/dist/assets/index-DiQYSLrv.css   13.05 kB │ gzip:  3.39 kB
+../src/storyvision/api/static/dist/assets/index-BgCVityF.js   226.03 kB │ gzip: 69.88 kB
+✓ built in 1.17s

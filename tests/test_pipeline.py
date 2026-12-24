@@ -52,13 +52,13 @@ def test_pipeline_with_mock_llm(tmp_path, monkeypatch):
     report = run("停电了。她把红信封递了过去。", title="第一章", opts=opts)
 
     assert report.shots == 2 and report.key_shots == 1
-    assert report.preview is not None and report.preview.exists()
-    assert report.preview.stat().st_size > 0
+    assert report.preview is None
+    assert any("未运行真实视频推理" in e for e in report.errors)
 
     store = Store(str(db))
     shots = store.list_shots(report.chapter_id)
     assert len(shots) == 2
-    # 两镜都有已选预览候选
+    # 分镜计划没有被伪装成已生成、已采用的视频候选。
     for card, rec in shots:
-        assert rec.selected is not None
+        assert rec.selected is None
     store.close()

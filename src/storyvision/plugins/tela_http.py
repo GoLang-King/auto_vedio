@@ -276,17 +276,19 @@ class TelaHttpClient:
         *,
         timeout_s: float | None = None,
         on_progress: Callable[[int, str], None] | None = None,
+        on_submitted: Callable[[str], None] | None = None,
     ) -> dict[str, Any]:
         out = Path(out_path)
         created = self.submit_video(payload)
         job_id = str(created["id"])
+        if on_submitted:
+            on_submitted(job_id)
         try:
             final_job, waited = self.wait_video(job_id, timeout_s=timeout_s, on_progress=on_progress)
             size = self.download_video(job_id, out, timeout_s=timeout_s)
             return {"job_id": job_id, "job": final_job, "waited_s": waited, "bytes": size, "path": out}
         except TelaHttpError:
-            # 失败任务由服务保留用于诊断；显式清理，避免占满队列/磁盘
-            self.delete_video(job_id)
+            # Keep the failed remote job and its diagnostics for explicit user review.
             raise
 
     # ---------- images ----------

@@ -1,0 +1,939 @@
+"""React workbench adapters for the existing director, Tela worker and media tools."""
+from __future__ import annotations
+
+import hashlib
+import http.client
+import ipaddress
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import socket
+import ssl
+import subprocess
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from uuid import uuid4
+
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
+from typing import Literal
+
+from storyvision.prompts.engine import get_prompt_engine
+
+router = APIRouter(prefix="/api/workbench", tags=["workbench"])
+_lock = threading.RLock()
+_job_context = threading.local()
+
+
+def project_dir(project_id: str) -> Path:
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,79}", project_id):
+        raise HTTPException(422, "项目 ID 无效")
+    from storyvision.api.studio import _root
+    return _root() / "prompt_renders" / project_id
+
+
+def read(path: Path, default=None):
+    return json.loads(path.read_text("utf-8")) if path.is_file() else default
+
+
+def save(path: Path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + "." + uuid4().hex + ".part")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", "utf-8")
+    tmp.replace(path)
+
+
+def digest(path: Path) -> str:
+    with path.open("rb") as handle:
+        return hashlib.file_digest(handle, "sha256").hexdigest()
+
+
+def command(args: list[str], timeout=300) -> str:
+    started = time.time()
+    p = subprocess.run(args, capture_output=True, text=True, timeout=timeout)
+    if (log := getattr(_job_context, "commands", None)) is not None:
+        with log.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps({"command": args, "stdout": p.stdout, "stderr": p.stderr,
+                                     "exit_code": p.returncode, "elapsed_s": time.time()-started}, ensure_ascii=False) + "\n")
+    if p.returncode:
+        raise ValueError(f"{args[0]} exit={p.returncode}: {p.stderr[-2500:]}")
+    return p.stdout
+
+
+def probe(path: Path) -> dict:
+    return json.loads(command(["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", str(path)]))
+
+
+def validate_video(path: Path, minimum_duration: float = .2) -> dict:
+    meta = probe(path)
+    video = next((s for s in meta["streams"] if s.get("codec_type") == "video"), None)
+    duration = float(meta["format"].get("duration") or 0)
+    if not video or duration < minimum_duration or video["width"] < 32 or video["height"] < 32:
+        raise ValueError("视频缺少有效画面或时长不足")
+    from storyvision.core.acceptance.quality import QCReport, check_placeholder
+    report = QCReport(target=str(path))
+    check_placeholder(path, report)
+    if not report.ok:
+        raise ValueError("视频内容质量门禁拒绝占位或无效画面")
+    command(["ffmpeg", "-v", "error", "-xerror", "-i", str(path), "-f", "null", "-"])
+    return {"decode": "PASS", "width": video["width"], "height": video["height"],
+            "duration_s": duration, "sha256": digest(path), "bytes": path.stat().st_size,
+            "has_audio": any(s.get("codec_type") == "audio" for s in meta["streams"]),
+            "visual_acceptance": "PENDING"}
+
+
+def assets(pid: str) -> list[dict]:
+    return read(project_dir(pid) / "assets.json", [])
+
+
+def asset(pid: str, aid: str) -> tuple[dict, Path]:
+    item = next((x for x in assets(pid) if x["id"] == aid), None)
+    if not item:
+        raise HTTPException(404, "项目素材不存在")
+    return item, project_dir(pid) / item["file"]
+
+
+@router.get("/projects")
+def projects(workbench: str = "novel"):
+    from storyvision.api.studio import _root
+    root = _root() / "prompt_renders"
+    return [m for p in root.glob("*/project.json")
+            if (m := read(p, {})).get("workbench") == workbench]
+
+
+class ProjectBody(BaseModel):
+    workbench: Literal["novel", "materials", "production"]
+    title: str = Field(default="", max_length=100)
+
+
+@router.put("/{pid}/project")
+def init_project(pid: str, body: ProjectBody):
+    path = project_dir(pid) / "project.json"
+    old = read(path, {})
+    if old and old["workbench"] != body.workbench:
+        raise HTTPException(409, "项目已归属其他工作台")
+    data = {"project_id": pid, **body.model_dump(), "updated_at": time.time()}
+    save(path, data)
+    return data
+
+
+def new_job(pid: str, kind: str, fn, *args):
+    from storyvision.api.app import _workers
+    jid = uuid4().hex
+    path = project_dir(pid) / "jobs" / (jid + ".json")
+    info = {"job_id": jid, "project_id": pid, "kind": kind, "status": "queued", "owner": os.getpid(), "created_at": time.time()}
+    save(path, info)
+
+    def run():
+        try:
+            _job_context.commands = path.with_suffix(".commands.jsonl")
+            info.update(status="running", started_at=time.time())
+            save(path, info)
+            result = fn(*args)
+            info.update(status="completed", result=result)
+        except Exception as exc:
+            info.update(status="failed", error=str(exc)[:4000])
+        finally:
+            info["finished_at"] = time.time()
+            save(path, info)
+            _job_context.commands = None
+    _workers.submit(run)
+    return info
+
+
+@router.get("/{pid}/jobs/{jid}")
+def job_status(pid: str, jid: str):
+    if not re.fullmatch("[a-f0-9]{32}", jid):
+        raise HTTPException(404, "任务不存在")
+    info = read(project_dir(pid) / "jobs" / (jid + ".json"))
+    if not info:
+        raise HTTPException(404, "任务不存在")
+    if info["status"] in {"running", "queued"} and info["owner"] != os.getpid():
+        try:
+            os.kill(info["owner"], 0)
+        except ProcessLookupError:
+            info.update(status="interrupted", error="工作进程曾重启。请检查已保存的模型请求和远端任务后重新提交。")
+    return info
+
+
+class DirectorBody(BaseModel):
+    story: str = Field(min_length=20, max_length=500000)
+    title: str = Field(default="", max_length=100)
+    brief: str = Field(default="", max_length=3500)
+    style: str = "auto"
+    target_duration_s: float = Field(default=6, ge=3, le=1200)
+    references: list[dict] = Field(default_factory=list, max_length=4)
+    aspect: Literal["16:9", "9:16", "1:1"] = "16:9"
+
+
+@router.post("/{pid}/director", status_code=202)
+def director(pid: str, body: DirectorBody):
+    def plan():
+        from storyvision.api.studio import read_references
+        from storyvision.core.director.atelier import make_plan
+        from storyvision.core.director.routes import route_context
+        # Only the user's selected dimensions are sent to the director model.
+        from storyvision.api.studio import _ref
+        ref = {"references": [], "user_style_notes": ""}
+        fields = {"style": ["medium", "grade_and_texture"], "camera": ["lens_and_framing"],
+                  "composition": ["lens_and_framing", "sets"], "lighting": ["lighting"],
+                  "color": ["grade_and_texture"], "character": ["character_design", "expression"],
+                  "motion": ["lens_and_framing", "frame_observations"], "rhythm": ["pacing_and_cuts"]}
+        for selected in body.references:
+            rid = selected.get("id", "")
+            dimensions = selected.get("dimensions") or []
+            if not dimensions or not set(dimensions) <= set(fields):
+                raise ValueError("参考继承维度无效")
+            analysis = read(_ref(rid) / "analysis.json")
+            if not analysis:
+                raise ValueError("参考片分析尚未完成")
+            visual = analysis.get("visual") or {}
+            if analysis.get("media_kind") == "image" and set(dimensions) & {"rhythm", "motion"}:
+                raise ValueError("单张图片无法提供节奏或运镜分析，请选择可验证的继承维度")
+            chosen = {k: visual[k] for d in dimensions for k in fields[d] if k in visual}
+            measured = {}
+            if "color" in dimensions:
+                measured["palette"] = analysis.get("palette")
+            if "rhythm" in dimensions:
+                measured["median_shot_seconds"] = analysis.get("median_shot_seconds")
+                measured["reverse_storyboard"] = analysis.get("reverse_storyboard", {}).get("generation_conditions")
+            if not chosen and not any(measured.values()):
+                raise ValueError("所选维度缺少实际分析结果，请完成视觉分析或修改继承维度")
+            ref["references"].append({"id": rid, "role": "selected_dimensions", "dimensions": dimensions,
+                                      "visual_reading": chosen, "measured": measured})
+            notes = read(project_dir(pid) / (rid + ".report.json"), {}).get("notes", "")
+            if notes:
+                ref["user_style_notes"] += f"\nUser analysis notes ({rid}, selected dimensions {dimensions}): {notes}"
+        if not ref["references"]:
+            ref = None
+        result = make_plan(body.story, workdir=project_dir(pid), title=body.title,
+                           brief=body.brief, reference=ref, route=route_context(body.style),
+                           target_duration_s=body.target_duration_s, design_props=True)
+        save(project_dir(pid) / "director-plan.json", result)
+        timeline = get_prompt_engine().import_director_plan(pid, result, body.story, body.style, aspect=body.aspect)
+        save(project_dir(pid) / "director-input.json", body.model_dump())
+        return {"timeline": timeline, "director_source": "atelier.make_plan", "usage": result.get("usage")}
+    return new_job(pid, "director", plan)
+
+
+class BindBody(BaseModel):
+    purpose: Literal["character", "scene", "prop", "style", "lighting", "keyframe", "source", "music", "visual_reference"]
+    target: str = Field(default="project", max_length=80)
+
+
+@router.get("/{pid}/assets")
+def list_assets(pid: str):
+    return assets(pid)
+
+
+def record_asset(pid, path, name, kind, source, license_info, attribution=None):
+    meta = probe(path) if kind != "image" else {}
+    if kind == "image":
+        from PIL import Image
+        with Image.open(path) as im:
+            image_size = {"width": im.width, "height": im.height}
+            im.verify()
+    elif not any(x.get("codec_type") == ("audio" if kind == "music" else "video") for x in meta.get("streams", [])):
+        raise ValueError("素材不包含所选类型的有效媒体流")
+    item = {"id": uuid4().hex[:16], "name": name, "file": path.name, "kind": kind,
+            "source": source, "license": license_info, "sha256": digest(path), "bytes": path.stat().st_size,
+            "duration": float(meta.get("format", {}).get("duration") or 0), "bindings": [],
+            "url": f"/api/workbench/{pid}/media/{path.name}"}
+    item["attribution"] = attribution or {}
+    item["specs"] = image_size if kind == "image" else {k: v for s in meta["streams"] for k, v in s.items() if k in {"width", "height", "sample_rate", "channels"}}
+    with _lock:
+        items = assets(pid); items.append(item); save(project_dir(pid) / "assets.json", items)
+    return item
+
+
+@router.post("/{pid}/upload", status_code=201)
+async def upload(pid: str, request: Request, name: str, kind: Literal["image", "video", "music"]):
+    ext = Path(name).suffix.lower()
+    allowed = {"image": {".png", ".jpg", ".jpeg", ".webp"}, "video": {".mp4", ".mov", ".webm"},
+               "music": {".mp3", ".wav", ".m4a", ".ogg", ".flac", ".aac"}}
+    if ext not in allowed[kind]:
+        raise HTTPException(415, "素材扩展名不受支持")
+    root = project_dir(pid); root.mkdir(parents=True, exist_ok=True)
+    dest = root / ("asset_" + uuid4().hex + ext)
+    try:
+        count = 0
+        with dest.open("xb") as f:
+            async for chunk in request.stream():
+                count += len(chunk)
+                if count > 150 * 1024 * 1024:
+                    raise HTTPException(413, "素材超过 150 MiB")
+                f.write(chunk)
+        return record_asset(pid, dest, Path(name).name, kind, "local_upload", "user_attested")
+    except Exception:
+        dest.unlink(missing_ok=True)
+        raise
+
+
+class AdoptBody(BaseModel):
+    url: str = Field(max_length=4000)
+    name: str = Field(max_length=300)
+    kind: Literal["image", "video", "music"]
+    license: str = Field(min_length=1, max_length=300)
+    source: str = Field(default="", max_length=300)
+    rights_confirmed: bool = False
+    creator: str = Field(default="", max_length=3000)
+    page_url: str = Field(default="", max_length=4000)
+    license_url: str = Field(default="", max_length=4000)
+
+
+def public_url(url):
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme not in {"http", "https"} or not parts.hostname or parts.username or parts.password:
+        raise ValueError("仅接受公开 HTTP(S) 素材地址")
+    addresses = socket.getaddrinfo(parts.hostname, parts.port or (443 if parts.scheme == "https" else 80), type=socket.SOCK_STREAM)
+    if any(not ipaddress.ip_address(x[4][0]).is_global for x in addresses):
+        raise ValueError("禁止访问内网地址")
+    return url
+
+
+def download_public(url: str, dest: Path):
+    for _ in range(6):
+        public_url(url)
+        parts = urllib.parse.urlsplit(url)
+        port = parts.port or (443 if parts.scheme == "https" else 80)
+        # Pin the validated address. TLS still validates the original hostname.
+        addresses = socket.getaddrinfo(parts.hostname, port, type=socket.SOCK_STREAM)
+        if not addresses or any(not ipaddress.ip_address(x[4][0]).is_global for x in addresses):
+            raise ValueError("禁止访问内网地址")
+        address = addresses[0][4][0]
+        connection = (http.client.HTTPSConnection(parts.hostname, port, timeout=30, context=ssl.create_default_context())
+                      if parts.scheme == "https" else http.client.HTTPConnection(parts.hostname, port, timeout=30))
+        try:
+            connection.sock = socket.create_connection((address, port), timeout=30)
+            if parts.scheme == "https":
+                connection.sock = connection._context.wrap_socket(connection.sock, server_hostname=parts.hostname)
+            connection.request("GET", urllib.parse.urlunsplit(("", "", parts.path or "/", parts.query, "")),
+                               headers={"User-Agent": "StoryVision/11.4 authorized-media"})
+            response = connection.getresponse()
+            if response.status in {301, 302, 303, 307, 308}:
+                url = urllib.parse.urljoin(url, response.getheader("Location", ""))
+                continue
+            if response.status != 200:
+                raise ValueError(f"来源下载失败 HTTP {response.status}，不会通过更换代理规避限制")
+            with dest.open("wb") as f:
+                total = 0
+                while data := response.read(1024 * 1024):
+                    total += len(data)
+                    if total > 150 * 1024 * 1024:
+                        raise ValueError("素材超过 150 MiB")
+                    f.write(data)
+            return
+        finally:
+            connection.close()
+    raise ValueError("素材重定向次数过多")
+
+
+@router.post("/{pid}/adopt", status_code=202)
+def adopt(pid: str, body: AdoptBody):
+    if not body.rights_confirmed:
+        raise HTTPException(422, "请确认具备素材使用权并核验来源授权")
+    def fetch():
+        ext = Path(urllib.parse.urlsplit(body.url).path).suffix.lower()
+        if ext not in {".jpg", ".jpeg", ".png", ".webp", ".mp4", ".webm", ".mov", ".mp3", ".wav", ".ogg", ".m4a", ".flac"}:
+            ext = {"image": ".jpg", "video": ".mp4", "music": ".mp3"}[body.kind]
+        dest = project_dir(pid) / ("asset_" + uuid4().hex + ext)
+        try:
+            download_public(body.url, dest)
+            return record_asset(pid, dest, body.name, body.kind, body.source or body.url, body.license,
+                                {"creator": body.creator, "page_url": body.page_url, "license_url": body.license_url, "download_url": body.url})
+        except Exception:
+            dest.unlink(missing_ok=True)
+            raise
+    return new_job(pid, "download", fetch)
+
+
+@router.post("/{pid}/assets/{aid}/bind")
+def bind(pid: str, aid: str, body: BindBody):
+    with _lock:
+        items = assets(pid)
+        item = next((x for x in items if x["id"] == aid), None)
+        if not item:
+            raise HTTPException(404, "素材不存在")
+        binding = body.model_dump()
+        if binding not in item["bindings"]:
+            item["bindings"].append(binding)
+        save(project_dir(pid) / "assets.json", items)
+    return item
+
+
+@router.delete("/{pid}/assets/{aid}/bind")
+def unbind(pid: str, aid: str):
+    with _lock:
+        items = assets(pid)
+        for item in items:
+            if item["id"] == aid:
+                item["bindings"] = []
+        save(project_dir(pid) / "assets.json", items)
+    return {"ok": True}
+
+
+def references_for(pid: str, target: str) -> list[Path]:
+    refs = []
+    for item in assets(pid):
+        if item["kind"] != "image":
+            continue
+        if any(b["target"] in {"project", target} and b["purpose"] != "source" for b in item["bindings"]):
+            refs.append(project_dir(pid) / item["file"])
+    return refs
+
+
+def takes(pid: str):
+    return read(project_dir(pid) / "takes.json", [])
+
+
+def mark_impacted(pid: str, target: str):
+    """Changing an identity image invalidates dependent footage until reviewed."""
+    tl = get_prompt_engine().get_timeline(pid)
+    specs = tl["state"]["layers"].get("4_character_scene_bible", {}).get("shots", [])
+    impacted = read(project_dir(pid) / "impacted.json", {})
+    for shot in specs:
+        if target in shot.get("characters", []) + shot.get("props", []) + [shot.get("scene_id"), shot["shot_id"]]:
+            impacted[shot["shot_id"]] = {"asset_id": target, "reason": "视觉资产采用版本发生变化", "at": time.time()}
+    save(project_dir(pid) / "impacted.json", impacted)
+
+
+@router.get("/{pid}/takes")
+def list_takes(pid: str):
+    return {"takes": takes(pid), "selection": read(project_dir(pid) / "selection.json", {}),
+            "impacted": read(project_dir(pid) / "impacted.json", {})}
+
+
+def render(pid: str, sid: str, kind: str, shot: dict, version: int):
+    from storyvision.core.backends.base import RenderRequest
+    from storyvision.core.backends.image_base import ImageRequest
+    from storyvision.core.shot_manager.shot import ShotCard
+    from storyvision.plugins.video_tela import TelaBackend, REF2VA_CHECKPOINT
+    from storyvision.plugins.vision_tela import TelaImageBackend
+    from storyvision.visual_quality.gpu_lock import acquire_gpu_lock
+    root = project_dir(pid)
+    compiled = get_prompt_engine().compile_shot_request(shot).to_dict()
+    params = compiled["model_params"]
+    if params.get("engine", "ref2va") != "ref2va":
+        raise ValueError("当前工作台连接 Ref2VA 服务，所选旧引擎尚未就绪。不会静默切换模型。")
+    refs = references_for(pid, sid)
+    # Reuse the selected character, scene and prop images for this shot.
+    try:
+        state = get_prompt_engine().get_timeline(pid)["state"]
+        bible = state["layers"].get("4_character_scene_bible", {})
+        spec = next((s for s in bible.get("shots", []) if s["shot_id"] == sid), {})
+        selected = read(root / "selection.json", {})
+        for target in spec.get("characters", []) + spec.get("props", []) + [spec.get("scene_id", "")]:
+            refs.extend(references_for(pid, target))
+            identity = next((t for t in takes(pid) if t["take_id"] == selected.get(target+":keyframe")), None)
+            if identity:
+                refs.append(root / identity["file"])
+        refs = list(dict.fromkeys(refs))
+    except KeyError:
+        pass
+    ident = uuid4().hex
+    request_manifest = {"kind": kind, "shot_id": sid, "prompt_version": version, "compiled_request": compiled,
+                        "image_prompt": shot.get("image_prompt"), "references": [{"path": str(p), "sha256": digest(p)} for p in refs],
+                        "checkpoint_requested": REF2VA_CHECKPOINT, "created_at": time.time(), "status": "prepared"}
+    save(root / (ident + ".request.json"), request_manifest)
+    with acquire_gpu_lock(owner=f"workbench:{pid}:{sid}", timeout_s=3600):
+        if kind == "keyframe":
+            backend = TelaImageBackend(checkpoint=REF2VA_CHECKPOINT)
+            result = backend.generate(ImageRequest(prompt=shot.get("image_prompt") or shot["shot_prompt"], label=ident,
+                refs=refs, width=params.get("width", 864), height=params.get("height", 480), seed=params.get("seed", -1),
+                sampler="euler", steps=6, shift="1/1"), root)
+            if result.error or not result.path:
+                raise ValueError(result.error or "图像推理没有返回产物")
+            out = result.path
+            from PIL import Image
+            with Image.open(out) as im:
+                quality = {"decode": "PASS", "width": im.width, "height": im.height, "sha256": digest(out), "visual_acceptance": "PENDING"}
+        else:
+            backend = TelaBackend(checkpoint=REF2VA_CHECKPOINT, dwd_adapter="", steps=6)
+            selected = read(root / "selection.json", {})
+            first = next((t for t in takes(pid) if t["take_id"] == selected.get(sid + ":keyframe")), None)
+            card = ShotCard(shot_id=sid, plot_basis=shot.get("director_note", ""), framing=shot.get("shot_size", ""),
+                            action=compiled["positive_prompt"], duration_s=shot["duration_s"])
+            result = backend.render(RenderRequest(shot=card, first_frame=(root / first["file"]) if first else None,
+                aspect="9:16" if params.get("height", 480) > params.get("width", 864) else "16:9", duration_s=shot["duration_s"], extra={"engine": "ref2va", "out_dir": str(root),
+                "ref_paths": [str(p) for p in refs], "custom_wh": (params.get("width", 864), params.get("height", 480)),
+                "seed": params.get("seed", -1), "negative_prompt": compiled["negative_prompt"], "audio_mode": "generate"}))
+            if result.error or not result.output:
+                raise ValueError(result.error or "视频推理没有返回产物")
+            out = result.output
+            quality = validate_video(out, shot["duration_s"] - .1)
+    item = {"take_id": ident, "shot_id": sid, "kind": kind, "file": out.name, "prompt_version": version,
+            "request": ident + ".request.json", "quality": quality, "provider": "tela_http", "provider_meta": result.meta,
+            "url": f"/api/workbench/{pid}/media/{out.name}", "created_at": time.time()}
+    request_manifest.update(status="completed", output=item)
+    save(root / (ident + ".request.json"), request_manifest)
+    with _lock:
+        history = takes(pid); history.append(item); save(root / "takes.json", history)
+        selected = read(root / "selection.json", {}); selected[sid + ":" + kind] = ident; save(root / "selection.json", selected)
+        if kind == "video":
+            impacted = read(root / "impacted.json", {}); impacted.pop(sid, None); save(root / "impacted.json", impacted)
+        elif not any(s["shot_id"] == sid for s in get_prompt_engine().get_timeline(pid)["state"]["shots"]):
+            mark_impacted(pid, sid)
+    return item
+
+
+class RenderBody(BaseModel):
+    shot_id: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+    kind: Literal["keyframe", "video"] = "video"
+
+
+def enqueue_render(pid: str, sid: str, kind: str):
+    project_dir(pid)
+    try:
+        tl = get_prompt_engine().get_timeline(pid)
+    except KeyError as exc:
+        raise HTTPException(404, "尚未生成分镜") from exc
+    target = next((s for s in tl["state"]["shots"] if s["shot_id"] == sid), None)
+    if not target:
+        raise HTTPException(404, "镜头不存在")
+    if kind == "video" and not .2 <= target["duration_s"] <= 15:
+        raise HTTPException(422, "当前模型单镜头需要 0.2 至 15 秒，请先拆分镜头")
+    return new_job(pid, kind, render, pid, sid, kind, target, tl["cursor_version"])
+
+
+@router.post("/{pid}/render", status_code=202)
+def generate(pid: str, body: RenderBody):
+    return enqueue_render(pid, body.shot_id, body.kind)
+
+
+class ImageEditBody(BaseModel):
+    shot_id: str
+    image_prompt: str = Field(min_length=1, max_length=18000)
+
+
+@router.post("/{pid}/image-prompt")
+def image_prompt(pid: str, body: ImageEditBody):
+    try:
+        return get_prompt_engine().edit_image_prompt(pid, body.shot_id, body.image_prompt)
+    except KeyError as exc:
+        raise HTTPException(404, str(exc)) from exc
+
+
+class SelectBody(BaseModel):
+    take_id: str
+
+
+@router.put("/{pid}/selection")
+def select_take(pid: str, body: SelectBody):
+    item = next((x for x in takes(pid) if x["take_id"] == body.take_id), None)
+    if not item:
+        raise HTTPException(404, "版本不存在")
+    with _lock:
+        selected = read(project_dir(pid) / "selection.json", {})
+        selected[item["shot_id"] + ":" + item["kind"]] = body.take_id
+        save(project_dir(pid) / "selection.json", selected)
+        if item["kind"] == "keyframe":
+            mark_impacted(pid, item["shot_id"])
+    return selected
+
+
+class ClipEdit(BaseModel):
+    shot_id: str
+    take_id: str
+    in_s: float = Field(default=0, ge=0)
+    out_s: float | None = Field(default=None, gt=0)
+
+
+class ExportBody(BaseModel):
+    clips: list[ClipEdit] | None = Field(default=None, max_length=180)
+    profile: Literal["preview", "1080p", "1440p", "2160p_enhanced"] = "1080p"
+    music_id: str = ""
+    music_in_s: float = Field(default=0, ge=0)
+    music_out_s: float | None = Field(default=None, gt=0)
+    music_start_s: float = Field(default=0, ge=0)
+    music_gain: float = Field(default=.6, ge=0, le=3)
+    original_gain: float = Field(default=1, ge=0, le=3)
+    fade_in_s: float = Field(default=.3, ge=0, le=30)
+    fade_out_s: float = Field(default=.5, ge=0, le=30)
+    subtitles: str = Field(default="", max_length=40000)
+    aspect: Literal["16:9", "9:16", "1:1"] = "16:9"
+    enhancement: Literal["lanczos", "ai"] = "ai"
+    transition: Literal["cut", "fade_black"] = "cut"
+    transition_s: float = Field(default=.2, ge=.05, le=2)
+
+
+@router.get("/{pid}/edit")
+def read_edit(pid: str):
+    return read(project_dir(pid) / "edit.json", {})
+
+
+@router.put("/{pid}/edit")
+def save_edit(pid: str, body: ExportBody):
+    save(project_dir(pid) / "edit.json", body.model_dump())
+    return body
+
+
+def export_clips(pid, body, clips):
+    root = project_dir(pid)
+    uid = uuid4().hex[:12]
+    intermediate = []
+    trace = []
+    native_w, native_h = {"16:9": (864, 480), "9:16": (480, 864), "1:1": (640, 640)}[body.aspect]
+    width, height = {"preview": (native_w, native_h), "1080p": (1920,1080), "1440p": (2560,1440), "2160p_enhanced": (3840,2160)}[body.profile]
+    if body.profile != "preview":
+        if body.aspect == "9:16": width, height = height, width
+        elif body.aspect == "1:1": width = height
+    for index, (edit, take, src) in enumerate(clips):
+        meta = validate_video(src)
+        start = edit.in_s
+        stop = edit.out_s if edit.out_s is not None else meta["duration_s"]
+        if start >= stop or stop > meta["duration_s"] + .05:
+            raise ValueError(f"{edit.shot_id} 入出点超出所采用视频")
+        out = root / f"edit_{uid}_{index}.mp4"
+        audio_input = [] if meta["has_audio"] else ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
+        vf = f"scale={native_w}:{native_h}:force_original_aspect_ratio=decrease,pad={native_w}:{native_h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=24,format=yuv420p"
+        if body.transition == "fade_black":
+            fade = min(body.transition_s, (stop-start)/2)
+            vf += f",fade=t=in:d={fade},fade=t=out:st={stop-start-fade}:d={fade}"
+        command(["ffmpeg", "-v", "error", "-y", "-ss", str(start), "-i", str(src), *audio_input,
+                 "-t", str(stop-start), "-map", "0:v:0", "-map", "0:a:0" if meta["has_audio"] else "1:a:0",
+                 "-vf", vf,
+                 "-af", f"aresample=48000,volume={body.original_gain}", "-c:v", "libx264", "-crf", "17", "-preset", "fast", "-c:a", "aac", str(out)])
+        intermediate.append(out)
+        trace.append({"shot_id": edit.shot_id, "take_id": take["take_id"], "source": src.name,
+                      "source_sha256": meta["sha256"], "native_size": [meta["width"],meta["height"]], "in_s": start, "out_s": stop})
+    concat = root / f"concat_{uid}.txt"
+    concat.write_text("\n".join(f"file '{p.name}'" for p in intermediate), "utf-8")
+    joined = root / f"joined_{uid}.mp4"
+    command(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(concat), "-c", "copy", str(joined)])
+    duration = sum(x["out_s"]-x["in_s"] for x in trace)
+    mixed = joined
+    mixlog = {"original_gain": body.original_gain, "music": None}
+    if body.music_id:
+        music, music_path = asset(pid, body.music_id)
+        if music["kind"] != "music":
+            raise ValueError("选择的素材不是配乐")
+        music_dur = music["duration"]
+        end = body.music_out_s if body.music_out_s is not None else music_dur
+        if not body.music_in_s < end <= music_dur+.05 or body.music_start_s >= duration:
+            raise ValueError("配乐入出点或时间轴位置无效")
+        music_length = min(end-body.music_in_s, duration-body.music_start_s)
+        mixed = root / f"mixed_{uid}.mp4"
+        filters = (f"[1:a]atrim=start={body.music_in_s}:end={end},asetpts=PTS-STARTPTS,volume={body.music_gain},"
+                   f"afade=t=in:d={body.fade_in_s},afade=t=out:st={max(0,music_length-body.fade_out_s)}:d={body.fade_out_s},"
+                   f"adelay={int(body.music_start_s*1000)}:all=1[m];[0:a][m]amix=inputs=2:duration=first:normalize=0[a]")
+        command(["ffmpeg", "-v", "error", "-y", "-i", str(joined), "-i", str(music_path), "-filter_complex", filters,
+                 "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-t", str(duration), str(mixed)])
+        mixlog["music"] = {**music, "in_s": body.music_in_s, "out_s": end, "timeline_start_s": body.music_start_s,
+                           "gain": body.music_gain, "filter": filters}
+    source = mixed
+    enhancement = None
+    if body.profile != "preview" and (body.enhancement == "ai" or body.profile == "2160p_enhanced"):
+        from storyvision.visual_quality.engine import enhance_video, VisualQualityConfig
+        enhanced = root / f"enhanced_{uid}.mp4"
+        enhancement = enhance_video(source, enhanced, VisualQualityConfig(resolution="custom", custom_width=width, custom_height=height))
+        if not enhancement.ok:
+            raise ValueError("AI 增强失败，未生成替代占位成片")
+        source = enhanced
+    vf = f"scale={width}:{height}:flags=lanczos,setsar=1,format=yuv420p"
+    if body.subtitles:
+        sub = root / f"subtitles_{uid}.srt"; sub.write_text(body.subtitles, "utf-8")
+        vf += f",subtitles={sub}"
+    master = root / f"{pid}_master_{uid}.mp4"
+    command(["ffmpeg", "-v", "error", "-y", "-i", str(source), "-vf", vf, "-c:v", "libx264", "-crf", "17", "-preset", "fast",
+             "-c:a", "aac", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-movflags", "+faststart", str(master)], timeout=1800)
+    quality = validate_video(master, duration-.1)
+    if quality["width"] != width or quality["height"] != height or abs(quality["duration_s"]-duration) > .2:
+        raise ValueError("成片分辨率或时长校验失败")
+    report = {"timeline": trace, "mix": mixlog, "quality": quality, "settings": body.model_dump(),
+              "resolution_trace": {"sources": [x["native_size"] for x in trace], "normalized": [native_w,native_h], "output": [width,height], "method": "AI enhancement" if enhancement else "Lanczos resampling"}}
+    save(master.with_suffix(".quality.json"), report)
+    # The stable download path is updated only after all integrity checks pass.
+    shutil.copyfile(master, root / f"{pid}_master.mp4")
+    save(root / "master-selection.json", {"file": master.name, "sha256": quality["sha256"]})
+    return {"preview_url": f"/api/workbench/{pid}/media/{master.name}", "download_url": f"/api/workbench/{pid}/media/{master.name}",
+            "file_size_bytes": master.stat().st_size, "quality": report}
+
+
+def enqueue_export(pid: str, body: ExportBody):
+    root = project_dir(pid)
+    history = takes(pid)
+    try:
+        tl = get_prompt_engine().get_timeline(pid)
+    except KeyError as exc:
+        raise HTTPException(409, "没有分镜，禁止导出") from exc
+    if body.clips is None and (stored := read(root / "edit.json", {})).get("clips"):
+        body = ExportBody.model_validate({**body.model_dump(), **stored})
+    if body.clips is None:
+        selected = read(root / "selection.json", {})
+        edits = [ClipEdit(shot_id=s["shot_id"], take_id=selected.get(s["shot_id"]+":video", ""), out_s=s["duration_s"])
+                 for s in tl["state"]["shots"]]
+    else:
+        edits = body.clips
+    required = {s["shot_id"] for s in tl["state"]["shots"]}
+    if not edits or {e.shot_id for e in edits} != required or len(edits) != len(required):
+        raise HTTPException(409, "正式时间轴必须为每个镜头明确采用一个版本")
+    clips = []
+    for edit in edits:
+        take = next((t for t in history if t["take_id"] == edit.take_id and t["shot_id"] == edit.shot_id and t["kind"] == "video"), None)
+        if not take or take.get("provider") not in ({"tela_http", "authorized_source"} if read(root / "project.json", {}).get("workbench") == "materials" else {"tela_http"}) or take.get("quality", {}).get("decode") != "PASS":
+            raise HTTPException(409, f"{edit.shot_id} 缺少真实且已通过解码校验的采用版本")
+        src = root / take["file"]
+        if not src.is_file() or digest(src) != take["quality"]["sha256"]:
+            raise HTTPException(409, "采用镜头文件缺失或完整性已改变")
+        clips.append((edit, take, src))
+    save(root / "edit.json", body.model_dump())
+    return new_job(pid, "export", export_clips, pid, body, clips)
+
+
+@router.post("/{pid}/export", status_code=202)
+def export(pid: str, body: ExportBody):
+    return enqueue_export(pid, body)
+
+
+@router.get("/{pid}/media/{filename}")
+def media(pid: str, filename: str):
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+", filename) or ".." in filename:
+        raise HTTPException(422, "文件名无效")
+    path = project_dir(pid) / filename
+    if not path.is_file() or path.suffix not in {".mp4", ".webm", ".mov", ".png", ".jpg", ".jpeg", ".webp", ".mp3", ".wav", ".m4a", ".ogg", ".flac", ".aac"}:
+        raise HTTPException(404, "媒体文件不存在")
+    known = next((x for x in [*assets(pid), *takes(pid)] if x["file"] == filename), None)
+    report = read(path.with_suffix(".quality.json"), {})
+    expected = ((known.get("quality", {}).get("sha256") or known.get("sha256")) if known else report.get("quality", {}).get("sha256"))
+    if not expected or digest(path) != expected:
+        raise HTTPException(409, "媒体缺少可信来源记录或完整性校验失败，历史文件保留供审计")
+    return FileResponse(path)
+
+class ReferenceAnalysisBody(BaseModel):
+    vision: bool = True
+
+
+@router.post("/{pid}/assets/{aid}/analyze", status_code=202)
+def analyze_asset(pid: str, aid: str, body: ReferenceAnalysisBody):
+    item, path = asset(pid, aid)
+    if item["kind"] not in {"video", "image"}:
+        raise HTTPException(422, "视觉分析需要图片或视频")
+    def analyze():
+        from storyvision.api.studio import _root
+        from storyvision.core.director.reference import analyze_reference
+        from storyvision.core.director.local_storyboard import analyze as reverse
+        rid = "v" + uuid4().hex[:16]
+        refdir = _root() / "_references" / rid
+        refdir.mkdir(parents=True)
+        if item["kind"] == "image":
+            from PIL import Image
+            from storyvision.core.director.reference import _read_visual
+            frames = refdir / "frames"; frames.mkdir()
+            with Image.open(path) as im:
+                im.convert("RGB").save(frames / "01.jpg")
+            visual, usage = _read_visual(frames, [{"file": "01.jpg", "seconds": 0}])
+            # A single picture has no measurable motion or editing rhythm.
+            visual.pop("pacing_and_cuts", None)
+            visual.pop("frame_observations", None)
+            analysis = {"mode": "image+vision", "visual": visual, "vision_usage": usage, "media_kind": "image"}
+        else:
+            shutil.copyfile(path, refdir / "source.video")
+            analysis = analyze_reference(refdir / "source.video", refdir / "frames", use_vision=body.vision)
+            storyboard = reverse(refdir / "source.video", refdir / "storyboard", level="low")
+            analysis["reverse_storyboard"] = storyboard
+        analysis["description_origin"] = "模型根据可见画面反推的描述，原作品实际提示词未知"
+        save(refdir / "analysis.json", analysis)
+        save(refdir / "state.json", {"status": "done", "source": item["source"], "title": item["name"]})
+        return {"reference_id": rid, "analysis": analysis, "video_url": f"/api/references/{rid}/video"}
+    return new_job(pid, "reference_analysis", analyze)
+
+
+class VisualAssetBody(BaseModel):
+    asset_id: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+    kind: Literal["character", "scene", "prop"]
+    prompt: str = Field(min_length=1, max_length=18000)
+    view: Literal["front", "side", "full", "expression", "default"] = "default"
+    seed: int = Field(default=2026, ge=0, le=2147483647)
+
+
+@router.post("/{pid}/visual-assets", status_code=202)
+def visual_asset(pid: str, body: VisualAssetBody):
+    tl = get_prompt_engine().get_timeline(pid)
+    bible = tl["state"]["layers"].get("4_character_scene_bible", {})
+    pool = bible.get({"character": "characters", "scene": "scenes", "prop": "props"}[body.kind], [])
+    if not any(x["id"] == body.asset_id for x in pool):
+        raise HTTPException(404, "导演资产不存在")
+    designs = tl["state"]["layers"].get("2_director_plan", {}).get("design", {}) or {}
+    specs = bible.get("shots", [])
+    related = next((s for s in specs if body.asset_id in s.get("characters", []) + s.get("props", []) + [s.get("scene_id")]), {})
+    design = designs.get(related.get("shot_id"), {})
+    style = "\n".join(str(design.get(k) or "") for k in ("render", "grade"))
+    width, height = {"character": (480,864), "scene": (864,480), "prop": (640,640)}[body.kind]
+    shot = {"shot_id": body.asset_id, "image_prompt": body.prompt + f"\nView: {body.view}. A single {body.kind} visual development reference image, preserve the director's visual medium and materials.\n{style}",
+            "shot_prompt": body.prompt, "duration_s": 3, "model_params": {"engine": "ref2va", "seed": body.seed, "width": width, "height": height}}
+    return new_job(pid, body.kind, render, pid, body.asset_id, "keyframe", shot, tl["cursor_version"])
+
+
+class SourceSegment(BaseModel):
+    asset_id: str
+    start_s: float = Field(default=0, ge=0)
+    end_s: float = Field(gt=0)
+
+
+class EditSourcesBody(BaseModel):
+    asset_ids: list[str] = Field(min_length=1, max_length=60)
+    topic: str = Field(default="素材剪辑", max_length=100)
+    segments: list[SourceSegment] = Field(default_factory=list, max_length=180)
+
+
+class SourceAnalysisBody(BaseModel):
+    asset_ids: list[str] = Field(min_length=1, max_length=60)
+    topic: str = Field(default="", max_length=100)
+    subtitle_text: str = Field(default="", max_length=200000)
+
+
+@router.post("/{pid}/source-analysis", status_code=202)
+def analyze_sources(pid: str, body: SourceAnalysisBody):
+    selected = []
+    for aid in body.asset_ids:
+        item, path = asset(pid, aid)
+        if item["kind"] != "video" or not any(b["purpose"] == "source" for b in item["bindings"]):
+            raise HTTPException(422, "仅分析明确采用的剪辑视频")
+        selected.append((item, path))
+    def analyze():
+        from storyvision.core.pipeline.transcript_index import index_media_segments, segments_to_srt
+        folder = project_dir(pid) / ("source_analysis_" + uuid4().hex[:12])
+        folder.mkdir()
+        mapping = {}
+        for item, path in selected:
+            dest = folder / path.name
+            shutil.copyfile(path, dest)
+            mapping[dest.name] = item
+        indexed = index_media_segments(folder, subtitle_text=body.subtitle_text, topic=body.topic, whole_shots=True)
+        segments = [{**seg, "asset_id": mapping[row["file"]]["id"], "name": mapping[row["file"]]["name"]}
+                    for row in indexed for seg in row.get("segments", [])]
+        result = {"segments": segments, "default_srt": segments_to_srt(indexed),
+                  "source": "existing transcript_index.index_media_segments, hard cuts and subtitle cues", "items": indexed}
+        save(project_dir(pid) / "source-analysis.json", result)
+        return result
+    return new_job(pid, "source_analysis", analyze)
+
+
+@router.post("/{pid}/edit-sources")
+def edit_sources(pid: str, body: EditSourcesBody):
+    """Use adopted source media as explicit editable takes, separate from style references."""
+    meta = read(project_dir(pid) / "project.json", {})
+    if meta.get("workbench") != "materials":
+        raise HTTPException(409, "仅自动剪辑工作台允许将生产素材直接加入时间轴")
+    shots, history, selected, edits = [], takes(pid), {}, []
+    sources = body.segments or [None for _ in body.asset_ids]
+    for idx, segment in enumerate(sources, 1):
+        aid = segment.asset_id if segment else body.asset_ids[idx-1]
+        if aid not in body.asset_ids:
+            raise HTTPException(422, "选段不属于明确采用的素材")
+        item, path = asset(pid, aid)
+        if item["kind"] not in {"video", "image"} or not any(b["purpose"] == "source" for b in item["bindings"]):
+            raise HTTPException(422, "请明确将图片或视频采用为剪辑素材。视觉参考不会自动进入时间轴")
+        original_kind = item["kind"]
+        if original_kind == "image":
+            # User-adopted stills are explicitly labelled source material.
+            # This is never used as a substitute for failed model inference.
+            dest = project_dir(pid) / ("still_" + uuid4().hex[:12] + ".mp4")
+            command(["ffmpeg", "-v", "error", "-y", "-loop", "1", "-i", str(path), "-t", "3", "-vf", "scale=864:480:force_original_aspect_ratio=decrease,pad=864:480:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p", "-r", "24", "-c:v", "libx264", str(dest)])
+            path = dest
+        quality = validate_video(path)
+        start = segment.start_s if segment else 0
+        end = segment.end_s if segment else min(quality["duration_s"], 15)
+        if not 0 <= start < end <= quality["duration_s"]+.05:
+            raise HTTPException(422, "选段范围超出素材")
+        sid = f"S{idx:02d}"
+        ident = uuid4().hex
+        history.append({"take_id": ident, "shot_id": sid, "kind": "video", "provider": "authorized_source",
+                        "file": path.name, "quality": quality, "asset_id": aid, "prompt_version": None,
+                        "url": f"/api/workbench/{pid}/media/{path.name}", "source_kind": original_kind,
+                        "source_in_s": start, "source_out_s": end, "created_at": time.time()})
+        selected[sid+":video"] = ident
+        shots.append({"shot_id": sid, "duration_s": end-start, "description": item["name"] + ("（授权图片静帧素材）" if original_kind == "image" else ""),
+                      "video_prompt": "已有授权剪辑素材，不调用生成模型", "image_prompt": "已有素材画面"})
+        edits.append(ClipEdit(shot_id=sid, take_id=ident, in_s=start, out_s=end))
+    tl = get_prompt_engine().build_project_plan(project_id=pid, user_intent=body.topic, shots_input=shots)
+    save(project_dir(pid) / "takes.json", history)
+    save(project_dir(pid) / "selection.json", selected)
+    save_edit(pid, ExportBody(clips=edits))
+    return tl
+
+class ReferenceSelectionBody(BaseModel):
+    references: list[dict] = Field(default_factory=list, max_length=4)
+
+
+@router.get("/{pid}/references")
+def selected_references(pid: str):
+    return read(project_dir(pid) / "reference-selection.json", {"references": []})
+
+
+@router.put("/{pid}/references")
+def select_references(pid: str, body: ReferenceSelectionBody):
+    from storyvision.api.studio import _ref
+    dims = {"style", "camera", "composition", "lighting", "color", "rhythm", "motion", "character"}
+    for item in body.references:
+        _ref(item.get("id", ""))
+        if not item.get("dimensions") or not set(item["dimensions"]) <= dims:
+            raise HTTPException(422, "请选择明确的参考继承维度")
+    save(project_dir(pid) / "reference-selection.json", body.model_dump())
+    return body
+
+
+class ReferenceReportBody(BaseModel):
+    notes: str = Field(max_length=12000)
+
+
+@router.put("/{pid}/reference-report/{rid}")
+def edit_reference_report(pid: str, rid: str, body: ReferenceReportBody):
+    if not any(x["id"] == rid for x in selected_references(pid)["references"]):
+        raise HTTPException(404, "该参考未被当前项目采用")
+    save(project_dir(pid) / (rid + ".report.json"), {"notes": body.notes, "origin": "user_edited_analysis", "original_prompts": "unknown"})
+    return body
+
+
+class AdoptMusicBody(BaseModel):
+    music_id: str
+    rights_confirmed: bool = False
+
+
+@router.post("/{pid}/adopt-music")
+def adopt_library_music(pid: str, body: AdoptMusicBody):
+    from storyvision.adapters.crawlers.music import resolve_music
+    if not body.rights_confirmed:
+        raise HTTPException(422, "请确认音乐使用权")
+    original = resolve_music(body.music_id)
+    path = Path(original["path"])
+    root = project_dir(pid);root.mkdir(parents=True,exist_ok=True)
+    dest = root / ("asset_" + uuid4().hex + path.suffix)
+    shutil.copyfile(path, dest)
+    return record_asset(pid, dest, original["name"], "music", original["source"], "user_attested")
+
+@router.get("/{pid}/frame-context")
+def frame_context(pid: str, frame_index: int = 0):
+    try:
+        tl = get_prompt_engine().get_timeline(pid)
+    except KeyError as exc:
+        raise HTTPException(404, "尚未生成可检查的时间轴") from exc
+    shot = next((s for s in tl["state"]["shots"] if s["start_frame"] <= frame_index <= s["end_frame"]), None)
+    if not shot:
+        raise HTTPException(404, "帧不在时间轴范围")
+    selected = read(project_dir(pid) / "selection.json", {})
+    take = next((t for t in takes(pid) if t["take_id"] == selected.get(shot["shot_id"]+":video")), None)
+    if not take:
+        return {"actual_request": None, "frame_url": None}
+    manifest = read(project_dir(pid) / take.get("request", "absent"))
+    return {"actual_request": manifest, "frame_url": f"/api/workbench/{pid}/frames/{take['take_id']}/{frame_index-shot['start_frame']}"}
+
+
+@router.get("/{pid}/frames/{take_id}/{frame_index}")
+def actual_frame(pid: str, take_id: str, frame_index: int):
+    take = next((t for t in takes(pid) if t["take_id"] == take_id and t["kind"] == "video"), None)
+    if not take or frame_index < 0 or frame_index >= 24 * (take.get("source_out_s", take["quality"]["duration_s"])-take.get("source_in_s", 0)):
+        raise HTTPException(404, "实际视频帧不存在")
+    out = project_dir(pid) / f"frame_{take_id}_{frame_index}.png"
+    if not out.is_file():
+        command(["ffmpeg", "-v", "error", "-y", "-ss", str(take.get("source_in_s",0) + frame_index/24), "-i", str(project_dir(pid) / take["file"]),
+                 "-frames:v", "1", str(out)])
+    if not out.is_file():
+        raise HTTPException(404, "该帧超出实际镜头")
+    return FileResponse(out, media_type="image/png")

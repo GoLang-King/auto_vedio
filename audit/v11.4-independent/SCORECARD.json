@@ -1,0 +1,69 @@
+{
+  "assessment": "internal independent audit, not a standardized industry test",
+  "source_sha": "d215ca608c94af70bb61239cba770971f772ace3",
+  "total": 36,
+  "maximum": 100,
+  "decision": "不通过",
+  "dimensions": [
+    {
+      "dimension": "V11.4 original requirements",
+      "weight": 15,
+      "score": 4,
+      "reason": "All 76 upstream entries claim VERIFIED, but task register conflicts with acceptance caveats; 60s output is 36.5s."
+    },
+    {
+      "dimension": "new video engine",
+      "weight": 15,
+      "score": 5,
+      "reason": "Runtime loaded Ref2VA/Pika branch/W4A8/6-step stack, but the StoryVision HTTP adapter probe emits old piflow/2-step fields and drops ref_paths. No fresh E2E request or three-run inference was performed."
+    },
+    {
+      "dimension": "video quality",
+      "weight": 20,
+      "score": 5,
+      "reason": "Five outputs decode and sampled frames are legible, but requested durations fail and motion/temporal consistency was not fully viewed."
+    },
+    {
+      "dimension": "director, Skills and prompt control",
+      "weight": 12,
+      "score": 2,
+      "reason": "Code and UI exist. No independent Skills A/B, edited prompt rerender or prompt-request comparison this round."
+    },
+    {
+      "dimension": "architecture and maintainability",
+      "weight": 12,
+      "score": 5,
+      "reason": "Front/backend structure and tests exist, but large files remain and provider substitution impact was not tested."
+    },
+    {
+      "dimension": "web workbench and UI/UX",
+      "weight": 8,
+      "score": 5,
+      "reason": "Live shell and three views observed at requested viewport sizes. Full workflows, errors, persistence and screenshots as file artifacts remain untested."
+    },
+    {
+      "dimension": "materials and resilience",
+      "weight": 5,
+      "score": 1,
+      "reason": "Implementation exists; fault-injection and recovery not performed."
+    },
+    {
+      "dimension": "tests and production stability",
+      "weight": 8,
+      "score": 6,
+      "reason": "392 pytest, 3 Vitest, tsc/build pass. No fresh inference series, restart/recovery or resource leak test."
+    },
+    {
+      "dimension": "security, Git delivery and reproducibility",
+      "weight": 5,
+      "score": 3,
+      "reason": "Git SHAs are aligned and worktree baseline clean; security and clean-clone reproducibility remain untested."
+    }
+  ],
+  "forced_vetoes": [
+    "actual declared 60s and 15s deliverables fail media duration/geometry checks",
+    "76/76 VERIFIED source claims conflict with unaccepted items explicitly documented in ACCEPTANCE.md",
+    "full formal three-workbench acceptance was not independently completed",
+    "StoryVision HTTP adapter payload probe drops Ref2VA multi-reference paths and emits legacy sampling fields"
+  ]
+}

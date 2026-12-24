@@ -1,0 +1,104 @@
+WEIGHTS=/home/user/Documents/Codex/2026-12-21/file-home-user-xwechat-files-wxid/work/v11.4/weights
+minimax-h3-ref2va-int4.safetensors 11773627872 bytes
+minimax-h3-ref2va-int4.safetensors.lock 0 bytes
+pika_h3_flex_ref2va_v1_bf16.safetensors 1956172304 bytes
+pika_h3_flex_ref2va_v1_bf16.safetensors.lock 0 bytes
+qwen3vl_32b_minimax_h3_int4.safetensors 14725124160 bytes
+qwen3vl_32b_minimax_h3_int4.safetensors.lock 0 bytes
+f058e417066074ff6d523c7ccfc839a5766b7721a78629d539b4881b71acff17  /home/user/Documents/Codex/2026-12-21/file-home-user-xwechat-files-wxid/work/v11.4/weights/minimax-h3-ref2va-int4.safetensors
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  /home/user/Documents/Codex/2026-12-21/file-home-user-xwechat-files-wxid/work/v11.4/weights/minimax-h3-ref2va-int4.safetensors.lock
+de3745ceb7d8d5c20898dd8fa3a05f1c0b00089ccd55297b2a8bab95c766b0e0  /home/user/Documents/Codex/2026-12-21/file-home-user-xwechat-files-wxid/work/v11.4/weights/pika_h3_flex_ref2va_v1_bf16.safetensors
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  /home/user/Documents/Codex/2026-12-21/file-home-user-xwechat-files-wxid/work/v11.4/weights/pika_h3_flex_ref2va_v1_bf16.safetensors.lock
+55aa13b2a012ca32f09f1c898e93f66344f3b897559068d11733dabff6ac0a6b  /home/user/Documents/Codex/2026-12-21/file-home-user-xwechat-files-wxid/work/v11.4/weights/qwen3vl_32b_minimax_h3_int4.safetensors
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  /home/user/Documents/Codex/2026-12-21/file-home-user-xwechat-files-wxid/work/v11.4/weights/qwen3vl_32b_minimax_h3_int4.safetensors.lock
+--- Tela mapped weight references ---
+tela    2539717 user  mem       REG              259,2 11773627872  5244738 /home/user/Documents/Codex/2026-12-21/file-home-user-xwechat-files-wxid/work/v11.4/weights/minimax-h3-ref2va-int4.safetensors
+tela    2539717 user  mem       REG              259,2   268435456  3932212 /home/user/.cache/tela/spill/run_2539717_0_453288617679686/shard_1.spill
+tela    2539717 user  mem       REG              259,2    67108864  3932203 /home/user/.cache/tela/spill/run_2539717_0_453288617679686/shard_0.spill
+tela    2539717 user   19u      REG              259,2    67108864  3932203 /home/user/.cache/tela/spill/run_2539717_0_453288617679686/shard_0.spill
+tela    2539717 user   46r      REG              259,2 11773627872  5244738 /home/user/Documents/Codex/2026-12-21/file-home-user-xwechat-files-wxid/work/v11.4/weights/minimax-h3-ref2va-int4.safetensors
+tela    2539717 user   47r      REG              259,2 11773627872  5244738 /home/user/Documents/Codex/2026-12-21/file-home-user-xwechat-files-wxid/work/v11.4/weights/minimax-h3-ref2va-int4.safetensors
+tela    2539717 user   49u      REG              259,2   268435456  3932212 /home/user/.cache/tela/spill/run_2539717_0_453288617679686/shard_1.spill
+--- installed user unit content ---
+### /home/user/.config/systemd/user/tela-serve.service
+# Tela warm HTTP inference server (StoryVision V11.4 Default: MiniMax-H3 Ref2VA INT4 + Pika H3 Flex :branch + Qwen3-VL INT4 W4A8)
+# Rollback backup: /home/user/projects/pyproject/auto_vedio/backups/v11.4_pre_deploy/tela-serve.service.bak
+[Unit]
+Description=Tela warm HTTP inference server (V11.4 MiniMax-H3 Ref2VA INT4 + Pika H3 Flex, RTX 4060)
+After=local-fs.target
+Wants=local-fs.target
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+WorkingDirectory=/home/user/projects/pyproject/auto_vedio
+EnvironmentFile=/home/user/projects/pyproject/auto_vedio/deploy/gpu-offload.env
+Environment=HOME=/home/user
+Environment=PATH=/home/user/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=LD_LIBRARY_PATH=/home/user/.local/lib/tela/lib
+Environment=STORYVISION_TELA_API_URL=http://127.0.0.1:8765
+Environment=STORYVISION_TELA_MODE=http
+Environment=STORYVISION_TELA_ENGINE=ref2va
+Environment=H3_HOST_RAM_MB=3072
+Environment=TELA_OFFLINE=1
+TimeoutStartSec=900
+TimeoutStopSec=30
+KillMode=mixed
+ExecStartPre=/home/user/projects/pyproject/auto_vedio/deploy/preflight-tela.sh
+ExecStart=/home/user/.local/bin/tela serve --listen 127.0.0.1:8765 --device 0 --models /home/user/.tela/models --checkpoint minimax-h3-ref2va-int4.safetensors --lora pika_h3_flex_ref2va_v1_bf16.safetensors:1.0:branch --quant dit=w4a8 --quant text=w4a8 --quant vae-video-dec=int8 --vram-budget 7gb --preload-codecs off --steps 6 --spark on
+Restart=on-failure
+RestartSec=30
+MemoryMax=18G
+
+[Install]
+WantedBy=default.target
+### /home/user/.config/systemd/user/storyvision-web.service
+[Unit]
+Description=StoryVision web workbench (client of Tela + pi-H3 1.5 dGPU inference service)
+Wants=network-online.target tela-serve.service storyvision-llm-relay.service
+After=network-online.target tela-serve.service storyvision-llm-relay.service
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=simple
+WorkingDirectory=/home/user/projects/pyproject/auto_vedio
+EnvironmentFile=/home/user/projects/pyproject/auto_vedio/deploy/gpu-offload.env
+Environment=HOME=/home/user
+Environment=STORYVISION_WEB_PORT=8767
+Environment=STORYVISION_TELA_API_URL=http://127.0.0.1:8765
+Environment=STORYVISION_TELA_MODE=http
+Environment=PYTHONUNBUFFERED=1
+TimeoutStartSec=120
+TimeoutStopSec=20
+KillMode=mixed
+ExecStart=/home/user/projects/pyproject/auto_vedio/deploy/start-storyvision.sh
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
+### /home/user/.config/systemd/user/storyvision-llm-relay.service
+[Unit]
+Description=StoryVision local LLM relay (127.0.0.1:8899 -> qwen4-35b-a3b)
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=simple
+WorkingDirectory=/home/user/projects/pyproject/auto_vedio
+EnvironmentFile=-/home/user/.config/storyvision-llm-relay.env
+Environment=STORYVISION_RELAY_HOST=127.0.0.1
+Environment=STORYVISION_RELAY_PORT=8899
+Environment=STORYVISION_RELAY_UPSTREAM=http://202.204.64.234:11434
+Environment=STORYVISION_RELAY_MODEL=qwen4-35b-a3b
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/home/user/projects/pyproject/auto_vedio/.venv/bin/python /home/user/projects/pyproject/auto_vedio/deploy/llm-relay.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

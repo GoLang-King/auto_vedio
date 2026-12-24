@@ -371,6 +371,11 @@ class DownloadManager:
                     "proxy": node.name,
                     "resumed_from": existing,
                 }
+            except urllib.error.HTTPError as exc:
+                if exc.code in {401, 403, 429}:
+                    raise RuntimeError(f"素材来源限制访问 (HTTP {exc.code})，不会通过切换代理重试") from exc
+                last_err = str(exc)
+                self.proxy_manager.report_failure(node.name, last_err)
             except Exception as exc:
                 last_err = str(exc)
                 self.proxy_manager.report_failure(node.name, last_err)
@@ -435,14 +440,19 @@ class ProviderRouter:
         self.health = health or ProviderHealthMonitor()
         self.cache = cache or CacheManager()
 
-    def search(self, kind: str, query: str, *, limit: int = 8, use_cache: bool = True) -> dict[str, Any]:
-        cache_key = f"search:{kind}:{query.strip().lower()}:{limit}"
+    def search(self, kind: str, query: str, *, limit: int = 8, use_cache: bool = True, allowed_providers: list[str] | None = None) -> dict[str, Any]:
+        chain = self.registry.get_chain(kind)
+        if allowed_providers is not None:
+            unknown = set(allowed_providers) - {p.name for p in chain}
+            if unknown:
+                raise ValueError(f"无效的 {kind} 来源: {sorted(unknown)}")
+            chain = [p for p in chain if p.name in allowed_providers]
+        cache_key = f"search-v3:{kind}:{query.strip().lower()}:{limit}:{sorted(p.name for p in chain)}"
         if use_cache:
             cached = self.cache.get(cache_key)
             if cached is not None:
                 return {**cached, "cache_hit": True}
 
-        chain = self.registry.get_chain(kind)
         if not chain:
             return {
                 "ok": False,
@@ -458,6 +468,7 @@ class ProviderRouter:
 
         attempts: list[dict[str, Any]] = []
         primary_name = chain[0].name
+        translated = None
 
         for idx, prov in enumerate(chain):
             if not prov.breaker.allow_request():
@@ -471,10 +482,41 @@ class ProviderRouter:
             t0 = time.monotonic()
             try:
                 items = prov.handler(query, limit, node.url)
+                attempts.append({"provider": prov.name, "query": query, "network": "connected", "request": "success", "status": "candidates" if items else "empty", "count": len(items)})
+                # Open catalogues often index English metadata only. Keep the user's
+                # source restriction and expose the translated query in the evidence.
+                if not items and prov.name.startswith(("openverse_", "wikimedia_")) and any("\u4e00" <= c <= "\u9fff" for c in query):
+                    if translated is None:
+                        try:
+                            translated = translate_media_query(query)
+                        except Exception as exc:
+                            translated = ""
+                            attempts.append({"stage": "query_translation", "status": "failed", "error": str(exc)[:200]})
+                    if translated:
+                        items = prov.handler(translated, limit, node.url)
+                        attempts.append({"provider": prov.name, "query": translated, "query_origin": "translated", "status": "candidates" if items else "empty", "count": len(items)})
                 latency_ms = (time.monotonic() - t0) * 1000.0
                 prov.breaker.record_success()
                 self.health.record_success(prov.name, latency_ms)
                 self.proxy_manager.report_success(node.name, latency_ms)
+                usable = []
+                rejected = []
+                for item in items:
+                    if not isinstance(item, dict) or not str(item.get("url") or "").strip():
+                        rejected.append("missing_url")
+                        continue
+                    reason = next((k for k in ("relevant", "preview_available", "download_available", "license_applicable") if item.get(k) is False), None)
+                    if reason:
+                        rejected.append(reason)
+                        continue
+                    item["verification"] = {"relevance": "provider_ranked", "preview": "unverified", "download": "unverified", "rights": "user_review_required"}
+                    usable.append(item)
+                items = usable
+                if rejected:
+                    attempts.append({"provider": prov.name, "status": "rejected_candidates", "reasons": rejected})
+                if not items:
+                    attempts.append({"provider": prov.name, "ok": True, "status": "empty", "count": 0})
+                    continue
                 degraded = idx > 0 or prov.is_backup
                 result = {
                     "ok": True,
@@ -487,7 +529,7 @@ class ProviderRouter:
                     "latency_ms": round(latency_ms, 2),
                     "degraded": degraded,
                     "degradation_reason": (
-                        f"主链路 {primary_name} 不可用，已显式降级至备用源 {prov.name}" if degraded else ""
+                        f"主链路 {primary_name} 无有效结果，已使用允许的备用源 {prov.name}" if degraded else ""
                     ),
                     "attempts": attempts + [{"provider": prov.name, "ok": True, "count": len(items)}],
                     "cache_hit": False,
@@ -510,14 +552,27 @@ class ProviderRouter:
             "provider_used": None,
             "primary_provider": primary_name,
             "degraded": True,
-            "degradation_reason": "全部主备 Provider 均不可用，已显式返回空结果（未伪造素材）",
+            "degradation_reason": "全部允许来源均无有效结果，请查看各来源的空结果或错误记录",
             "attempts": attempts,
             "cache_hit": False,
         }
 
 
+def translate_media_query(query: str) -> str:
+    """Translate search terms through the configured director endpoint, with provenance."""
+    from storyvision.core.models import llm
+    result = llm._chat([
+        {"role": "system", "content": 'Translate the supplied media search terms into concise English keywords. Preserve names and intent. Return JSON {"query":"..."} only.'},
+        {"role": "user", "content": query},
+    ], **llm.llm_settings(), max_tokens=150, timeout_s=15, temperature=0)
+    translated = str(llm._extract_json(result).get("query") or "").strip()
+    if not translated or len(translated) > 250:
+        raise ValueError("搜索词翻译无效")
+    return translated
+
+
 def _http_get_json(url: str, proxy_url: str | None, timeout: float = 10.0) -> Any:
-    handlers: list[Any] = []
+    handlers: list[Any] = [urllib.request.ProxyHandler({})]
     if proxy_url:
         handlers.append(urllib.request.ProxyHandler({"http": proxy_url, "https": proxy_url}))
     opener = urllib.request.build_opener(*handlers)
@@ -527,11 +582,12 @@ def _http_get_json(url: str, proxy_url: str | None, timeout: float = 10.0) -> An
 
 
 def _search_wikimedia(query: str, limit: int, proxy_url: str | None, *, media_type: str = "image") -> list[dict[str, Any]]:
-    q = urllib.parse.quote(query)
+    filetype = {"image": "bitmap", "video": "video", "music": "audio"}[media_type]
+    q = urllib.parse.quote(f"{query} filetype:{filetype}")
     url = (
         "https://commons.wikimedia.org/w/api.php?action=query&format=json"
-        f"&generator=search&gsrnamespace=6&gsrsearch={q}&gsrlimit={max(1, min(limit, 20))}"
-        "&prop=imageinfo&iiprop=url|mime|size|extmetadata"
+        f"&generator=search&gsrnamespace=6&gsrsearch={q}&gsrlimit={max(1, min(limit * 4, 50))}"
+        "&prop=imageinfo&iiprop=url|mime|size|extmetadata&iiurlwidth=400"
     )
     data = _http_get_json(url, proxy_url)
     pages = (data.get("query") or {}).get("pages") or {}
@@ -555,9 +611,13 @@ def _search_wikimedia(query: str, limit: int, proxy_url: str | None, *, media_ty
             "url": info.get("url", ""),
             "page_url": info.get("descriptionurl", ""),
             "mime": mime,
+            "thumbnail": info.get("thumburl", ""),
+            "creator": (meta.get("Artist") or {}).get("value", ""),
+            "duration": info.get("duration"),
             "width": info.get("width", 0),
             "height": info.get("height", 0),
             "license": lic,
+            "license_url": (meta.get("LicenseUrl") or {}).get("value", ""),
             "provider": "wikimedia_commons",
         })
     return out[:limit]
@@ -575,7 +635,11 @@ def _search_openverse(query: str, limit: int, proxy_url: str | None, *, endpoint
             "thumbnail": item.get("thumbnail") or "",
             "page_url": item.get("foreign_landing_url") or "",
             "license": item.get("license") or "CC",
+            "license_url": item.get("license_url") or "",
             "creator": item.get("creator") or "",
+            "duration": item.get("duration"),
+            "width": item.get("width"),
+            "height": item.get("height"),
             "provider": f"openverse_{endpoint}",
         })
     return out[:limit]
@@ -583,10 +647,7 @@ def _search_openverse(query: str, limit: int, proxy_url: str | None, *, endpoint
 
 def _search_local_library(query: str, limit: int, _proxy_url: str | None, *, exts: tuple[str, ...]) -> list[dict[str, Any]]:
     """本地已授权素材/配乐兜底扫描（不依赖外网，明确标注 is_backup=True）。"""
-    roots = [
-        Path(os.environ.get("STORYVISION_WEB_DIR", "./artifacts/web")),
-        Path("/home/user/projects/pyproject/auto_vedio/artifacts"),
-    ]
+    roots = [Path(os.environ.get("STORYVISION_WEB_DIR", "./artifacts/web")) / "_authorized_library"]
     tokens = [t.lower() for t in query.split() if t.strip()]
     hits: list[dict[str, Any]] = []
     for root in roots:

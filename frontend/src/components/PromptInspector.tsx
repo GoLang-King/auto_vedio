@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { GitCompare, Redo2, Save, Sparkles, Undo2 } from "lucide-react";
-import { api } from "../api/client";
+import { api, req } from "../api/client";
 import type { FilmSkill, FrameInspection } from "../types/studio";
+import {base,isCurrent} from "../api/workbench";
 import { useWorkbenchStore } from "../store/useWorkbenchStore";
 
 interface PromptInspectorProps {
@@ -24,6 +25,20 @@ export const PromptInspector: React.FC<PromptInspectorProps> = ({ skills }) => {
   const [shotPrompt, setShotPrompt] = useState("");
   const [diffText, setDiffText] = useState("");
   const [busy, setBusy] = useState(false);
+  const [imagePrompt,setImagePrompt]=useState("");
+  const [intervalPrompt,setIntervalPrompt]=useState("");
+  const [intervalStart,setIntervalStart]=useState(0),[intervalEnd,setIntervalEnd]=useState(1);
+  const [actual,setActual]=useState<any>(null);
+  const [frameUrl,setFrameUrl]=useState("");
+  useEffect(()=>{let cancelled=false;
+    const load=async()=>{if(!activeProjectId)return;
+      const d=await req<any>(`${base(activeProjectId)}/frame-context?frame_index=${selectedFrame}`);
+      if(!cancelled){setActual(d.actual_request);setFrameUrl(d.frame_url || "");}
+    };
+    load().catch(()=>{if(!cancelled){setActual(null);setFrameUrl("");}});
+    const timer=setInterval(()=>load().catch(()=>{}),5000);
+    return()=>{cancelled=true;clearInterval(timer);};
+  },[activeProjectId,selectedFrame,promptTimeline]);
 
   const activeShot =
     promptTimeline?.state.shots.find((s) => s.shot_id === selectedShotId) ||
@@ -45,6 +60,10 @@ export const PromptInspector: React.FC<PromptInspectorProps> = ({ skills }) => {
         setInspection(res);
         setFrameDesc(res.expected_frame_description);
         setShotPrompt(res.shot_prompt);
+        setImagePrompt(res.image_prompt || "");
+        setIntervalPrompt(res.active_interval?.prompt || "");
+        setIntervalStart(res.active_interval?.start_s || 0);
+        setIntervalEnd(res.active_interval?.end_s || 1);
       })
       .catch(() => {
         if (!cancelled) setInspection(null);
@@ -59,8 +78,8 @@ export const PromptInspector: React.FC<PromptInspectorProps> = ({ skills }) => {
     setBusy(true);
     try {
       const updated = await api.editFrame(activeProjectId, selectedFrame, frameDesc.trim());
-      setPromptTimeline(updated);
-      setField("statusBanner", `已更新第 ${selectedFrame} 帧规划（版本 v${updated.cursor_version}）`);
+      if(isCurrent(activeProjectId)){setPromptTimeline(updated);
+      setField("statusBanner", `已更新第 ${selectedFrame} 帧规划（版本 v${updated.cursor_version}）`);}
     } finally {
       setBusy(false);
     }
@@ -73,8 +92,8 @@ export const PromptInspector: React.FC<PromptInspectorProps> = ({ skills }) => {
       const updated = await api.editShot(activeProjectId, activeShot.shot_id, {
         shot_prompt: shotPrompt.trim(),
       });
-      setPromptTimeline(updated);
-      setField("statusBanner", `已更新镜头 ${activeShot.shot_id} 提示词（版本 v${updated.cursor_version}）`);
+      if(isCurrent(activeProjectId)){setPromptTimeline(updated);
+      setField("statusBanner", `已更新镜头 ${activeShot.shot_id} 提示词（版本 v${updated.cursor_version}）`);}
     } finally {
       setBusy(false);
     }
@@ -83,15 +102,15 @@ export const PromptInspector: React.FC<PromptInspectorProps> = ({ skills }) => {
   const handleUndo = async () => {
     if (!activeProjectId) return;
     const updated = await api.undoPrompt(activeProjectId);
-    setPromptTimeline(updated);
-    setField("statusBanner", `已撤销至提示词版本 v${updated.cursor_version}`);
+    if(isCurrent(activeProjectId))setPromptTimeline(updated);
+    if(isCurrent(activeProjectId))setField("statusBanner", `已撤销至提示词版本 v${updated.cursor_version}`);
   };
 
   const handleRedo = async () => {
     if (!activeProjectId) return;
     const updated = await api.redoPrompt(activeProjectId);
-    setPromptTimeline(updated);
-    setField("statusBanner", `已重做至提示词版本 v${updated.cursor_version}`);
+    if(isCurrent(activeProjectId))setPromptTimeline(updated);
+    if(isCurrent(activeProjectId))setField("statusBanner", `已重做至提示词版本 v${updated.cursor_version}`);
   };
 
   const handleDiff = async () => {
@@ -120,7 +139,7 @@ export const PromptInspector: React.FC<PromptInspectorProps> = ({ skills }) => {
               : "text-studio-muted hover:text-studio-text"
           }`}
         >
-          提示词与帧控
+          提示词与帧规划
         </button>
         <button
           type="button"
@@ -194,7 +213,7 @@ export const PromptInspector: React.FC<PromptInspectorProps> = ({ skills }) => {
                     控制模式: {inspection.compiled_request.control_mode}
                   </div>
                   <label className="block space-y-1">
-                    <span className="text-[11px] text-studio-muted">该帧预期画面规划（编译进关键帧/分段条件）</span>
+                    <span className="text-[11px] text-studio-muted">该帧预期规划（编入整镜文本条件）</span>
                     <textarea
                       rows={3}
                       value={frameDesc}
@@ -214,13 +233,18 @@ export const PromptInspector: React.FC<PromptInspectorProps> = ({ skills }) => {
                 </div>
               )}
 
+              {frameUrl && <img src={frameUrl} alt="采用镜头的实际帧画面" className="w-full rounded"/>}
+              <p className="text-[10px] text-studio-amber">文本控制范围为整镜。帧与区间规划没有模型原生逐帧约束。</p>
               {activeShot && (
                 <div className="p-2.5 rounded bg-studio-bg border border-studio-border space-y-2">
+                  <label className="block">图片生成提示词<textarea aria-label="图片生成提示词" rows={3} value={imagePrompt} onChange={e=>setImagePrompt(e.target.value)} className="bg-studio-panel border border-studio-border w-full p-2"/></label>
+                  <button disabled={busy} className="border border-studio-border rounded p-1" onClick={async()=>{try{const tl=await req<any>(`${base(activeProjectId)}/image-prompt`,{method:"POST",body:JSON.stringify({shot_id:activeShot.shot_id,image_prompt:imagePrompt})});if(isCurrent(activeProjectId))setPromptTimeline(tl);}catch(e){setField("statusBanner",String(e));}}}>保存图片提示词</button>
                   <div className="font-mono text-[11px] text-studio-text">
                     镜头 {activeShot.shot_id} 模型提示词（{activeShot.duration_s}s）
                   </div>
                   <textarea
                     rows={4}
+                    aria-label="视频生成提示词"
                     value={shotPrompt}
                     onChange={(e) => setShotPrompt(e.target.value)}
                     className="w-full rounded bg-studio-panel border border-studio-border p-2 text-xs text-studio-text focus:outline-none focus:border-studio-accent"
@@ -236,7 +260,7 @@ export const PromptInspector: React.FC<PromptInspectorProps> = ({ skills }) => {
 
                   <div className="pt-1 border-t border-studio-border">
                     <div className="text-[10px] text-studio-muted mb-1">
-                      实际下发给 {activeShot.compiled_request.engine} 的编译提示词：
+                      待提交给 {activeShot.compiled_request.engine} 的编译提示词
                     </div>
                     <pre className="p-2 rounded bg-studio-panel text-[10px] font-mono text-studio-text/80 whitespace-pre-wrap break-words max-h-32 overflow-y-auto">
                       {activeShot.compiled_request.positive_prompt}
@@ -245,6 +269,8 @@ export const PromptInspector: React.FC<PromptInspectorProps> = ({ skills }) => {
                 </div>
               )}
 
+              {activeShot && <div className="space-y-1"><label>时间区间规划<textarea aria-label="时间区间提示词" rows={2} className="w-full bg-studio-bg border border-studio-border p-2" value={intervalPrompt} onChange={e=>setIntervalPrompt(e.target.value)}/></label><div className="flex gap-1"><input aria-label="区间开始秒" type="number" className="w-20 bg-studio-bg" value={intervalStart} onChange={e=>setIntervalStart(Number(e.target.value))}/><input aria-label="区间结束秒" type="number" className="w-20 bg-studio-bg" value={intervalEnd} onChange={e=>setIntervalEnd(Number(e.target.value))}/><button className="border p-1 rounded" onClick={async()=>{try{const tl=await api.editInterval(activeProjectId,activeShot.shot_id,intervalStart,intervalEnd,intervalPrompt);if(isCurrent(activeProjectId))setPromptTimeline(tl);}catch(e){setField("statusBanner",String(e));}}}>保存区间</button></div><div className="text-[10px]">参考素材需在左侧绑定到项目或本镜头</div></div>}
+              <details><summary>已采用版本实际模型输入</summary><pre className="text-[10px] whitespace-pre-wrap break-all">{actual?JSON.stringify(actual,null,2):"尚无采用版本的实际推理请求"}</pre></details>
               {diffText && (
                 <pre className="p-2 rounded bg-studio-bg border border-studio-amber/40 text-[10px] font-mono text-studio-amber whitespace-pre-wrap max-h-40 overflow-y-auto">
                   {diffText}

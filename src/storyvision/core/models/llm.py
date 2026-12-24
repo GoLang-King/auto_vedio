@@ -68,7 +68,7 @@ def llm_settings(config_path=None, **overrides) -> dict:
 
 def _chat(messages: list[dict], *, model: str, base_url: str, api_key: str,
           json_mode: bool = True, temperature: float = 0.3,
-          usage_out: dict | None = None, max_tokens: int | None = None) -> str:
+          usage_out: dict | None = None, max_tokens: int | None = None, timeout_s: float | None = None) -> str:
     """OpenAI 兼容 /chat/completions 最小客户端（无第三方依赖）。
 
     `usage_out` 非空时回填真实 token 用量，供成本核算使用
@@ -93,7 +93,7 @@ def _chat(messages: list[dict], *, model: str, base_url: str, api_key: str,
         },
     )
     try:
-        with urllib.request.urlopen(req, timeout=int(os.getenv("STORYVISION_LLM_TIMEOUT", "240"))) as resp:
+        with urllib.request.urlopen(req, timeout=timeout_s or int(os.getenv("STORYVISION_LLM_TIMEOUT", "240"))) as resp:
             data = json.loads(resp.read().decode())
     except urllib.error.URLError as exc:
         reason = getattr(exc, "reason", exc)

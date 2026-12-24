@@ -58,7 +58,19 @@ def _fmt_duration(seconds: float) -> str:
 
 
 def _query_tokens(query: str) -> list[str]:
-    return [w for w in re.findall(r"[\u3400-\u9fff]{2,}|[a-z0-9]{3,}", (query or "").lower()) if w]
+    tokens: list[str] = []
+    for part in re.findall(r"[\u3400-\u9fff]+|[a-z0-9]{3,}", (query or "").lower()):
+        if re.fullmatch(r"[\u3400-\u9fff]+", part):
+            tokens.append(part)
+            if len(part) > 2:
+                tokens.extend(part[index:index + 2] for index in range(len(part) - 1))
+                tokens.extend(part)
+        else:
+            tokens.append(part)
+    tokens = list(dict.fromkeys(token for token in tokens if token))
+    broad = {"电影", "视频", "镜头", "素材", "画面", "剪辑", "参考", "作品"}
+    specific = [token for token in tokens if token not in broad]
+    return specific or tokens
 
 
 def _keyword_from_share_text(text: str) -> str:
@@ -211,6 +223,8 @@ def _bili_search(query: str, limit: int) -> tuple[list[dict], dict]:
         uploader = str(card.get("uploader") or "")
         haystack = (title + " " + desc + " " + uploader).lower()
         hits = sum(1 for token in tokens if token in haystack) if tokens else 0
+        if tokens and not hits:
+            continue
         uploader_hits = sum(1 for token in tokens if token in uploader.lower()) if tokens else 0
         card.update({
             "reference_url": card["url"],
@@ -263,9 +277,18 @@ def search_visual_refs(query: str, *, sources: list[str] | None = None, limit: i
         raise CrawlerError("请输入想参考的画面关键词或粘贴视频链接", status_code=422)
     limit = max(1, min(int(limit or 10), 20))
     link = extract_url(query)
-    selected = [s.strip().lower() for s in (sources or ["bilibili", "douyin"]) if s and s.strip()]
-    if not selected:
-        selected = ["bilibili", "douyin"]
+    selected = [s.strip().lower() for s in (["bilibili", "douyin"] if sources is None else sources) if s and s.strip()]
+    if not selected or set(selected) - {"bilibili", "douyin"}:
+        raise CrawlerError("请选择 B站或抖音来源", status_code=422)
+    if link:
+        from urllib.parse import urlsplit
+        host = (urlsplit(link).hostname or "").lower()
+        belongs = lambda domain: host == domain or host.endswith("." + domain)
+        platform = "bilibili" if any(belongs(d) for d in ("bilibili.com", "b23.tv")) else "douyin" if any(belongs(d) for d in ("douyin.com", "iesdouyin.com")) else None
+        if not platform:
+            raise CrawlerError("参考链接不属于已支持的平台，请上传本地授权素材", status_code=422)
+        if platform and platform not in selected:
+            raise CrawlerError("分享链接的平台未被选中，请明确选择该来源", status_code=422)
     keyword = _keyword_from_share_text(query) if link else query
     if link and not keyword:
         cards, providers = _probe_reference_url(link)
