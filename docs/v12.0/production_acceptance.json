@@ -1,0 +1,361 @@
+{
+  "version": "V12.0",
+  "updated_at": "2026-12-25T15:15:01Z",
+  "films": {
+    "v12_urban_drama": {
+      "film_id": "v12_urban_drama",
+      "title": "晚班地铁的伞",
+      "style": "realistic_cinema",
+      "master_1080p": "/home/user/projects/pyproject/auto_vedio/artifacts/v12.0/production/v12_urban_drama_1080p.mp4",
+      "unique_clips": 21,
+      "ffprobe": {
+        "programs": [],
+        "streams": [
+          {
+            "codec_name": "h264",
+            "width": 1920,
+            "height": 1080,
+            "pix_fmt": "yuv420p",
+            "color_space": "bt709",
+            "color_transfer": "bt709",
+            "color_primaries": "bt709",
+            "r_frame_rate": "24/1",
+            "avg_frame_rate": "24/1",
+            "nb_frames": "1533"
+          }
+        ],
+        "format": {
+          "duration": "63.875000",
+          "size": "72404040",
+          "bit_rate": "9068216"
+        }
+      },
+      "review": {
+        "video_path": "/home/user/projects/pyproject/auto_vedio/artifacts/v12.0/production/v12_urban_drama_1080p.mp4",
+        "passed": true,
+        "decode_errors": 0,
+        "duration_s": 63.875,
+        "width": 1920,
+        "height": 1080,
+        "fps": 24.0,
+        "frame_count": 1533,
+        "black_frame_ratio": 0.0,
+        "frozen_frame_ratio": 0.0,
+        "mean_sharpness": 1464.6,
+        "temporal_flicker": 12.192,
+        "mean_motion_flow": 5.686,
+        "ref_structural_match": null,
+        "defects": [
+          {
+            "type": "temporal_flicker",
+            "severity": "medium",
+            "detail": "亮度时序闪烁偏高 (12.192)"
+          }
+        ],
+        "suggested_prompt_patch": "stabilize exposure and consistent directional lighting across all frames",
+        "scores_10": {
+          "technical_integrity": 10.0,
+          "motion_naturalness": 9.0,
+          "temporal_stability": 3.5,
+          "reference_consistency": 6.0
+        }
+      },
+      "shot_reviews_passed": 19,
+      "shot_reviews_total": 21
+    },
+    "v12_handdrawn_anime": {
+      "film_id": "v12_handdrawn_anime",
+      "title": "纸风车与夏日海堤",
+      "style": "handdrawn_anime",
+      "master_1080p": "/home/user/projects/pyproject/auto_vedio/artifacts/v12.0/production/v12_handdrawn_anime_1080p.mp4",
+      "unique_clips": 16,
+      "ffprobe": {
+        "programs": [],
+        "streams": [
+          {
+            "codec_name": "h264",
+            "width": 1920,
+            "height": 1080,
+            "pix_fmt": "yuv420p",
+            "color_space": "bt709",
+            "color_transfer": "bt709",
+            "color_primaries": "bt709",
+            "r_frame_rate": "24/1",
+            "avg_frame_rate": "24/1",
+            "nb_frames": "1168"
+          }
+        ],
+        "format": {
+          "duration": "48.666667",
+          "size": "94721690",
+          "bit_rate": "15570688"
+        }
+      },
+      "review": {
+        "video_path": "/home/user/projects/pyproject/auto_vedio/artifacts/v12.0/production/v12_handdrawn_anime_1080p.mp4",
+        "passed": true,
+        "decode_errors": 0,
+        "duration_s": 48.667,
+        "width": 1920,
+        "height": 1080,
+        "fps": 24.0,
+        "frame_count": 1168,
+        "black_frame_ratio": 0.0,
+        "frozen_frame_ratio": 0.0,
+        "mean_sharpness": 5053.2,
+        "temporal_flicker": 9.763,
+        "mean_motion_flow": 5.722,
+        "ref_structural_match": null,
+        "defects": [
+          {
+            "type": "temporal_flicker",
+            "severity": "medium",
+            "detail": "亮度时序闪烁偏高 (9.763)"
+          }
+        ],
+        "suggested_prompt_patch": "stabilize exposure and consistent directional lighting across all frames",
+        "scores_10": {
+          "technical_integrity": 10.0,
+          "motion_naturalness": 9.0,
+          "temporal_stability": 4.6,
+          "reference_consistency": 6.0
+        }
+      },
+      "shot_reviews_passed": 16,
+      "shot_reviews_total": 16
+    },
+    "v12_arthouse_film": {
+      "film_id": "v12_arthouse_film",
+      "title": "冬日慢车",
+      "style": "realistic_cinema",
+      "master_1080p": "/home/user/projects/pyproject/auto_vedio/artifacts/v12.0/production/v12_arthouse_film_1080p.mp4",
+      "unique_clips": 31,
+      "ffprobe": {
+        "programs": [],
+        "streams": [
+          {
+            "codec_name": "h264",
+            "width": 1920,
+            "height": 1080,
+            "pix_fmt": "yuv420p",
+            "color_space": "bt709",
+            "color_transfer": "bt709",
+            "color_primaries": "bt709",
+            "r_frame_rate": "24/1",
+            "avg_frame_rate": "24/1",
+            "nb_frames": "2263"
+          }
+        ],
+        "format": {
+          "duration": "94.291667",
+          "size": "89323140",
+          "bit_rate": "7578454"
+        }
+      },
+      "review": {
+        "video_path": "/home/user/projects/pyproject/auto_vedio/artifacts/v12.0/production/v12_arthouse_film_1080p.mp4",
+        "passed": true,
+        "decode_errors": 0,
+        "duration_s": 94.292,
+        "width": 1920,
+        "height": 1080,
+        "fps": 24.0,
+        "frame_count": 2263,
+        "black_frame_ratio": 0.0,
+        "frozen_frame_ratio": 0.0,
+        "mean_sharpness": 470.5,
+        "temporal_flicker": 13.069,
+        "mean_motion_flow": 7.146,
+        "ref_structural_match": null,
+        "defects": [
+          {
+            "type": "temporal_flicker",
+            "severity": "medium",
+            "detail": "亮度时序闪烁偏高 (13.069)"
+          }
+        ],
+        "suggested_prompt_patch": "stabilize exposure and consistent directional lighting across all frames",
+        "scores_10": {
+          "technical_integrity": 10.0,
+          "motion_naturalness": 9.0,
+          "temporal_stability": 3.1,
+          "reference_consistency": 6.0
+        }
+      },
+      "shot_reviews_passed": 30,
+      "shot_reviews_total": 31
+    },
+    "v12_natural_landscape": {
+      "film_id": "v12_natural_landscape",
+      "title": "山海四时",
+      "style": "natural_landscape",
+      "master_1080p": "/home/user/projects/pyproject/auto_vedio/artifacts/v12.0/production/v12_natural_landscape_1080p.mp4",
+      "unique_clips": 20,
+      "ffprobe": {
+        "programs": [],
+        "streams": [
+          {
+            "codec_name": "h264",
+            "width": 1920,
+            "height": 1080,
+            "pix_fmt": "yuv420p",
+            "color_space": "bt709",
+            "color_transfer": "bt709",
+            "color_primaries": "bt709",
+            "r_frame_rate": "24/1",
+            "avg_frame_rate": "24/1",
+            "nb_frames": "1460"
+          }
+        ],
+        "format": {
+          "duration": "60.833333",
+          "size": "67495317",
+          "bit_rate": "8876096"
+        }
+      },
+      "review": {
+        "video_path": "/home/user/projects/pyproject/auto_vedio/artifacts/v12.0/production/v12_natural_landscape_1080p.mp4",
+        "passed": true,
+        "decode_errors": 0,
+        "duration_s": 60.833,
+        "width": 1920,
+        "height": 1080,
+        "fps": 24.0,
+        "frame_count": 1460,
+        "black_frame_ratio": 0.0,
+        "frozen_frame_ratio": 0.0,
+        "mean_sharpness": 761.1,
+        "temporal_flicker": 12.055,
+        "mean_motion_flow": 5.711,
+        "ref_structural_match": null,
+        "defects": [
+          {
+            "type": "temporal_flicker",
+            "severity": "medium",
+            "detail": "亮度时序闪烁偏高 (12.055)"
+          }
+        ],
+        "suggested_prompt_patch": "stabilize exposure and consistent directional lighting across all frames",
+        "scores_10": {
+          "technical_integrity": 10.0,
+          "motion_naturalness": 9.0,
+          "temporal_stability": 3.6,
+          "reference_consistency": 6.0
+        }
+      },
+      "shot_reviews_passed": 20,
+      "shot_reviews_total": 20,
+      "master_4k": {
+        "path": "/home/user/projects/pyproject/auto_vedio/artifacts/v12.0/production/v12_landscape_15s_4k_3840x2160.mp4",
+        "ffprobe": {
+          "programs": [],
+          "streams": [
+            {
+              "codec_name": "h264",
+              "width": 3840,
+              "height": 2160,
+              "pix_fmt": "yuv420p",
+              "color_space": "bt709",
+              "color_transfer": "bt709",
+              "color_primaries": "bt709",
+              "r_frame_rate": "24/1",
+              "avg_frame_rate": "24/1",
+              "nb_frames": "365"
+            }
+          ],
+          "format": {
+            "duration": "15.208333",
+            "size": "95314457",
+            "bit_rate": "50138016"
+          }
+        },
+        "review": {
+          "video_path": "/home/user/projects/pyproject/auto_vedio/artifacts/v12.0/production/v12_landscape_15s_4k_3840x2160.mp4",
+          "passed": true,
+          "decode_errors": 0,
+          "duration_s": 15.208,
+          "width": 3840,
+          "height": 2160,
+          "fps": 24.0,
+          "frame_count": 365,
+          "black_frame_ratio": 0.0,
+          "frozen_frame_ratio": 0.0,
+          "mean_sharpness": 1220.1,
+          "temporal_flicker": 2.314,
+          "mean_motion_flow": 2.131,
+          "ref_structural_match": null,
+          "defects": [],
+          "suggested_prompt_patch": "",
+          "scores_10": {
+            "technical_integrity": 10.0,
+            "motion_naturalness": 7.6,
+            "temporal_stability": 8.0,
+            "reference_consistency": 6.0
+          }
+        }
+      }
+    }
+  },
+  "same_seed_prompt_ab": {
+    "seed": 20261225,
+    "ref_keyframe": "/home/user/projects/pyproject/auto_vedio/artifacts/v12.0/production/v12_natural_landscape/keyframes/S01.png",
+    "prompt_before": "Animate <Picture 1>: calm misty blue dawn over quiet alpine peaks, gentle slow cloud drift, soft overcast light, steady tripod",
+    "prompt_after": "Animate <Picture 1>: dramatic warm golden sunrise breaking through rapidly parting alpine clouds, crisp sunlit ridges, slow forward aerial dolly",
+    "before": {
+      "video": "/home/user/projects/pyproject/auto_vedio/artifacts/v12.0/production/same_seed_prompt_ab/ab_before_65a61ccbc836.mp4",
+      "prompt_manifest": "/home/user/projects/pyproject/auto_vedio/artifacts/v12.0/production/same_seed_prompt_ab/ab_before_65a61ccbc836.prompt.json",
+      "review": {
+        "video_path": "/home/user/projects/pyproject/auto_vedio/artifacts/v12.0/production/same_seed_prompt_ab/ab_before_65a61ccbc836.mp4",
+        "passed": true,
+        "decode_errors": 0,
+        "duration_s": 3.042,
+        "width": 864,
+        "height": 480,
+        "fps": 24.0,
+        "frame_count": 73,
+        "black_frame_ratio": 0.0,
+        "frozen_frame_ratio": 0.0278,
+        "mean_sharpness": 515.4,
+        "temporal_flicker": 0.237,
+        "mean_motion_flow": 0.138,
+        "ref_structural_match": 0.9711,
+        "defects": [],
+        "suggested_prompt_patch": "",
+        "scores_10": {
+          "technical_integrity": 10.0,
+          "motion_naturalness": 5.0,
+          "temporal_stability": 8.9,
+          "reference_consistency": 9.5
+        }
+      }
+    },
+    "after": {
+      "video": "/home/user/projects/pyproject/auto_vedio/artifacts/v12.0/production/same_seed_prompt_ab/ab_after_e9829827df23.mp4",
+      "prompt_manifest": "/home/user/projects/pyproject/auto_vedio/artifacts/v12.0/production/same_seed_prompt_ab/ab_after_e9829827df23.prompt.json",
+      "review": {
+        "video_path": "/home/user/projects/pyproject/auto_vedio/artifacts/v12.0/production/same_seed_prompt_ab/ab_after_e9829827df23.mp4",
+        "passed": true,
+        "decode_errors": 0,
+        "duration_s": 3.042,
+        "width": 864,
+        "height": 480,
+        "fps": 24.0,
+        "frame_count": 73,
+        "black_frame_ratio": 0.0,
+        "frozen_frame_ratio": 0.0,
+        "mean_sharpness": 346.6,
+        "temporal_flicker": 0.343,
+        "mean_motion_flow": 0.563,
+        "ref_structural_match": 0.9721,
+        "defects": [],
+        "suggested_prompt_patch": "",
+        "scores_10": {
+          "technical_integrity": 10.0,
+          "motion_naturalness": 5.7,
+          "temporal_stability": 8.8,
+          "reference_consistency": 9.5
+        }
+      }
+    }
+  }
+}

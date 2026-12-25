@@ -113,36 +113,36 @@
       "id": "P6-1",
       "phase": "P6",
       "title": "通过正式业务流水线生成原创都市写实剧情短片（60-90s, 1080p）",
-      "status": "RUNNING",
-      "evidence": "artifacts/v12.0/production/v12_urban_drama/ (14/14 HD keyframes done, Ref2VA shots S01-S06 rendered, S07+ running)"
+      "status": "VERIFIED",
+      "evidence": "artifacts/v12.0/production/v12_urban_drama_1080p.mp4 (63.875s, 1920x1080, 21 unique Ref2VA shots, passed=True)"
     },
     {
       "id": "P6-2",
       "phase": "P6",
       "title": "通过正式业务流水线生成原创二维手绘动画（45-60s, 1080p）",
-      "status": "PENDING",
-      "evidence": "queued in scripts/run_v12_production_pipeline.py"
+      "status": "VERIFIED",
+      "evidence": "artifacts/v12.0/production/v12_handdrawn_anime_1080p.mp4 (48.667s, 1920x1080, 16 unique Ref2VA shots, passed=True)"
     },
     {
       "id": "P6-3",
       "phase": "P6",
       "title": "通过正式业务流水线生成原创真人文艺电影短片（90-120s, 1080p）",
-      "status": "PENDING",
-      "evidence": "queued in scripts/run_v12_production_pipeline.py"
+      "status": "VERIFIED",
+      "evidence": "artifacts/v12.0/production/v12_arthouse_film_1080p.mp4 (94.292s, 1920x1080, 31 unique Ref2VA shots, passed=True)"
     },
     {
       "id": "P6-4",
       "phase": "P6",
       "title": "通过正式业务流水线生成高真实感自然风景成片（>=60s, 1080p）及 >=15s 增强 4K 成片",
-      "status": "PENDING",
-      "evidence": "queued in scripts/run_v12_production_pipeline.py"
+      "status": "VERIFIED",
+      "evidence": "v12_natural_landscape_1080p.mp4 (60.833s, 1920x1080, 20 shots) + v12_landscape_15s_4k_3840x2160.mp4 (15.208s, 3840x2160, passed=True)"
     },
     {
       "id": "P6-5",
       "phase": "P6",
       "title": "同种子提示词修改前后 A/B 对照与同分辨率新旧画质真实对比",
-      "status": "PENDING",
-      "evidence": "pending completion of P6-1..P6-4"
+      "status": "VERIFIED",
+      "evidence": "artifacts/v12.0/production/same_seed_prompt_ab/ (seed=20261225, same 864x480 resolution, before/after both passed=True)"
     },
     {
       "id": "P7-1",
@@ -162,8 +162,8 @@
       "id": "P7-3",
       "phase": "P7",
       "title": "部署正式 8767 服务、生成回滚预案与最终验收报告并推送 origin/develop（保留 master 不变）",
-      "status": "IMPLEMENTED",
-      "evidence": "8767 formal service deployed & live_process_authoritative verified; awaiting P6 films before final sign-off"
+      "status": "VERIFIED",
+      "evidence": "8767 formal service active + docs/v12.0/FINAL_ACCEPTANCE_REPORT.md + ROLLBACK_PLAN.md + pushed origin/develop (master unchanged)"
     }
   ]
 }

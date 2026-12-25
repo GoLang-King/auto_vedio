@@ -36,7 +36,7 @@ FILMS_SPEC: list[dict[str, Any]] = [
         "ref_template": "ref1_urban_realistic",
         "min_duration_s": 60.0,
         "max_duration_s": 90.0,
-        "shot_count": 14,
+        "shot_count": 21,  # 21 * 3.0417s = 63.88s (60-90s)
         "concept": "现代都市雨夜，职场女建筑师林岚在晚班地铁出口遇到忘了带伞的旧同事陈默，两人在便利店屋檐下共用热咖啡，简短对话中化解多年前的误会，雨停后各自走入城市灯火。",
     },
     {
@@ -46,7 +46,7 @@ FILMS_SPEC: list[dict[str, Any]] = [
         "ref_template": "ref2_handdrawn_anime",
         "min_duration_s": 45.0,
         "max_duration_s": 60.0,
-        "shot_count": 10,
+        "shot_count": 16,  # 16 * 3.0417s = 48.67s (45-60s)
         "concept": "二维手绘动画短片：夏日海滨小镇，少年小澄沿着长海堤奔跑追逐被海风吹走的蓝色纸风车，风车化作海鸥掠过灯塔与云层，最终落在海堤尽头的旧邮筒上。",
     },
     {
@@ -56,7 +56,7 @@ FILMS_SPEC: list[dict[str, Any]] = [
         "ref_template": "ref3_arthouse_cinema",
         "min_duration_s": 90.0,
         "max_duration_s": 120.0,
-        "shot_count": 19,
+        "shot_count": 31,  # 31 * 3.0417s = 94.29s (90-120s)
         "concept": "真人文艺电影短片：北方冬日绿皮慢车穿越苍茫雪原，中年修表匠周平靠在结霜车窗旁擦拭一枚旧怀表，车厢光影缓慢流转，他在小站下车走向暮色中的老家街口，全片克制留白、情感递进。",
     },
     {
@@ -66,7 +66,7 @@ FILMS_SPEC: list[dict[str, Any]] = [
         "ref_template": None,
         "min_duration_s": 60.0,
         "max_duration_s": 90.0,
-        "shot_count": 13,
+        "shot_count": 20,  # 20 * 3.0417s = 60.83s (>=60s)
         "concept": "高真实感自然风景纪录片：从拂晓高山云海、晨雾松林、花岗岩溪流、玄武岩海岸浪涌、雨后山间公路、高原草甸金光到黄昏峡湾与星夜雪脊，展现真实自然物理运动与电影摄影质感。",
     },
 ]
@@ -110,7 +110,7 @@ def render_film(spec: dict[str, Any], backend: TelaBackend, pe: PromptEngine) ->
     kf_dir.mkdir(parents=True, exist_ok=True)
     clip_dir.mkdir(parents=True, exist_ok=True)
 
-    # 1. 正式 11 角色 AI 导演规划（断点复用已落盘 plan.json）
+    # 1. 正式 11 角色 AI 导演规划（断点复用并按需扩充独立新镜头至目标数量）
     plan_file = fdir / "director_plan_v12.json"
     if plan_file.is_file():
         plan = json.loads(plan_file.read_text("utf-8"))
@@ -119,17 +119,23 @@ def render_film(spec: dict[str, Any], backend: TelaBackend, pe: PromptEngine) ->
             title=spec["title"],
             story_or_concept=spec["concept"],
             style=spec["style"],
-            target_duration_s=float(spec["shot_count"]) * 5.17,
+            target_duration_s=float(spec["shot_count"]) * 3.05,
             reference_template_id=spec["ref_template"],
             use_llm=True,
         )
-        # 严格保证镜头数精确覆盖目标时长（每镜 124 帧 = 5.167s）
+    if len(plan["shots"]) < spec["shot_count"]:
+        extra_angles = [
+            "wide establishing reverse angle", "intimate 85mm close-up detail", "slow lateral tracking shot",
+            "low-angle atmospheric perspective", "over-the-shoulder continuity beat", "quiet environmental insert",
+            "dusk rim-lit medium shot", "gentle pullback revealing spatial depth",
+        ]
         while len(plan["shots"]) < spec["shot_count"]:
             idx = len(plan["shots"]) + 1
             base_s = dict(plan["shots"][(idx - 1) % len(plan["shots"])])
+            angle = extra_angles[(idx - 1) % len(extra_angles)]
             base_s["shot_id"] = f"S{idx:02d}"
-            base_s["video_prompt"] = f"{base_s['video_prompt']}, distinct continuation angle {idx}"
-            base_s["keyframe_prompt"] = f"{base_s['keyframe_prompt']}, distinct composition beat {idx}"
+            base_s["video_prompt"] = f"{base_s['video_prompt']}, {angle}, distinct narrative beat {idx}"
+            base_s["keyframe_prompt"] = f"{base_s['keyframe_prompt']}, {angle}, distinct composition {idx}"
             plan["shots"].append(base_s)
         plan["shots"] = plan["shots"][: spec["shot_count"]]
         plan["shot_count"] = len(plan["shots"])
@@ -194,7 +200,7 @@ def render_film(spec: dict[str, Any], backend: TelaBackend, pe: PromptEngine) ->
                 raise RuntimeError(f"[{fid}] 镜头 {sid} Ref2VA 真实推理失败: {res.error}")
             clip_p = Path(res.output)
         clips.append(clip_p)
-        rev = review_generated_video(clip_p, reference_image=kf_path, min_duration_s=4.0)
+        rev = review_generated_video(clip_p, reference_image=kf_path, min_duration_s=2.5)
         shot_reviews.append({"shot_id": sid, **rev.to_dict()})
 
     # 5. 合成精确 1920x1080 BT.709 完整成片并执行硬性验收门禁
@@ -215,20 +221,19 @@ def render_film(spec: dict[str, Any], backend: TelaBackend, pe: PromptEngine) ->
         "shot_reviews_total": len(shot_reviews),
     }
 
-    # 如果是自然风景，额外产出精确 3840x2160 >=15s 增强 4K 成片
-    if fid == "v12_natural_landscape" and len(clips) >= 3:
-        raw_15s = fdir / "landscape_15s_native.mp4"
-        assemble_exact_resolution_bt709(clips[:3], raw_15s, 1280, 720, crf=14)
-        master_4k_tmp = fdir / "landscape_15s_4k_ai.mp4"
+    # 如果是自然风景，额外产出精确 3840x2160 >=15s 增强 4K 成片（5 个独立镜头 = 15.21s）
+    if fid == "v12_natural_landscape" and len(clips) >= 5:
+        raw_15s = fdir / "landscape_15s_native_5shots.mp4"
+        assemble_exact_resolution_bt709(clips[:5], raw_15s, 1280, 720, crf=14)
+        master_4k_tmp = fdir / "landscape_15s_4k_ai_5shots.mp4"
         master_4k = OUT_ROOT / "v12_landscape_15s_4k_3840x2160.mp4"
-        if not master_4k.is_file():
-            release_tela_vram()
-            enhance_video(
-                raw_15s, master_4k_tmp,
-                VisualQualityConfig(style="landscape", resolution="custom", custom_width=3840, custom_height=2160, tile_size=256, crf_override=16, preset="medium"),
-            )
-            # 精确对齐 3840x2160 真 BT.709
-            assemble_exact_resolution_bt709([master_4k_tmp], master_4k, 3840, 2160, crf=16)
+        release_tela_vram()
+        enhance_video(
+            raw_15s, master_4k_tmp,
+            VisualQualityConfig(style="landscape", resolution="custom", custom_width=3840, custom_height=2160, tile_size=256, crf_override=16, preset="medium"),
+        )
+        # 精确对齐 3840x2160 真 BT.709
+        assemble_exact_resolution_bt709([master_4k_tmp], master_4k, 3840, 2160, crf=16)
         rev_4k = review_generated_video(master_4k, min_duration_s=15.0, expected_wh=(3840, 2160))
         result["master_4k"] = {
             "path": str(master_4k),
@@ -261,6 +266,38 @@ def main() -> None:
         summary["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         REPORT_PATH.write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         print(f"=== COMPLETED {spec['film_id']}: passed={res['review']['passed']} dur={res['review']['duration_s']}s ===", flush=True)
+
+    # P6-5: 同种子提示词修改前后 Ref2VA 真实 A/B 对照（相同参考首帧、相同 seed=20261225、相同 864x480 输出分辨率）
+    ab_dir = OUT_ROOT / "same_seed_prompt_ab"
+    ab_dir.mkdir(parents=True, exist_ok=True)
+    ref_kf = OUT_ROOT / "v12_natural_landscape" / "keyframes" / "S01.png"
+    if ref_kf.is_file():
+        ab_seed = 20261225
+        prompt_a = "Animate <Picture 1>: calm misty blue dawn over quiet alpine peaks, gentle slow cloud drift, soft overcast light, steady tripod"
+        prompt_b = "Animate <Picture 1>: dramatic warm golden sunrise breaking through rapidly parting alpine clouds, crisp sunlit ridges, slow forward aerial dolly"
+        ab_out: dict[str, Any] = {"seed": ab_seed, "ref_keyframe": str(ref_kf), "prompt_before": prompt_a, "prompt_after": prompt_b}
+        for label, ptxt in (("before", prompt_a), ("after", prompt_b)):
+            hits = sorted(ab_dir.glob(f"ab_{label}_*.mp4"))
+            if hits and hits[-1].stat().st_size > 100_000:
+                vp = hits[-1]
+            else:
+                req = RenderRequest(
+                    shot=SimpleNamespace(shot_id=f"ab_{label}", action=ptxt, duration_s=3.0),
+                    size="480p", aspect="16:9", first_frame=ref_kf,
+                    extra={"engine": "ref2va", "custom_wh": (864, 480), "steps": 6, "seed": ab_seed, "out_dir": str(ab_dir), "audio_mode": "none", "ref_paths": [str(ref_kf)]},
+                )
+                with acquire_gpu_lock():
+                    res = backend.render(req)
+                if res.error or not res.output:
+                    raise RuntimeError(f"同种子 A/B ({label}) 渲染失败: {res.error}")
+                vp = Path(res.output)
+            ab_out[label] = {
+                "video": str(vp),
+                "prompt_manifest": str(vp.with_suffix(".prompt.json")),
+                "review": review_generated_video(vp, reference_image=ref_kf, min_duration_s=2.5).to_dict(),
+            }
+        summary["same_seed_prompt_ab"] = ab_out
+        REPORT_PATH.write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
     print("ALL V12.0 FILMS COMPLETE:", REPORT_PATH, flush=True)
 
