@@ -573,7 +573,7 @@ def test_api_resilience_status_and_probe(client: TestClient):
 def test_react_spa_served_and_trial_novel_removed(client: TestClient):
     r_app = client.get("/app")
     assert r_app.status_code == 200
-    assert "StoryVision V11.4" in r_app.text
+    assert "StoryVision V12.0" in r_app.text
     assert "载入试拍小说" not in r_app.text
 
     r_root = client.get("/")
@@ -704,7 +704,7 @@ def test_react_main_routes_replace_legacy_and_support_shot_regen_and_download(cl
     for route in ("/", "/materials", "/production"):
         r = client.get(route)
         assert r.status_code == 200
-        assert "StoryVision V11.4" in r.text
+        assert "StoryVision V12.0" in r.text
         assert '<div id="root"></div>' in r.text
         assert "载入试拍小说" not in r.text
 

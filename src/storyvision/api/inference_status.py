@@ -160,12 +160,24 @@ def collect_inference_status() -> dict[str, Any]:
             "listen": _arg_value(args, "--listen"),
             "checkpoint": _arg_value(args, "--checkpoint"),
             "dwd_adapter": raw_adapter,
+            "lora": _arg_value(args, "--lora"),
             "vram_budget": _arg_value(args, "--vram-budget"),
             "quant": [args[i + 1] for i, a in enumerate(args[:-1]) if a == "--quant"],
             "steps": _arg_value(args, "--steps"),
             "sampler": _arg_value(args, "--sampler"),
             "cfg": _arg_value(args, "--cfg"),
         }
+
+    # 以实时运行中的 tela serve 进程参数作为权威状态，避免展示过期的 YAML 配置
+    live_ckpt = Path(serve_flags["checkpoint"]).name if serve_flags.get("checkpoint") else checkpoint
+    live_lora = serve_flags.get("lora") or "none"
+    live_steps = int(serve_flags["steps"]) if str(serve_flags.get("steps") or "").isdigit() else int(tela_cfg.get("steps", 2))
+    live_quant = ", ".join(serve_flags["quant"]) if serve_flags.get("quant") else "dit=int8, text=int8"
+    live_sampler = serve_flags.get("sampler") or ("ref2va_default" if "ref2va" in live_ckpt.lower() else "piflow")
+    live_vram = serve_flags.get("vram_budget") or "7gb"
+    runtime_mismatch = bool(proc and serve_flags.get("checkpoint") and Path(serve_flags["checkpoint"]).name != Path(checkpoint).name)
+    ckpt_info = _find_model(tela_cfg, live_ckpt, ("diffusion_models",))
+
     adapter_loaded: bool | None = None
     if loaded_adapter is not None:
         adapter_loaded = Path(loaded_adapter).name == Path(adapter).name and bool(st.get("ready"))
@@ -184,18 +196,21 @@ def collect_inference_status() -> dict[str, Any]:
         "ok": bool(st.get("ready")),
         "tela_service": st,
         "models_catalog": models_data,
+        "config_source": "live_process_authoritative" if proc else "static_yaml_fallback",
+        "runtime_config_mismatch": runtime_mismatch,
         "config": {
             "mode": str(os.environ.get("STORYVISION_TELA_MODE") or tela_cfg.get("mode") or "http"),
             "api_url": api_url,
-            "checkpoint": checkpoint,
-            "dwd_adapter": adapter,
-            "steps": int(tela_cfg.get("steps", 2)),
-            "sampler": "piflow",
-            "cfg": 1.0,
+            "checkpoint": live_ckpt,
+            "configured_yaml_checkpoint": checkpoint,
+            "dwd_adapter": loaded_adapter or ("none" if "ref2va" in live_ckpt.lower() else adapter),
+            "steps": live_steps,
+            "sampler": live_sampler,
+            "cfg": float(serve_flags["cfg"]) if serve_flags.get("cfg") else 1.0,
             "shift": "12/3",
-            "lora": "none",
-            "quant": "dit=int8, text=int8",
-            "vram_budget": "7gb",
+            "lora": live_lora,
+            "quant": live_quant,
+            "vram_budget": live_vram,
         },
         "models": {"checkpoint": ckpt_info, "dwd_adapter": adapter_info},
         "pi_h3_adapter": {

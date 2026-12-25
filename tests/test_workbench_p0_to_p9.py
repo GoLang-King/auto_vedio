@@ -214,7 +214,7 @@ def test_default_srt_from_references_and_ui_elements():
 
     client = TestClient(web_app.app)
     assert client.get("/").status_code == 200
-    assert "StoryVision V11.4" in client.get("/").text
+    assert "StoryVision V12.0" in client.get("/").text
     html = client.get("/legacy").text
     for marker in (
         'id="brief-auto-btn"',

@@ -1,0 +1,1088 @@
+{
+  "ref1_urban_realistic": {
+    "summary": {
+      "ref_id": "ref1_urban_realistic",
+      "source_file": "66fc24bf09425a3cdc188dcd8009b082_raw.mp4",
+      "label": "都市写实真人参考标杆",
+      "duration_s": 89.65,
+      "resolution": "1280x720",
+      "fps": 30.0,
+      "candidate_cuts_total": 27,
+      "cut_classification_counts": {
+        "hard_cut": 17,
+        "fast_motion": 10
+      },
+      "shot_count": 19,
+      "avg_shot_s": 4.72,
+      "mean_luma": 0.2958,
+      "mean_shadow_ratio": 0.4229,
+      "mean_saturation": 0.3581,
+      "mean_edge_density": 0.1036,
+      "mean_optical_flow": 5.196,
+      "camera_motion_counts": {
+        "dolly_or_handheld_tracking": 10,
+        "pan_left": 3,
+        "static_tripod": 1,
+        "pan_right": 1,
+        "tilt_down": 3
+      },
+      "dominant_tone": "neutral_natural",
+      "audio": {
+        "mean_volume_db": -12.9,
+        "max_volume_db": 0.0,
+        "dynamic_headroom_db": 12.9,
+        "silence_segments_count": 1,
+        "total_silence_s": 0.64
+      }
+    },
+    "template": {
+      "meta": {
+        "ref_id": "ref1_urban_realistic",
+        "analysis_basis": "quantitative reverse-engineering from provided statistics",
+        "role": "film-grade AI director & cinematography reference"
+      },
+      "visual_grammar": {
+        "shot_duration_profile": {
+          "avg_shot_s": 4.72,
+          "inferred_range_s": [
+            2.5,
+            8.0
+          ],
+          "character": "中等偏短镜头节奏，兼顾叙事清晰度与都市动感"
+        },
+        "shot_size_distribution": {
+          "dominant": [
+            "medium_shot",
+            "medium_close_up"
+          ],
+          "secondary": [
+            "close_up",
+            "wide_establishing"
+          ],
+          "rare": [
+            "extreme_wide",
+            "extreme_close_up"
+          ],
+          "rule": "以中景与中近景为锚定景别，偶尔拉至全景交代都市空间，极少使用极端景别",
+          "transition_logic": "相邻镜头景别跳跃至少一级（如中景→特写），避免同景别硬切造成视觉停滞"
+        },
+        "composition_principles": {
+          "edge_density_mean": 0.1036,
+          "edge_density_interpretation": "画面边缘密度偏低，表明构图偏向简洁、留白充分，避免过度堆砌视觉信息",
+          "framing_bias": "人物主体偏画面中心或三分线，背景保留都市环境纵深但不喧宾夺主",
+          "headroom_rule": "人物头顶留适当空间，符合写实纪实风格",
+          "depth_layering": "利用前景遮挡（门框、栏杆、行人）制造纵深，但前景占比不超过画面15%"
+        },
+        "cut_strategy": {
+          "total_cuts": 27,
+          "hard_cut_count": 17,
+          "fast_motion_cut_count": 10,
+          "hard_cut_ratio": 0.63,
+          "fast_motion_cut_ratio": 0.37,
+          "rule": "硬切为主（约63%），保持叙事连贯性；快速运动切（约37%）用于动作高潮或场景转换，制造视觉冲击力",
+          "no_graduation": "未检测到溶解/淡入淡出等软过渡，全片保持干脆利落的剪辑风格"
+        },
+        "continuity": {
+          "eyeline_match": "严格遵循视线匹配原则",
+          "spatial_continuity": "相邻镜头保持空间逻辑一致，越轴频率极低",
+          "temporal_continuity": "动作衔接采用动作切（cutting on action），与fast_motion_cut_count=10吻合"
+        }
+      },
+      "lighting_and_color": {
+        "exposure": {
+          "mean_luma": 0.2958,
+          "interpretation": "整体偏暗，处于中低调曝光区间（0.25-0.35），营造都市写实氛围",
+          "target_luma_range": [
+            0.25,
+            0.35
+          ],
+          "highlight_protection": "高光区域受控，避免过曝，暗示可能使用HDR或Log拍摄后调色"
+        },
+        "shadow_management": {
+          "mean_shadow_ratio": 0.4229,
+          "interpretation": "暗部占比超过40%，画面暗部信息丰富但未完全丢失",
+          "shadow_detail_preservation": "暗部保留纹理细节，非纯黑死区，符合写实电影暗部保护标准",
+          "contrast_character": "中高对比度，亮暗区域分明但过渡自然"
+        },
+        "color_temperature": {
+          "dominant_tone": "neutral_natural",
+          "inferred_color_temp_range_K": [
+            4800,
+            5800
+          ],
+          "character": "色温偏中性自然，不刻意冷暖偏移，忠实还原都市环境光",
+          "white_balance_strategy": "混合光源场景下以环境主光源为基准，保持自然白平衡"
+        },
+        "saturation": {
+          "mean_saturation": 0.3581,
+          "interpretation": "饱和度偏低（约36%），色彩克制内敛，远离过度鲜艳的商业感",
+          "color_grading_style": "接近Log或自然LUT直出，后期调色幅度小，保留原始色彩信息",
+          "accent_color_policy": "允许局部色彩点缀（如红色交通灯、蓝色招牌），但整体色彩关系统一和谐"
+        },
+        "cinematic_quality_markers": {
+          "dynamic_range": "宽动态范围，暗部与高光同时保留信息",
+          "film_grain": "未检测到明显颗粒感，可能为数字原生拍摄",
+          "lens_characteristics": "边缘密度低暗示使用中等光圈（f/2.8-f/4），景深适中，背景虚化柔和但不过度"
+        }
+      },
+      "motion_and_pacing": {
+        "camera_motion_profile": {
+          "total_motion_events": 18,
+          "dolly_or_handheld_tracking": {
+            "count": 10,
+            "ratio": 0.556,
+            "character": "主力运镜方式，推拉或手持跟拍占绝对主导，营造纪实感与沉浸感"
+          },
+          "pan_left": {
+            "count": 3,
+            "ratio": 0.167,
+            "character": "向左摇镜用于展示环境或引导视线"
+          },
+          "tilt_down": {
+            "count": 3,
+            "ratio": 0.167,
+            "character": "向下摇镜用于揭示细节或人物全身"
+          },
+          "pan_right": {
+            "count": 1,
+            "ratio": 0.056,
+            "character": "向右摇镜极少使用，可能受叙事方向偏好影响"
+          },
+          "static_tripod": {
+            "count": 1,
+            "ratio": 0.056,
+            "character": "固定三脚架镜头极少，几乎全片保持运动状态"
+          },
+          "motion_philosophy": "运动为绝对主导（94.4%镜头含运镜），静态镜头仅用于关键叙事停顿"
+        },
+        "optical_flow": {
+          "mean_optical_flow": 5.196,
+          "interpretation": "中等偏高的光流值，表明画面运动幅度适中，非静止也非剧烈晃动",
+          "motion_smoothness": "手持或稳定器跟拍，运动平滑但有轻微呼吸感，区别于三脚架的绝对稳定"
+        },
+        "pacing_curve": {
+          "overall_rhythm": "中速推进，偶有加速",
+          "act_structure_inference": {
+            "opening": "镜头稍长（5-8s），建立场景与人物",
+            "middle": "镜头缩短至3-5s，节奏加快，信息密度提升",
+            "climax": "fast_motion_cut集中出现，镜头可能短至2-3s",
+            "resolution": "回归中等镜头长度，节奏放缓"
+          },
+          "breathing_pattern": "每3-4个快切镜头后安排一个较长镜头作为视觉呼吸点"
+        },
+        "transition_rhythm": {
+          "hard_cut_dominance": "硬切为主保证叙事效率",
+          "fast_motion_integration": "快速运动切与硬切交替使用，避免单调",
+          "cut_on_action_ratio": "约37%的剪切点与动作同步，增强流畅感"
+        }
+      },
+      "audio_and_silence": {
+        "volume_profile": {
+          "mean_volume_db": -12.9,
+          "max_volume_db": 0.0,
+          "dynamic_headroom_db": 12.9,
+          "interpretation": "平均音量中等偏低，峰值达到0dB（满量程），动态范围12.9dB属于中等偏窄，适合流媒体播放"
+        },
+        "silence_analysis": {
+          "silence_segments_count": 1,
+          "total_silence_s": 0.64,
+          "silence_ratio": 0.0071,
+          "interpretation": "几乎无静默段，仅一处极短静默（0.64s），表明全片声音连续饱满",
+          "sound_design_philosophy": "环境音/底噪持续填充，避免声音真空，营造沉浸式都市声场"
+        },
+        "likely_audio_layers": {
+          "primary": "对白或旁白（占主导）",
+          "secondary": "都市环境音（车流、人声、脚步声）持续铺设",
+          "tertiary": "可能的背景音乐，低音量铺底",
+          "mix_balance": "对白清晰突出，环境音退居二线，音乐不喧宾夺主"
+        },
+        "dynamic_strategy": {
+          "headroom_usage": "12.9dB动态余量用于对白与动作音效的层次区分",
+          "peak_management": "峰值触及0dB暗示可能有响度标准化处理（如-14 LUFS流媒体标准）",
+          "silence_as_tool": "本参考片几乎不使用静默作为叙事工具，与极简主义风格形成对比"
+        }
+      },
+      "likely_tech_pipeline_verified_vs_inferred": {
+        "verified_from_media": {
+          "resolution": "1280x720（720p）",
+          "frame_rate": "30.0 fps",
+          "duration": "89.65秒",
+          "codec_container": "MP4（从文件名推断）",
+          "color_space": "未直接验证，但从低饱和度与自然色调推断为Rec.709或接近sRGB",
+          "audio_channels": "未验证具体声道数",
+          "shot_count": "19个镜头（通过切点检测）",
+          "cut_types": "硬切17次 + 快速运动切10次",
+          "camera_motion_types": "通过光流分析验证5种运镜类型",
+          "luma_and_shadow_statistics": "通过像素级分析验证",
+          "audio_volume_statistics": "通过波形分析验证"
+        },
+        "inferred_from_statistics": {
+          "capture_device": "可能为专业摄像机或高端无反相机（非手机），基于运镜平滑度与动态范围",
+          "stabilization": "大概率使用手持稳定器（gimbal），基于dolly_or_handheld_tracking的高占比与中等光流值",
+          "lens_aperture": "f/2.8-f/4区间，基于边缘密度0.1036与适度景深",
+          "color_pipeline": "可能使用标准Rec.709直出或轻度Log调色，非重度调色",
+          "post_production": "剪辑软件完成硬切与动作切，可能使用DaVinci Resolve或Premiere Pro",
+          "audio_post": "经过响度标准化处理，峰值归零暗示limiter使用",
+          "production_scale": "中小规模制作，720p分辨率暗示可能为网络内容或素材参考而非院线发行",
+          "lighting_setup": "自然光为主或轻微补光，基于中性色温与暗部比例"
+        },
+        "uncertain_elements": {
+          "exact_camera_model": "无法从统计数据确定",
+          "lens_focal_length": "无法精确推断，仅知景深适中",
+          "background_music_presence": "无法从音量统计单独分离音乐层",
+          "color_grading_lut": "无法确认是否使用特定LUT",
+          "frame_interpolation": "30fps为常见原生帧率，不太可能为插帧"
+        }
+      },
+      "reusable_original_template": {
+        "template_name": "urban_realistic_cinematic_v1",
+        "description": "都市写实风格原创短片模板，适用于城市叙事、人物纪实、都市生活片段等题材",
+        "target_shot_duration_range_s": {
+          "minimum": 2.0,
+          "maximum": 8.0,
+          "sweet_spot": [
+            3.5,
+            5.5
+          ],
+          "rule": "单镜头时长控制在2-8秒区间，最佳体验区间3.5-5.5秒；开场与结尾镜头可延长至6-8秒"
+        },
+        "recommended_camera_mix": {
+          "dolly_or_handheld_tracking": {
+            "weight": 0.55,
+            "description": "主力运镜，手持或稳定器跟拍，保持适度运动感"
+          },
+          "pan": {
+            "weight": 0.2,
+            "description": "左右摇镜用于环境展示与视线引导，左摇略多于右摇"
+          },
+          "tilt": {
+            "weight": 0.15,
+            "description": "上下摇镜用于揭示空间层次或人物全身"
+          },
+          "static_tripod": {
+            "weight": 0.05,
+            "description": "固定镜头极少使用，仅用于关键情感停顿或对称构图"
+          },
+          "total_motion_ratio": "≥90%镜头应包含运镜，静态镜头不超过10%"
+        },
+        "style_positive_rules": [
+          "整体曝光控制在中低调（mean_luma 0.25-0.35），保留都市氛围感",
+          "暗部占比维持在35%-50%，确保暗部纹理可辨",
+          "饱和度控制在30%-45%，色彩克制自然",
+          "色温保持中性（4800K-5800K），忠实还原环境光",
+          "硬切占比60%-70%，保持剪辑干脆利落",
+          "快速运动切占比30%-40%，用于动作高潮与场景转换",
+          "每3-4个短镜头后插入一个较长镜头作为视觉呼吸",
+          "景别跳跃至少一级，避免同景别连续硬切",
+          "边缘密度控制在0.08-0.13，构图简洁留白",
+          "光流值维持在4-7区间，运动适中不过度",
+          "音频动态余量保持10-15dB，层次分明",
+          "环境音持续铺设，静默段不超过总时长1%",
+          "人物主体置于三分线或中心偏位，背景保留都市纵深",
+          "使用前景遮挡制造纵深层次，前景占比≤15%"
+        ],
+        "style_negative_rules": [
+          "禁止使用溶解、淡入淡出等软过渡（全片硬切风格）",
+          "禁止过度饱和（saturation > 0.55），避免商业广告感",
+          "禁止纯黑死区（shadow_ratio > 0.60），暗部必须保留细节",
+          "禁止过度曝光（mean_luma > 0.45），保持中低调氛围",
+          "禁止连续3个以上同景别镜头",
+          "禁止静态镜头占比超过15%",
+          "禁止剧烈晃动运镜（optical_flow > 12），保持可控运动",
+          "禁止长时间静默（单段 > 2秒），维持声音连续性",
+          "禁止极端景别连续使用（如连续3个特写）",
+          "禁止冷暖色温剧烈跳变，保持全片色调统一",
+          "禁止复刻参考片具体场景、人物、情节或构图"
+        ],
+        "pacing_curve": {
+          "structure": "四幕渐进式",
+          "phases": [
+            {
+              "phase": "establishment",
+              "duration_ratio": 0.15,
+              "shot_duration_s": [
+                5.0,
+                8.0
+              ],
+              "cut_frequency": "low",
+              "camera_motion": "slow_dolly_or_static",
+              "description": "开篇建立场景与氛围，镜头较长，运动缓慢"
+            },
+            {
+              "phase": "development",
+              "duration_ratio": 0.4,
+              "shot_duration_s": [
+                3.5,
+                5.5
+              ],
+              "cut_frequency": "medium",
+              "camera_motion": "handheld_tracking_mixed_pan",
+              "description": "叙事推进，节奏稳定，运镜丰富"
+            },
+            {
+              "phase": "escalation",
+              "duration_ratio": 0.3,
+              "shot_duration_s": [
+                2.0,
+                4.0
+              ],
+              "cut_frequency": "high",
+              "camera_motion": "fast_tracking_rapid_pan",
+              "description": "节奏加快，快速运动切集中，视觉冲击力增强"
+            },
+            {
+              "phase": "resolution",
+              "duration_ratio": 0.15,
+              "shot_duration_s": [
+                4.5,
+                8.0
+              ],
+              "cut_frequency": "low",
+              "camera_motion": "slow_dolly_or_static",
+              "description": "节奏放缓，回归沉稳，情感收束"
+            }
+          ],
+          "breathing_rule": "每累计15秒快切内容后，安排一个≥5秒的长镜头作为视觉与情感呼吸点",
+          "total_duration_adaptation": "模板适配60-180秒短片，各阶段按比例缩放"
+        },
+        "audio_template": {
+          "target_mean_volume_db": [
+            -15,
+            -10
+          ],
+          "target_dynamic_headroom_db": [
+            10,
+            15
+          ],
+          "silence_budget_ratio": "< 0.01",
+          "layer_priority": [
+            "dialogue",
+            "ambient_urban",
+            "music_bed"
+          ],
+          "ambient_continuity": "环境音全程铺设，无突然断裂",
+          "peak_strategy": "关键动作点允许峰值接近0dB，但持续不超过0.5秒"
+        },
+        "technical_baseline": {
+          "resolution_minimum": "1920x1080",
+          "frame_rate": "24或30fps",
+          "color_space": "Rec.709或DCI-P3",
+          "bit_depth_minimum": "8bit（推荐10bit）",
+          "audio_sample_rate": "48kHz",
+          "audio_bit_depth": "24bit"
+        }
+      },
+      "_llm_mode": "qwen4-35b-a3b_live"
+    }
+  },
+  "ref2_handdrawn_anime": {
+    "summary": {
+      "ref_id": "ref2_handdrawn_anime",
+      "source_file": "ad479c0cee1bff5b1d4998f24fa1d140_raw.mp4",
+      "label": "二维手绘动画参考标杆",
+      "duration_s": 49.43,
+      "resolution": "1288x720",
+      "fps": 30.0,
+      "candidate_cuts_total": 48,
+      "cut_classification_counts": {
+        "transition": 12,
+        "hard_cut": 15,
+        "fast_motion": 21
+      },
+      "shot_count": 29,
+      "avg_shot_s": 1.7,
+      "mean_luma": 0.379,
+      "mean_shadow_ratio": 0.3411,
+      "mean_saturation": 0.3618,
+      "mean_edge_density": 0.137,
+      "mean_optical_flow": 5.31,
+      "camera_motion_counts": {
+        "dolly_or_handheld_tracking": 13,
+        "pan_right": 5,
+        "tilt_up": 4,
+        "tilt_down": 2,
+        "static_tripod": 2,
+        "pan_left": 2
+      },
+      "dominant_tone": "warm_cinematic",
+      "audio": {
+        "mean_volume_db": -13.1,
+        "max_volume_db": 0.0,
+        "dynamic_headroom_db": 13.1,
+        "silence_segments_count": 0,
+        "total_silence_s": 0
+      }
+    },
+    "template": {
+      "meta": {
+        "ref_id": "ref2_handdrawn_anime",
+        "label": "二维手绘动画参考标杆",
+        "analysis_basis": "quantitative reverse-engineering from source media statistics",
+        "duration_s": 49.43,
+        "resolution": "1288x720",
+        "fps": 30.0,
+        "shot_count": 29,
+        "avg_shot_s": 1.7
+      },
+      "visual_grammar": {
+        "shot_duration_profile": {
+          "average_shot_s": 1.7,
+          "implied_fast_pacing": true,
+          "shots_per_minute": 35.2,
+          "genre_context": "high-energy action or dynamic narrative sequence typical of broadcast anime"
+        },
+        "shot_size_distribution_inferred": {
+          "close_up_and_extreme_close_up": {
+            "estimated_share": "30-40%",
+            "rationale": "handdrawn anime relies heavily on facial expression and detail inserts; edge density 0.137 supports moderate-to-high detail framing"
+          },
+          "medium_shot": {
+            "estimated_share": "25-30%",
+            "rationale": "standard dialogue and character interaction coverage"
+          },
+          "wide_and_establishing": {
+            "estimated_share": "15-20%",
+            "rationale": "used sparingly for spatial orientation; low static_tripod count (2) confirms minimal long establishing holds"
+          },
+          "extreme_wide": {
+            "estimated_share": "5-10%",
+            "rationale": "occasional landscape or scale reveal"
+          }
+        },
+        "cut_type_distribution": {
+          "hard_cut": {
+            "count": 15,
+            "share": "31.3%",
+            "function": "standard continuity editing between shots"
+          },
+          "transition": {
+            "count": 12,
+            "share": "25.0%",
+            "function": "dissolves, wipes, or stylized transitions common in anime scene changes"
+          },
+          "fast_motion": {
+            "count": 21,
+            "share": "43.8%",
+            "function": "rapid action sequences, speed lines, or motion-blur-driven cuts that blur shot boundaries"
+          }
+        },
+        "composition_principles": {
+          "rule_of_thirds_dominant": true,
+          "center_weighted_for_drama": true,
+          "negative_space_usage": "moderate — mean_edge_density 0.137 indicates not overly cluttered but not minimalist; typical hand-drawn background detail level",
+          "depth_layering": "foreground character + midground detail + painted background layer, standard anime parallax composition",
+          "frame_filling": "characters often fill 60-75% of frame height in close-ups, leaving breathing room for expression"
+        },
+        "continuity_strategy": {
+          "eyeline_match": "strong — implied by high hard_cut ratio",
+          "action_match": "strong — fast_motion cuts suggest match-on-action editing",
+          "spatial_continuity": "maintained through consistent screen direction; pan_right (5) vs pan_left (2) ratio suggests dominant rightward narrative momentum"
+        }
+      },
+      "lighting_and_color": {
+        "exposure_profile": {
+          "mean_luma": 0.379,
+          "interpretation": "below mid-gray (0.5), indicating a deliberately dark-to-moody overall exposure; typical of dramatic or atmospheric anime sequences",
+          "dynamic_range_feeling": "compressed midtones with protected highlights and deep shadows"
+        },
+        "shadow_management": {
+          "mean_shadow_ratio": 0.3411,
+          "interpretation": "approximately one-third of frame area in shadow; strong chiaroscuro influence",
+          "shadow_detail_preservation": "likely maintained through hand-drawn line art and cel-shading rather than photographic shadow rolloff",
+          "black_level_strategy": "shadows approach but do not crush to pure black; hand-drawn medium allows controlled dark areas with visible linework"
+        },
+        "color_temperature": {
+          "dominant_tone": "warm_cinematic",
+          "estimated_color_temperature_k": "4500-5500K equivalent",
+          "warm_bias_source": "golden-hour palette, warm interior lighting, or deliberate warm color grading",
+          "cool_accent_usage": "likely present in shadow areas or magical/emotional accent lighting for contrast"
+        },
+        "saturation_profile": {
+          "mean_saturation": 0.3618,
+          "interpretation": "moderately saturated — not hyper-vivid (which would be >0.5) nor desaturated (which would be <0.25); realistic anime palette with cinematic restraint",
+          "palette_character": "earth tones and warm hues dominant; selective saturation boost on key elements (eyes, energy effects, important props)"
+        },
+        "cinematic_quality_rules": {
+          "highlight_rolloff": "soft, hand-painted highlight gradients rather than hard clip",
+          "color_separation": "warm foreground / cool background depth separation likely employed",
+          "film_grain_or_texture": "possible subtle texture overlay to enhance hand-drawn aesthetic",
+          "contrast_ratio_estimate": "3:1 to 5:1 typical for this luma/shadow profile"
+        }
+      },
+      "motion_and_pacing": {
+        "camera_motion_distribution": {
+          "dolly_or_handheld_tracking": {
+            "count": 13,
+            "share": "44.8%",
+            "character": "dominant motion type — dynamic following shots, creates immersion and energy"
+          },
+          "pan_right": {
+            "count": 5,
+            "share": "17.2%",
+            "character": "forward narrative momentum, revealing new space"
+          },
+          "tilt_up": {
+            "count": 4,
+            "share": "13.8%",
+            "character": "reveal shots, power/awe moments, or character introduction"
+          },
+          "tilt_down": {
+            "count": 2,
+            "share": "6.9%",
+            "character": "grounding, defeat, or detail reveal"
+          },
+          "static_tripod": {
+            "count": 2,
+            "share": "6.9%",
+            "character": "rare — used for breathing moments or emphasis through stillness"
+          },
+          "pan_left": {
+            "count": 2,
+            "share": "6.9%",
+            "character": "reverse direction, possible narrative reversal or return"
+          }
+        },
+        "motion_character_summary": {
+          "dynamic_ratio": "93.1% of shots contain camera motion (27/29)",
+          "dominant_motion_type": "tracking/dolly — suggests character-centric following shots",
+          "directional_bias": "rightward and upward momentum (pan_right + tilt_up = 31% combined)",
+          "stillness_as_punctuation": "static shots are rare (6.9%) and likely serve as dramatic pauses or emotional anchors"
+        },
+        "optical_flow_analysis": {
+          "mean_optical_flow": 5.31,
+          "interpretation": "moderate-to-high inter-frame motion; consistent with action-oriented content but not extreme (extreme would be >10)",
+          "motion_smoothness": "suggests either smooth animation timing or motion-blur-assisted perceived smoothness"
+        },
+        "pacing_curve_reconstruction": {
+          "overall_energy": "high — 1.7s average shot length with 93% motion rate",
+          "rhythm_pattern": "accelerando-biased — likely builds from moderate opening through escalating action peaks",
+          "breathing_points": "the 2 static shots and possible transition-type cuts serve as micro-rest beats within high-energy flow",
+          "cut_energy_gradient": "fast_motion cuts (43.8%) suggest the sequence contains significant action peaks that compress perceived shot boundaries"
+        },
+        "editing_rhythm": {
+          "beats_per_second_estimate": 0.588,
+          "character": "roughly one cut every 1.7 seconds — energetic but not frantic; allows viewer to read each image",
+          "transition_integration": "25% transition-type cuts soften the rhythm, preventing visual fatigue from pure hard cuts"
+        }
+      },
+      "audio_and_silence": {
+        "volume_profile": {
+          "mean_volume_db": -13.1,
+          "max_volume_db": 0.0,
+          "dynamic_headroom_db": 13.1,
+          "interpretation": "healthy dynamic range with peaks reaching 0dBFS; average level is conservative, allowing for impactful loud moments"
+        },
+        "silence_analysis": {
+          "silence_segments_count": 0,
+          "total_silence_s": 0,
+          "interpretation": "continuous audio bed throughout — no true silence; likely constant ambient score, dialogue overlap, or environmental sound filling the entire duration",
+          "production_implication": "audio is treated as a continuous atmospheric layer rather than using silence as a dramatic tool"
+        },
+        "sound_design_inferred": {
+          "layered_audio_likely": true,
+          "layers": [
+            "background_score_or_ambient_bed (continuous, fills silence gaps)",
+            "dialogue_track (intermittent, overlaid on score)",
+            "foley_and_effects (action-synced, contributes to fast_motion cut energy)",
+            "possible_voice_over_or_narration"
+          ],
+          "dynamic_strategy": "13.1dB headroom suggests deliberate quiet-to-loud dynamics within the continuous bed — whispers to shouts, ambient to orchestral peaks"
+        },
+        "audio_visual_sync": {
+          "cut_audio_alignment": "fast_motion cuts likely have synced impact sounds or whoosh effects",
+          "transition_audio": "transition-type cuts may have softer audio crossfades matching visual dissolves",
+          "music_driven_editing": "possible — continuous score may dictate cut rhythm rather than pure visual editing logic"
+        }
+      },
+      "likely_tech_pipeline_verified_vs_inferred": {
+        "verified_from_media": {
+          "resolution": "1288x720 (non-standard; likely cropped or scaled from 1920x1080 source)",
+          "frame_rate": "30.0 fps (broadcast/NTSC-standard or web delivery)",
+          "duration": "49.43 seconds",
+          "shot_count": 29,
+          "average_shot_duration": "1.7 seconds",
+          "mean_luminance": 0.379,
+          "mean_shadow_ratio": 0.3411,
+          "mean_saturation": 0.3618,
+          "mean_edge_density": 0.137,
+          "mean_optical_flow": 5.31,
+          "dominant_color_tone": "warm_cinematic",
+          "audio_mean_volume": "-13.1 dB",
+          "audio_max_volume": "0.0 dB",
+          "audio_silence": "none detected",
+          "cut_classification": {
+            "hard_cut": 15,
+            "transition": 12,
+            "fast_motion": 21
+          },
+          "camera_motion_types_detected": {
+            "dolly_or_handheld_tracking": 13,
+            "pan_right": 5,
+            "tilt_up": 4,
+            "tilt_down": 2,
+            "static_tripod": 2,
+            "pan_left": 2
+          }
+        },
+        "inferred_production_techniques": {
+          "animation_pipeline": {
+            "confidence": "high",
+            "inference": "traditional or digital 2D hand-drawn animation pipeline",
+            "evidence": "label explicitly states '二维手绘动画'; edge density and motion characteristics consistent with cel or digital 2D animation"
+          },
+          "resolution_origin": {
+            "confidence": "medium-high",
+            "inference": "source likely 1920x1080, cropped horizontally to 1288x720 or letterboxed/scaled",
+            "evidence": "1288 is non-standard; 720p height is standard; aspect ratio 1.789:1 is close to 16:9"
+          },
+          "color_grading": {
+            "confidence": "medium",
+            "inference": "post-production color grading applied to enhance cinematic warmth beyond raw animation output",
+            "evidence": "warm_cinematic dominant tone with controlled saturation suggests deliberate grading pass"
+          },
+          "frame_interpolation": {
+            "confidence": "low-medium",
+            "inference": "animation may be produced at 12-24fps and conformed to 30fps delivery, or native 30fps digital animation",
+            "evidence": "30fps delivery with moderate optical flow values"
+          },
+          "audio_post_production": {
+            "confidence": "medium",
+            "inference": "multi-layer audio mix with score, dialogue, and effects; no silence suggests continuous ambient bed as production choice",
+            "evidence": "0dB max with -13.1dB mean indicates compressed but dynamic mix"
+          },
+          "camera_motion_simulation": {
+            "confidence": "medium",
+            "inference": "camera movements are simulated through virtual camera moves in compositing (parallax layers, digital pan/tilt/dolly on 2D elements)",
+            "evidence": "detected camera motions (dolly, pan, tilt) on hand-drawn animation indicate post-production virtual camera rather than physical camera"
+          },
+          "compositing": {
+            "confidence": "medium-high",
+            "inference": "multi-layer compositing with background plates, character layers, and effects layers",
+            "evidence": "standard 2D animation pipeline; optical flow values suggest smooth layer-based motion"
+          }
+        }
+      },
+      "reusable_original_template": {
+        "template_name": "handdrawn_anime_cinematic_action_template",
+        "description": "Reusable template for producing original 2D hand-drawn animation with cinematic quality, derived from quantitative analysis patterns — not a reproduction of any specific work",
+        "target_shot_duration_range_s": {
+          "minimum": 0.8,
+          "maximum": 4.0,
+          "sweet_spot": [
+            1.2,
+            2.5
+          ],
+          "average_target": 1.7,
+          "guidance": "Maintain average shot length around 1.5-2.0s for high-energy sequences; allow 3-4s holds for emotional beats; never exceed 5s without strong narrative justification"
+        },
+        "recommended_camera_mix": {
+          "dolly_or_tracking": {
+            "target_share": "40-50%",
+            "usage": "character-following shots, immersive movement, action sequences"
+          },
+          "pan": {
+            "target_share": "20-25%",
+            "usage": "spatial reveals, narrative direction changes; bias rightward for forward momentum"
+          },
+          "tilt": {
+            "target_share": "10-15%",
+            "usage": "vertical reveals, power moments, grounding beats"
+          },
+          "static": {
+            "target_share": "5-10%",
+            "usage": "dramatic pauses, emotional anchors, breathing points; use sparingly for maximum impact"
+          },
+          "minimum_motion_rate": "85% of shots should contain some camera movement",
+          "directional_consistency": "maintain dominant screen direction per sequence; reverse only for narrative reversal"
+        },
+        "style_positive_rules": [
+          "Maintain mean luminance in 0.30-0.45 range for cinematic mood; avoid flat mid-gray exposure",
+          "Preserve shadow ratio between 0.25-0.40; ensure shadow areas retain visible detail through linework or subtle fill",
+          "Target saturation 0.30-0.45 for naturalistic-but-rich palette; selectively boost saturation on focal elements only",
+          "Apply warm color temperature bias (4500-5500K equivalent) as dominant tone; use cool accents for contrast and depth",
+          "Maintain edge density around 0.10-0.18 — detailed enough for visual richness without overwhelming the frame",
+          "Use continuous audio bed to eliminate dead silence; layer score + ambient + foley for full-spectrum sound",
+          "Maintain dynamic headroom of at least 10dB between average and peak audio levels",
+          "Employ multi-layer parallax compositing for depth in 2D animation",
+          "Use transition-type cuts (dissolves, stylized wipes) for 20-30% of cuts to soften rhythm and mark scene changes",
+          "Build pacing with accelerando tendency — start moderate, escalate toward climax",
+          "Maintain optical flow consistency within sequences; avoid jarring motion energy jumps between adjacent shots",
+          "Use rightward and upward camera movements as primary narrative momentum vectors"
+        ],
+        "style_negative_rules": [
+          "Do NOT exceed mean luminance of 0.55 — avoid washed-out, flat lighting that kills cinematic mood",
+          "Do NOT let shadow ratio exceed 0.50 — excessive darkness loses detail and viewer engagement",
+          "Do NOT push saturation above 0.60 — oversaturation reads as amateurish and breaks cinematic restraint",
+          "Do NOT use more than 15% static shots — excessive stillness kills the dynamic energy profile",
+          "Do NOT allow silence segments longer than 0.5s — maintain continuous audio immersion",
+          "Do NOT use average shot length shorter than 0.5s — individual images become unreadable",
+          "Do NOT use average shot length longer than 3.5s for action sequences — pacing drags",
+          "Do NOT reverse dominant screen direction without clear narrative motivation",
+          "Do NOT use pure hard cuts exclusively — integrate transitions for rhythmic variety",
+          "Do NOT apply uniform color temperature — maintain warm-cool contrast for visual depth",
+          "Do NOT crush blacks to 0.0 — preserve minimum shadow detail for hand-drawn aesthetic",
+          "Do NOT let audio peak consistently at 0dB — reserve peak levels for intentional dramatic moments"
+        ],
+        "pacing_curve": {
+          "structure": "four_act_escalation",
+          "description": "Template pacing curve for a ~50-second sequence",
+          "acts": [
+            {
+              "act": "establishment",
+              "time_range_s": [
+                0,
+                10
+              ],
+              "avg_shot_duration_s": 2.5,
+              "energy_level": "moderate",
+              "camera_motion_intensity": "low-moderate",
+              "cut_type_bias": "hard_cut and static",
+              "purpose": "orient viewer, establish characters and space"
+            },
+            {
+              "act": "escalation",
+              "time_range_s": [
+                10,
+                25
+              ],
+              "avg_shot_duration_s": 1.8,
+              "energy_level": "rising",
+              "camera_motion_intensity": "moderate-high",
+              "cut_type_bias": "hard_cut and dolly/tracking",
+              "purpose": "build tension, introduce conflict or movement"
+            },
+            {
+              "act": "climax",
+              "time_range_s": [
+                25,
+                40
+              ],
+              "avg_shot_duration_s": 1.2,
+              "energy_level": "peak",
+              "camera_motion_intensity": "high",
+              "cut_type_bias": "fast_motion dominant",
+              "purpose": "maximum energy, rapid cuts, intense action or emotional peak"
+            },
+            {
+              "act": "resolution",
+              "time_range_s": [
+                40,
+                50
+              ],
+              "avg_shot_duration_s": 2.8,
+              "energy_level": "declining",
+              "camera_motion_intensity": "low",
+              "cut_type_bias": "transition and static",
+              "purpose": "decompress, emotional landing, visual breathing room"
+            }
+          ],
+          "micro_rhythm": "within each act, alternate between 2-3 shot 'phrases' of similar energy, then shift — creates sentence-like visual rhythm",
+          "breathing_insertion": "every 8-12 seconds, insert one slightly longer or static shot as a micro-rest beat",
+          "energy_floor": "never drop below moderate energy for more than 3 consecutive seconds",
+          "energy_ceiling": "sustain peak energy for no more than 8-10 consecutive seconds before mandatory decompression"
+        },
+        "audio_template": {
+          "continuous_bed": true,
+          "layer_count_minimum": 3,
+          "recommended_layers": [
+            "score_or_ambient",
+            "dialogue_or_narration",
+            "foley_and_effects"
+          ],
+          "dynamic_range_target_db": 12,
+          "mean_volume_target_db": -14,
+          "peak_ceiling_db": -1,
+          "silence_policy": "no true silence; use ambient floor minimum at -40dB",
+          "sync_strategy": "cut points aligned to musical beats or sound design accents where possible"
+        },
+        "technical_delivery_spec": {
+          "resolution": "1920x1080 (deliver); 1280x720 acceptable for web",
+          "frame_rate": "24fps (cinematic) or 30fps (broadcast/web)",
+          "color_space": "Rec.709 or equivalent sRGB",
+          "audio_sample_rate": "48kHz / 24-bit",
+          "animation_fps_production": "12fps on twos or 24fps on ones for smooth motion"
+        }
+      },
+      "_llm_mode": "qwen4-35b-a3b_live"
+    }
+  },
+  "ref3_arthouse_cinema": {
+    "summary": {
+      "ref_id": "ref3_arthouse_cinema",
+      "source_file": "b766dc1ca6d6fc14a26d1d16f1423ba2_raw.mp4",
+      "label": "真人文艺电影参考标杆",
+      "duration_s": 338.78,
+      "resolution": "1280x720",
+      "fps": 30.0,
+      "candidate_cuts_total": 47,
+      "cut_classification_counts": {
+        "hard_cut": 21,
+        "fast_motion": 24,
+        "transition": 2
+      },
+      "shot_count": 24,
+      "avg_shot_s": 14.12,
+      "mean_luma": 0.2398,
+      "mean_shadow_ratio": 0.5455,
+      "mean_saturation": 0.3987,
+      "mean_edge_density": 0.0534,
+      "mean_optical_flow": 6.188,
+      "camera_motion_counts": {
+        "tilt_up": 1,
+        "tilt_down": 6,
+        "dolly_or_handheld_tracking": 12,
+        "pan_right": 2,
+        "pan_left": 2,
+        "static_tripod": 1
+      },
+      "dominant_tone": "cool_muted",
+      "audio": {
+        "mean_volume_db": -13.8,
+        "max_volume_db": 0.0,
+        "dynamic_headroom_db": 13.8,
+        "silence_segments_count": 0,
+        "total_silence_s": 0
+      }
+    },
+    "template": {
+      "visual_grammar": {
+        "shot_language": "以中景与中近景为绝对主导，偶用远景建立空间关系，近景/特写用于情绪锚点。景别切换遵循'渐进逼近'原则——同一场景内从远景→中景→中近景逐步收紧，制造心理沉浸感。",
+        "shot_size_distribution_inferred": {
+          "extreme_wide": "约5%",
+          "wide": "约15%",
+          "medium": "约40%",
+          "medium_close_up": "约30%",
+          "close_up": "约10%"
+        },
+        "composition_principles": [
+          "边缘密度极低(0.0534)表明画面高度克制：大量留白、负空间运用、极简构图",
+          "人物常置于画面三分线或偏侧位置，避免中心对称的呆板感",
+          "利用门窗、走廊、自然框架进行画中画构图，暗示角色被困或渴望自由",
+          "景深较浅，背景虚化柔和，焦点始终锁定角色面部或关键道具",
+          "水平线保持克制偏移，偶尔微倾制造不安感"
+        ],
+        "cut_pattern": {
+          "hard_cut_ratio": "87.5% (21/24)",
+          "transition_ratio": "8.3% (2/24)",
+          "fast_motion_ratio": "4.2% (1/24)",
+          "interpretation": "几乎全部使用硬切，极少使用叠化或技巧转场，保持叙事的克制与真实感。偶用动态匹配剪辑(fast_motion)实现时空跳跃。"
+        },
+        "shot_count_vs_duration": "338.78秒内24个镜头，平均14.12秒/镜头，属于长镜头叙事风格，给予观众充分的凝视与沉浸时间"
+      },
+      "lighting_and_color": {
+        "exposure_profile": {
+          "mean_luma": 0.2398,
+          "interpretation": "整体偏暗曝光，低于中性值(0.5)约52%，属于典型的文艺电影低光调性。画面整体处于'阴影中的光'状态，非商业片的明亮均匀照明。",
+          "exposure_strategy": "以中间调偏暗为基准，高光区域极少且面积小，避免过曝。人物面部可能使用柔和补光但保持与环境的亮度融合。"
+        },
+        "shadow_protection": {
+          "mean_shadow_ratio": 0.5455,
+          "interpretation": "超过半数的画面区域处于暗部，暗部信息保留但不追求完全还原——允许暗部沉入黑色，营造神秘感与内省氛围。",
+          "shadow_handling": "暗部区域保留约10-15%的细节层次，非纯黑死区。使用自然光或模拟自然光的方向性照明，制造明确的明暗分界。"
+        },
+        "color_temperature_and_tone": {
+          "dominant_tone": "cool_muted",
+          "estimated_color_temperature_range": "5500K-7500K（偏冷）",
+          "interpretation": "整体色温偏冷，可能使用阴天自然光、清晨/黄昏散射光，或后期向青蓝色偏移。避免暖橙色的商业感。",
+          "palette_guidance": [
+            "主色调：灰蓝、青灰、冷绿",
+            "辅助色：低饱和的土黄、灰褐",
+            "点缀色：极少量暖色（如灯光、肤色）作为视觉锚点",
+            "整体色彩关系统一和谐，无强烈对比色冲突"
+          ]
+        },
+        "saturation_profile": {
+          "mean_saturation": 0.3987,
+          "interpretation": "饱和度中等偏低，约为正常值(0.5)的80%。色彩被有意压制，呈现'褪色感'与'记忆质感'。",
+          "grading_approach": "后期调色降低整体饱和度15-25%，高光区域轻微去色，暗部偏青/蓝，高光偏暖灰。"
+        },
+        "cinematic_texture": {
+          "edge_density": 0.0534,
+          "interpretation": "极低边缘密度意味着画面柔和、线条不锐利，可能使用了柔光滤镜、轻微雾化效果或后期柔化。避免数字摄影的过度锐利感。",
+          "grain_and_texture": "可能叠加细微胶片颗粒感，或选用具有自然纹理的镜头（如老式球面镜头）"
+        }
+      },
+      "motion_and_pacing": {
+        "camera_motion_analysis": {
+          "total_motion_events": 23,
+          "motion_breakdown": {
+            "dolly_or_handheld_tracking": {
+              "count": 12,
+              "percentage": "52.2%",
+              "character": "绝对主导的运镜方式。缓慢推进/横移，模拟呼吸感与陪伴感。速度极慢，接近静默观察。"
+            },
+            "tilt_down": {
+              "count": 6,
+              "percentage": "26.1%",
+              "character": "第二主导运镜。从人物面部缓慢下移至身体或环境，暗示失落、沉重或审视。"
+            },
+            "pan_right": {
+              "count": 2,
+              "percentage": "8.7%",
+              "character": "极缓慢的水平摇移，用于空间探索或视线引导。"
+            },
+            "pan_left": {
+              "count": 2,
+              "percentage": "8.7%",
+              "character": "与pan_right对称使用，保持视觉平衡。"
+            },
+            "tilt_up": {
+              "count": 1,
+              "percentage": "4.3%",
+              "character": "极少使用，可能用于仰望、希望或压迫感的反转。"
+            },
+            "static_tripod": {
+              "count": 1,
+              "percentage": "4.3%",
+              "character": "几乎不用完全静止的三脚架镜头，即使'静止'也有极微小的呼吸感漂移。"
+            }
+          }
+        },
+        "optical_flow_analysis": {
+          "mean_optical_flow": 6.188,
+          "interpretation": "中等偏低的运动光流值，表明画面内物体运动幅度可控，运镜速度缓慢平稳。非动作片的高速运动，也非纪录片的剧烈晃动。"
+        },
+        "pacing_characteristics": {
+          "average_shot_duration_s": 14.12,
+          "pacing_style": "冥想式慢节奏",
+          "rhythm_pattern": [
+            "开场：可能以稍长的镜头(18-25秒)建立氛围与空间",
+            "中段：镜头长度在10-16秒间波动，维持稳定的沉浸节奏",
+            "高潮/转折：可能出现稍短的镜头(6-10秒)制造紧迫感",
+            "结尾：回归长镜头(15-25秒)，留下余韵与思考空间"
+          ],
+          "breathing_room": "每个镜头之间有充分的视觉'呼吸'——不急于切换，让画面内的微动作（呼吸、风吹、光影变化）成为叙事元素"
+        },
+        "motion_philosophy": "运镜是'陪伴'而非'引导'——摄影机如同沉默的旁观者，缓慢跟随角色，不强迫观众注视特定方向。所有运动都带有犹豫感和试探性。"
+      },
+      "audio_and_silence": {
+        "volume_profile": {
+          "mean_volume_db": -13.8,
+          "max_volume_db": 0.0,
+          "dynamic_headroom_db": 13.8,
+          "interpretation": "平均音量中等偏低(-13.8dB)，但保留了13.8dB的动态余量至满刻度(0dB)。说明存在从极静到突然响度的大幅动态变化，这是文艺电影常用的'动态惊吓'手法。"
+        },
+        "silence_analysis": {
+          "silence_segments_count": 0,
+          "total_silence_s": 0,
+          "interpretation": "技术上无完全静默段，但这不代表没有'安静'的时刻。可能持续存在极低水平的底噪（环境音、房间音、远处声音），维持'有声的沉默'。这种处理比完全静音更真实、更有沉浸感。"
+        },
+        "sound_design_philosophy": [
+          "环境音持续存在但极低音量，构建空间真实感（风声、远处车流、室内底噪）",
+          "对白可能稀疏但每一句都有重量，避免密集对话",
+          "配乐极简或无配乐，让环境音和沉默成为主要'音乐'",
+          "关键情感时刻可能突然提升音量（如关门声、雨声、叹息），利用动态余量制造冲击",
+          "声音设计注重质感与空间感——混响、距离感、方向感都被精心塑造"
+        ],
+        "dynamic_usage": {
+          "strategy": "大部分时间维持-15dB至-10dB的低音量区间，在情感转折点或视觉高潮时突然提升至-3dB至0dB，随后缓慢回落",
+          "effect": "观众的耳朵被训练为'等待'——因为大部分时间是安静的，任何突然的声音都格外醒目"
+        }
+      },
+      "likely_tech_pipeline_verified_vs_inferred": {
+        "verified_media_facts": {
+          "resolution": "1280x720（720p，非4K源，可能是压缩后的参考版本）",
+          "frame_rate": "30fps（非电影标准24fps，可能是电视制式源或后期转换）",
+          "duration": "338.78秒（约5分39秒）",
+          "shot_count": "24个镜头（通过算法检测）",
+          "average_shot_duration": "14.12秒",
+          "color_space_indicators": "mean_luma=0.2398, mean_saturation=0.3987, dominant_tone=cool_muted",
+          "motion_characteristics": "mean_optical_flow=6.188, 以dolly/handheld tracking为主",
+          "audio_levels": "mean=-13.8dB, max=0.0dB, 无数字静默"
+        },
+        "inferred_production_techniques": {
+          "camera_equipment": "可能使用轻量级数字电影机（如RED、ARRI或Sony Cinema Line）配合稳定器或手持，非重型轨道系统",
+          "lens_choice": "可能使用35mm-85mm等效焦距的中长焦镜头，大光圈(f/1.4-f/2.8)制造浅景深",
+          "lighting_setup": "以自然光为主光源，可能使用反光板或小型LED进行微弱补光，非传统三点布光",
+          "color_grading": "后期进行了明确的色彩分级——降饱和、偏冷色温、压暗整体曝光、保护暗部层次",
+          "stabilization": "dolly_or_handheld_tracking占52%表明使用了电子稳定器或后期稳定处理，保留手持的呼吸感但消除剧烈抖动",
+          "post_production": "可能添加了细微的胶片颗粒模拟、柔光效果，边缘密度极低(0.0534)暗示进行了锐度控制"
+        },
+        "uncertain_elements": [
+          "具体摄影机型号无法从统计数据确认",
+          "是否使用胶片拍摄无法判断（720p/30fps更可能是数字源）",
+          "配乐的具体类型和来源无法从音量数据推断",
+          "具体剪辑软件与调色软件无法确认",
+          "演员表演风格与具体叙事内容不在本分析范围内"
+        ]
+      },
+      "reusable_original_template": {
+        "template_name": "contemplative_arthouse_visual_grammar",
+        "target_shot_duration_range_s": {
+          "minimum": 6,
+          "maximum": 28,
+          "sweet_spot": [
+            10,
+            18
+          ],
+          "average_target": 14,
+          "rationale": "基于参考值14.12秒，允许±40%的波动范围以维持节奏变化但不破坏冥想式沉浸感"
+        },
+        "recommended_camera_mix": {
+          "dolly_or_slow_tracking": "45-55%",
+          "tilt_down_slow": "20-30%",
+          "pan_slow_horizontal": "10-15%",
+          "tilt_up": "0-5%",
+          "static_with_micro_drift": "0-5%",
+          "motion_speed_guideline": "运镜速度控制在正常步行速度的30-50%，制造'时间变慢'的感知",
+          "stabilization_level": "保留呼吸感的微漂移，消除机械性抖动"
+        },
+        "style_positive_rules": [
+          "整体曝光控制在luma 0.20-0.30区间，允许局部高光但不超过0.75",
+          "暗部区域占比维持在50-60%，保留10-15%的暗部细节层次",
+          "饱和度控制在0.35-0.45，高光区域可进一步去色至0.2以下",
+          "色温统一偏冷(5800K-7000K)，避免任何暖橙色主导画面",
+          "边缘密度控制在0.04-0.07，保持画面柔和质感",
+          "每个镜头内至少有一个人物微动作（呼吸、眨眼、手指移动）作为视觉锚点",
+          "硬切为主(85%+)，转场技巧不超过15%",
+          "构图使用三分法或偏侧构图，避免正中心对称",
+          "利用自然框架（门窗、树枝、走廊）制造纵深与层次",
+          "音频维持持续低水平环境音底噪，避免数字静默"
+        ],
+        "style_negative_rules": [
+          "禁止使用高饱和色彩(>0.6)或强烈的对比色组合",
+          "禁止过曝画面(luma>0.7的大面积区域)",
+          "禁止快速剪切（镜头时长<4秒），除非刻意的节奏断裂",
+          "禁止商业片的三点布光或戏剧性打光",
+          "禁止使用叠化、划变等技巧性转场超过总镜头数的15%",
+          "禁止完全静止的三脚架镜头超过总镜头数的10%",
+          "禁止画面边缘密度>0.12（过度锐利/杂乱）",
+          "禁止音频出现完全数字静默（应维持环境底噪）",
+          "禁止平均音量超过-10dB（保持整体安静的听觉氛围）",
+          "禁止使用无人机航拍、高速摄影等非纪实性视觉语言",
+          "禁止对称构图的特写镜头（避免商业广告感）"
+        ],
+        "pacing_curve": {
+          "structure": "三段式呼吸曲线",
+          "act_1_setup": {
+            "duration_percentage": "0-25%",
+            "shot_duration_trend": "从最长(20-28秒)逐渐缩短至中等(12-16秒)",
+            "camera_motion": "最缓慢的运镜，接近静止，建立空间与氛围",
+            "emotional_tone": "平静、观察、略带疏离"
+          },
+          "act_2_development": {
+            "duration_percentage": "25-75%",
+            "shot_duration_trend": "在8-16秒间波动，偶尔出现6-8秒的短镜头制造微妙不安",
+            "camera_motion": "运镜频率和幅度略有增加，tilt_down增多暗示情绪下沉",
+            "emotional_tone": "沉浸、内省、情感逐渐积累"
+          },
+          "act_3_resolution": {
+            "duration_percentage": "75-100%",
+            "shot_duration_trend": "从短镜头(6-10秒)逐渐回归长镜头(18-25秒)",
+            "camera_motion": "运镜趋于平缓，可能以一个缓慢的dolly out或静止镜头结束",
+            "emotional_tone": "释然、余韵、开放性的思考空间"
+          },
+          "micro_rhythm": "在每3-4个镜头中安排一个'节奏断裂点'——稍短的镜头或不同的景别，制造微妙的视觉重音，但不破坏整体的冥想节奏"
+        },
+        "audio_pacing_guideline": {
+          "baseline_volume": "-15dB至-12dB（环境音/底噪）",
+          "dialogue_peak": "-6dB至-3dB（对白出现时）",
+          "emotional_peak": "-3dB至0dB（关键情感时刻的声音强调）",
+          "silence_strategy": "不使用完全静默，但通过降低环境音至-20dB以下制造'近似沉默'的听觉体验",
+          "transition_audio": "镜头切换时音频可交叉0.5-1秒，避免突兀的音频跳切"
+        }
+      },
+      "_llm_mode": "qwen4-35b-a3b_live"
+    }
+  }
+}

@@ -732,8 +732,10 @@ except Exception:  # pragma: no cover - 视觉增强依赖未安装时不影响�
 from fastapi.staticfiles import StaticFiles
 
 from storyvision.api.v114 import router as v114_router  # noqa: E402
+from storyvision.api.v12 import router as v12_router  # noqa: E402
 
 app.include_router(v114_router)
+app.include_router(v12_router)
 from storyvision.api.workbench_runtime import router as workbench_router
 app.include_router(workbench_router)
 
