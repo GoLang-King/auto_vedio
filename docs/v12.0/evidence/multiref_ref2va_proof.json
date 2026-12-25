@@ -1,0 +1,55 @@
+{
+  "payload_summary": {
+    "keys": [
+      "audio",
+      "cfg",
+      "frames",
+      "height",
+      "options",
+      "prompt",
+      "refs",
+      "seed",
+      "steps",
+      "width"
+    ],
+    "steps": 6,
+    "has_sampler": false,
+    "has_first_frame": false,
+    "refs_count": 2,
+    "options": [
+      "spark=on"
+    ]
+  },
+  "ref_paths": [
+    "artifacts/v12.0/production/v12_urban_drama/keyframes/S01.png",
+    "artifacts/v12.0/production/v12_urban_drama/keyframes/S04.png"
+  ],
+  "output_video": "artifacts/v12.0/multiref_proof/multiref_proof_09d90e6633fa.mp4",
+  "prompt_manifest": "artifacts/v12.0/multiref_proof/multiref_proof_09d90e6633fa.prompt.json",
+  "elapsed_s": 81.821558075957,
+  "peak_vram_mb": 6435.0,
+  "review": {
+    "video_path": "artifacts/v12.0/multiref_proof/multiref_proof_09d90e6633fa.mp4",
+    "passed": true,
+    "decode_errors": 0,
+    "duration_s": 3.042,
+    "width": 864,
+    "height": 480,
+    "fps": 24.0,
+    "frame_count": 73,
+    "black_frame_ratio": 0.0,
+    "frozen_frame_ratio": 0.1111,
+    "mean_sharpness": 1390.7,
+    "temporal_flicker": 0.723,
+    "mean_motion_flow": 0.646,
+    "ref_structural_match": 0.9808,
+    "defects": [],
+    "suggested_prompt_patch": "",
+    "scores_10": {
+      "technical_integrity": 10.0,
+      "motion_naturalness": 5.1,
+      "temporal_stability": 8.7,
+      "reference_consistency": 9.5
+    }
+  }
+}

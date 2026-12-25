@@ -26,8 +26,8 @@
         ],
         "format": {
           "duration": "63.875000",
-          "size": "72404040",
-          "bit_rate": "9068216"
+          "size": "71482145",
+          "bit_rate": "8952753"
         }
       },
       "review": {
@@ -41,27 +41,32 @@
         "frame_count": 1533,
         "black_frame_ratio": 0.0,
         "frozen_frame_ratio": 0.0,
-        "mean_sharpness": 1464.6,
-        "temporal_flicker": 12.192,
-        "mean_motion_flow": 5.686,
+        "mean_sharpness": 1522.8,
+        "temporal_flicker": 11.16,
+        "mean_motion_flow": 5.401,
         "ref_structural_match": null,
         "defects": [
           {
             "type": "temporal_flicker",
             "severity": "medium",
-            "detail": "亮度时序闪烁偏高 (12.192)"
+            "detail": "亮度时序闪烁偏高 (11.16)"
           }
         ],
         "suggested_prompt_patch": "stabilize exposure and consistent directional lighting across all frames",
         "scores_10": {
           "technical_integrity": 10.0,
           "motion_naturalness": 9.0,
-          "temporal_stability": 3.5,
+          "temporal_stability": 4.0,
           "reference_consistency": 6.0
         }
       },
       "shot_reviews_passed": 19,
-      "shot_reviews_total": 21
+      "shot_reviews_total": 21,
+      "visual_review_fixed_shots": [
+        "S10",
+        "S11",
+        "S14"
+      ]
     },
     "v12_handdrawn_anime": {
       "film_id": "v12_handdrawn_anime",
@@ -87,8 +92,8 @@
         ],
         "format": {
           "duration": "48.666667",
-          "size": "94721690",
-          "bit_rate": "15570688"
+          "size": "97885963",
+          "bit_rate": "16090843"
         }
       },
       "review": {
@@ -102,27 +107,31 @@
         "frame_count": 1168,
         "black_frame_ratio": 0.0,
         "frozen_frame_ratio": 0.0,
-        "mean_sharpness": 5053.2,
-        "temporal_flicker": 9.763,
-        "mean_motion_flow": 5.722,
+        "mean_sharpness": 5279.1,
+        "temporal_flicker": 11.38,
+        "mean_motion_flow": 5.764,
         "ref_structural_match": null,
         "defects": [
           {
             "type": "temporal_flicker",
             "severity": "medium",
-            "detail": "亮度时序闪烁偏高 (9.763)"
+            "detail": "亮度时序闪烁偏高 (11.38)"
           }
         ],
         "suggested_prompt_patch": "stabilize exposure and consistent directional lighting across all frames",
         "scores_10": {
           "technical_integrity": 10.0,
           "motion_naturalness": 9.0,
-          "temporal_stability": 4.6,
+          "temporal_stability": 3.9,
           "reference_consistency": 6.0
         }
       },
       "shot_reviews_passed": 16,
-      "shot_reviews_total": 16
+      "shot_reviews_total": 16,
+      "visual_review_fixed_shots": [
+        "S04",
+        "S06"
+      ]
     },
     "v12_arthouse_film": {
       "film_id": "v12_arthouse_film",
@@ -148,8 +157,8 @@
         ],
         "format": {
           "duration": "94.291667",
-          "size": "89323140",
-          "bit_rate": "7578454"
+          "size": "85670113",
+          "bit_rate": "7268520"
         }
       },
       "review": {
@@ -163,27 +172,31 @@
         "frame_count": 2263,
         "black_frame_ratio": 0.0,
         "frozen_frame_ratio": 0.0,
-        "mean_sharpness": 470.5,
-        "temporal_flicker": 13.069,
-        "mean_motion_flow": 7.146,
+        "mean_sharpness": 464.2,
+        "temporal_flicker": 12.329,
+        "mean_motion_flow": 7.394,
         "ref_structural_match": null,
         "defects": [
           {
             "type": "temporal_flicker",
             "severity": "medium",
-            "detail": "亮度时序闪烁偏高 (13.069)"
+            "detail": "亮度时序闪烁偏高 (12.329)"
           }
         ],
         "suggested_prompt_patch": "stabilize exposure and consistent directional lighting across all frames",
         "scores_10": {
           "technical_integrity": 10.0,
           "motion_naturalness": 9.0,
-          "temporal_stability": 3.1,
+          "temporal_stability": 3.5,
           "reference_consistency": 6.0
         }
       },
       "shot_reviews_passed": 30,
-      "shot_reviews_total": 31
+      "shot_reviews_total": 31,
+      "visual_review_fixed_shots": [
+        "S24",
+        "S28"
+      ]
     },
     "v12_natural_landscape": {
       "film_id": "v12_natural_landscape",

@@ -1,0 +1,749 @@
+{
+  "version": "V12.0",
+  "generated_at": "2026-12-25T15:22:11+00:00",
+  "title": "雨夜咖啡馆的告别",
+  "llm_mode": "llm:qwen4-35b-a3b",
+  "stage_decisions": {
+    "stage_a_creative_bible": {
+      "mode": "llm:qwen4-35b-a3b",
+      "ok": true
+    },
+    "stage_b_storyboard_and_prompts": {
+      "mode": "llm:qwen4-35b-a3b",
+      "ok": true
+    }
+  },
+  "strategy": {
+    "strategy_id": "realistic_cinema",
+    "label_zh": "真人写实电影策略（都市写实 / 真人文艺）",
+    "keyframe_engine": "comfyui_sdxl_1_0_controlnet",
+    "video_engine": "tela_ref2va_int4",
+    "checkpoint": "minimax-h3-ref2va-int4.safetensors",
+    "lora": "pika_h3_flex_ref2va_v1_bf16.safetensors:1.0:branch",
+    "steps": 6,
+    "quant": [
+      "dit=w4a8",
+      "text=w4a8",
+      "vae-video-dec=int8"
+    ],
+    "native_wh": [
+      864,
+      480
+    ],
+    "upscale_style": "urban_live",
+    "color_pipeline": "bt709_filmic_preserve_skin_and_shadow",
+    "positive_grammar": "35mm cinema photography, natural skin pores and fabric weave, motivated practical lighting, subtle micro-expressions, grounded eye-line continuity, authentic depth of field",
+    "negative_grammar": "plastic beauty filter, anime eyes, waxy skin, dead stare, extra fingers, warped jaw, oversharpened HDR halo, cartoon outlines, watermark",
+    "allow_face_restore": true,
+    "recommended_shot_s": [
+      3.0,
+      5.2
+    ],
+    "notes": "支持多参考图 <Picture 1> 人物定妆照 + <Picture 2> 场景锚点；文艺片可切 upscale_style=art_film 保留胶片暗部。"
+  },
+  "reference_template_id": "ref1_urban_realistic",
+  "roles_executed": [
+    {
+      "role_id": "screenwriter",
+      "role_zh": "编剧 Agent",
+      "skill_id": "screenwriting"
+    },
+    {
+      "role_id": "director",
+      "role_zh": "导演 Agent",
+      "skill_id": "directing"
+    },
+    {
+      "role_id": "character_designer",
+      "role_zh": "角色设计 Agent",
+      "skill_id": "character_design"
+    },
+    {
+      "role_id": "art_director",
+      "role_zh": "美术指导 Agent",
+      "skill_id": "art_direction"
+    },
+    {
+      "role_id": "storyboard_artist",
+      "role_zh": "分镜 Agent",
+      "skill_id": "storyboard_design"
+    },
+    {
+      "role_id": "cinematographer",
+      "role_zh": "摄影指导 Agent",
+      "skill_id": "cinematography"
+    },
+    {
+      "role_id": "performance_director",
+      "role_zh": "表演指导 Agent",
+      "skill_id": "character_modeling"
+    },
+    {
+      "role_id": "prompt_compiler",
+      "role_zh": "提示词 Agent",
+      "skill_id": "video_prompting"
+    },
+    {
+      "role_id": "sound_director",
+      "role_zh": "声音指导 Agent",
+      "skill_id": "music_sfx"
+    },
+    {
+      "role_id": "editor",
+      "role_zh": "剪辑 Agent",
+      "skill_id": "film_editing"
+    },
+    {
+      "role_id": "quality_reviewer",
+      "role_zh": "质量审查 Agent",
+      "skill_id": "visual_quality_audit"
+    }
+  ],
+  "skill_chain": [
+    {
+      "role_id": "screenwriter",
+      "role_zh": "编剧 Agent",
+      "skill_id": "screenwriting",
+      "version": "1.0.0",
+      "validation_ok": true,
+      "output_summary": {
+        "scenes": "[screenwriting:scenes] 雨夜咖啡馆的告别: 秋雨夜，女建筑师林岚在街角温暖的独立咖啡馆整理建筑图纸，旧友陈默推门而入递上一把黑伞，两人隔桌对望片刻，把未寄出的明信片放在桌角后各自走向雨夜霓虹。",
+        "actions": "[screenwriting:actions] 雨夜咖啡馆的告别: 秋雨夜，女建筑师林岚在街角温暖的独立咖啡馆整理建筑图纸，旧友陈默推门而入递上一把黑伞，两人隔桌对望片刻，把未寄出的明信片放在桌角后各自走向雨夜霓虹。",
+        "dialogues": "[screenwriting:dialogues] 雨夜咖啡馆的告别: 秋雨夜，女建筑师林岚在街角温暖的独立咖啡馆整理建筑图纸，旧友陈默推门而入递上一把黑伞，两人隔桌对望片刻，把未寄出的明信片放在桌角后各自走向雨夜霓虹。"
+      }
+    },
+    {
+      "role_id": "director",
+      "role_zh": "导演 Agent",
+      "skill_id": "directing",
+      "version": "1.0.0",
+      "validation_ok": true,
+      "output_summary": {
+        "vision": "[directing:vision] 雨夜咖啡馆的告别: 秋雨夜，女建筑师林岚在街角温暖的独立咖啡馆整理建筑图纸，旧友陈默推门而入递上一把黑伞，两人隔桌对望片刻，把未寄出的明信片放在桌角后各自走向雨夜霓虹。",
+        "visual_rules": "[directing:visual_rules] 雨夜咖啡馆的告别: 秋雨夜，女建筑师林岚在街角温暖的独立咖啡馆整理建筑图纸，旧友陈默推门而入递上一把黑伞，两人隔桌对望片刻，把未寄出的明信片放在桌角后各自走向雨夜霓虹。",
+        "shot_strategy": "[directing:shot_strategy] 雨夜咖啡馆的告别: 秋雨夜，女建筑师林岚在街角温暖的独立咖啡馆整理建筑图纸，旧友陈默推门而入递上一把黑伞，两人隔桌对望片刻，把未寄出的明信片放在桌角后各自走向雨夜霓虹。",
+        "mood": "[directing:mood] 雨夜咖啡馆的告别: 秋雨夜，女建筑师林岚在街角温暖的独立咖啡馆整理建筑图纸，旧友陈默推门而入递上一把黑伞，两人隔桌对望片刻，把未寄出的明信片放在桌角后各自走向雨夜霓虹。"
+      }
+    },
+    {
+      "role_id": "character_designer",
+      "role_zh": "角色设计 Agent",
+      "skill_id": "character_design",
+      "version": "1.0.0",
+      "validation_ok": true,
+      "output_summary": {
+        "identity_anchors": "[character_design:identity_anchors] 雨夜咖啡馆的告别: 秋雨夜，女建筑师林岚在街角温暖的独立咖啡馆整理建筑图纸，旧友陈默推门而入递上一把黑伞，两人隔桌对望片刻，把未寄出的明信片放在桌角后各自走向雨夜霓虹。",
+        "age_build": "[character_design:age_build] 雨夜咖啡馆的告别: 秋雨夜，女建筑师林岚在街角温暖的独立咖啡馆整理建筑图纸，旧友陈默推门而入递上一把黑伞，两人隔桌对望片刻，把未寄出的明信片放在桌角后各自走向雨夜霓虹。",
+        "wardrobe": "[character_design:wardrobe] 雨夜咖啡馆的告别: 秋雨夜，女建筑师林岚在街角温暖的独立咖啡馆整理建筑图纸，旧友陈默推门而入递上一把黑伞，两人隔桌对望片刻，把未寄出的明信片放在桌角后各自走向雨夜霓虹。"
+      }
+    },
+    {
+      "role_id": "art_director",
+      "role_zh": "美术指导 Agent",
+      "skill_id": "art_direction",
+      "version": "1.0.0",
+      "validation_ok": true,
+      "output_summary": {
+        "production_design": "[art_direction:production_design] 雨夜咖啡馆的告别: 秋雨夜，女建筑师林岚在街角温暖的独立咖啡馆整理建筑图纸，旧友陈默推门而入递上一把黑伞，两人隔桌对望片刻，把未寄出的明信片放在桌角后各自走向雨夜霓虹。",
+        "materials": "[art_direction:materials] 雨夜咖啡馆的告别: 秋雨夜，女建筑师林岚在街角温暖的独立咖啡馆整理建筑图纸，旧友陈默推门而入递上一把黑伞，两人隔桌对望片刻，把未寄出的明信片放在桌角后各自走向雨夜霓虹。",
+        "set_dressing": "[art_direction:set_dressing] 雨夜咖啡馆的告别: 秋雨夜，女建筑师林岚在街角温暖的独立咖啡馆整理建筑图纸，旧友陈默推门而入递上一把黑伞，两人隔桌对望片刻，把未寄出的明信片放在桌角后各自走向雨夜霓虹。"
+      }
+    },
+    {
+      "role_id": "storyboard_artist",
+      "role_zh": "分镜 Agent",
+      "skill_id": "storyboard_design",
+      "version": "1.0.0",
+      "validation_ok": true,
+      "output_summary": {
+        "shots": "[storyboard_design:shots] 雨夜咖啡馆的告别: 秋雨夜，女建筑师林岚在街角温暖的独立咖啡馆整理建筑图纸，旧友陈默推门而入递上一把黑伞，两人隔桌对望片刻，把未寄出的明信片放在桌角后各自走向雨夜霓虹。",
+        "shot_sizes": "[storyboard_design:shot_sizes] 雨夜咖啡馆的告别: 秋雨夜，女建筑师林岚在街角温暖的独立咖啡馆整理建筑图纸，旧友陈默推门而入递上一把黑伞，两人隔桌对望片刻，把未寄出的明信片放在桌角后各自走向雨夜霓虹。",
+        "camera_moves": "[storyboard_design:camera_moves] 雨夜咖啡馆的告别: 秋雨夜，女建筑师林岚在街角温暖的独立咖啡馆整理建筑图纸，旧友陈默推门而入递上一把黑伞，两人隔桌对望片刻，把未寄出的明信片放在桌角后各自走向雨夜霓虹。",
+        "durations": "[storyboard_design:durations] 雨夜咖啡馆的告别: 秋雨夜，女建筑师林岚在街角温暖的独立咖啡馆整理建筑图纸，旧友陈默推门而入递上一把黑伞，两人隔桌对望片刻，把未寄出的明信片放在桌角后各自走向雨夜霓虹。"
+      }
+    },
+    {
+      "role_id": "cinematographer",
+      "role_zh": "摄影指导 Agent",
+      "skill_id": "cinematography",
+      "version": "1.0.0",
+      "validation_ok": true,
+      "output_summary": {
+        "lens_mm": "35mm anamorphic natural perspective",
+        "camera_motion": "[cinematography:camera_motion] 雨夜咖啡馆的告别: 秋雨夜，女建筑师林岚在街角温暖的独立咖啡馆整理建筑图纸，旧友陈默推门而入递上一把黑伞，两人隔桌对望片刻，把未寄出的明信片放在桌角后各自走向雨夜霓虹。",
+        "depth_of_field": "[cinematography:depth_of_field] 雨夜咖啡馆的告别: 秋雨夜，女建筑师林岚在街角温暖的独立咖啡馆整理建筑图纸，旧友陈默推门而入递上一把黑伞，两人隔桌对望片刻，把未寄出的明信片放在桌角后各自走向雨夜霓虹。"
+      }
+    },
+    {
+      "role_id": "performance_director",
+      "role_zh": "表演指导 Agent",
+      "skill_id": "character_modeling",
+      "version": "1.0.0",
+      "validation_ok": true,
+      "output_summary": {
+        "anatomy_rules": "[character_modeling:anatomy_rules] 雨夜咖啡馆的告别: 秋雨夜，女建筑师林岚在街角温暖的独立咖啡馆整理建筑图纸，旧友陈默推门而入递上一把黑伞，两人隔桌对望片刻，把未寄出的明信片放在桌角后各自走向雨夜霓虹。",
+        "skin_hair_texture": "[character_modeling:skin_hair_texture] 雨夜咖啡馆的告别: 秋雨夜，女建筑师林岚在街角温暖的独立咖啡馆整理建筑图纸，旧友陈默推门而入递上一把黑伞，两人隔桌对望片刻，把未寄出的明信片放在桌角后各自走向雨夜霓虹。",
+        "pose_notes": "[character_modeling:pose_notes] 雨夜咖啡馆的告别: 秋雨夜，女建筑师林岚在街角温暖的独立咖啡馆整理建筑图纸，旧友陈默推门而入递上一把黑伞，两人隔桌对望片刻，把未寄出的明信片放在桌角后各自走向雨夜霓虹。"
+      }
+    },
+    {
+      "role_id": "prompt_compiler",
+      "role_zh": "提示词 Agent",
+      "skill_id": "video_prompting",
+      "version": "1.0.0",
+      "validation_ok": true,
+      "output_summary": {
+        "motion_prompt": "雨夜咖啡馆的告别: 秋雨夜，女建筑师林岚在街角温暖的独立咖啡馆整理建筑图纸，旧友陈默推门而入递上一把黑伞，两人隔桌对望片刻，把未寄出的明信片放在桌角后各自走向雨夜霓虹。, natural physical motion, grounded lighting, authentic ",
+        "camera_prompt": "steady cinematic tripod or slow calibrated dolly pan, 35mm-50mm prime lens optics",
+        "physics_constraints": "['consistent gravity & inertia', 'continuous fluid/cloud flow', 'stable background geometry']"
+      }
+    },
+    {
+      "role_id": "sound_director",
+      "role_zh": "声音指导 Agent",
+      "skill_id": "music_sfx",
+      "version": "1.0.0",
+      "validation_ok": true,
+      "output_summary": {
+        "bgm_style": "[music_sfx:bgm_style] 雨夜咖啡馆的告别: 秋雨夜，女建筑师林岚在街角温暖的独立咖啡馆整理建筑图纸，旧友陈默推门而入递上一把黑伞，两人隔桌对望片刻，把未寄出的明信片放在桌角后各自走向雨夜霓虹。",
+        "ambient_sfx": "[music_sfx:ambient_sfx] 雨夜咖啡馆的告别: 秋雨夜，女建筑师林岚在街角温暖的独立咖啡馆整理建筑图纸，旧友陈默推门而入递上一把黑伞，两人隔桌对望片刻，把未寄出的明信片放在桌角后各自走向雨夜霓虹。",
+        "tempo_bpm": "[music_sfx:tempo_bpm] 雨夜咖啡馆的告别: 秋雨夜，女建筑师林岚在街角温暖的独立咖啡馆整理建筑图纸，旧友陈默推门而入递上一把黑伞，两人隔桌对望片刻，把未寄出的明信片放在桌角后各自走向雨夜霓虹。"
+      }
+    },
+    {
+      "role_id": "editor",
+      "role_zh": "剪辑 Agent",
+      "skill_id": "film_editing",
+      "version": "1.0.0",
+      "validation_ok": true,
+      "output_summary": {
+        "cut_rhythm": "[film_editing:cut_rhythm] 雨夜咖啡馆的告别: 秋雨夜，女建筑师林岚在街角温暖的独立咖啡馆整理建筑图纸，旧友陈默推门而入递上一把黑伞，两人隔桌对望片刻，把未寄出的明信片放在桌角后各自走向雨夜霓虹。",
+        "transitions": "[film_editing:transitions] 雨夜咖啡馆的告别: 秋雨夜，女建筑师林岚在街角温暖的独立咖啡馆整理建筑图纸，旧友陈默推门而入递上一把黑伞，两人隔桌对望片刻，把未寄出的明信片放在桌角后各自走向雨夜霓虹。",
+        "duration_budget": "[film_editing:duration_budget] 雨夜咖啡馆的告别: 秋雨夜，女建筑师林岚在街角温暖的独立咖啡馆整理建筑图纸，旧友陈默推门而入递上一把黑伞，两人隔桌对望片刻，把未寄出的明信片放在桌角后各自走向雨夜霓虹。"
+      }
+    },
+    {
+      "role_id": "quality_reviewer",
+      "role_zh": "质量审查 Agent",
+      "skill_id": "visual_quality_audit",
+      "version": "1.0.0",
+      "validation_ok": true,
+      "output_summary": {
+        "defects": "[visual_quality_audit:defects] 雨夜咖啡馆的告别: 秋雨夜，女建筑师林岚在街角温暖的独立咖啡馆整理建筑图纸，旧友陈默推门而入递上一把黑伞，两人隔桌对望片刻，把未寄出的明信片放在桌角后各自走向雨夜霓虹。",
+        "prompt_patches": "[visual_quality_audit:prompt_patches] 雨夜咖啡馆的告别: 秋雨夜，女建筑师林岚在街角温暖的独立咖啡馆整理建筑图纸，旧友陈默推门而入递上一把黑伞，两人隔桌对望片刻，把未寄出的明信片放在桌角后各自走向雨夜霓虹。",
+        "pass_verdict": "needs_review"
+      }
+    }
+  ],
+  "theme_worldview": "{'logline': '秋雨夜，一位女建筑师与旧友在街角咖啡馆完成一场无声的告别', 'premise': '城市雨夜中，两个未说出口的人用最短的相聚完成最重的告别；明信片是未寄出的真心，黑伞是无声的庇护，霓虹是各自回归的孤独', 'tone': '克制、温暖、遗憾、都市孤独感', 'era_setting': '当代都市，秋季深夜'}",
+  "director_vision": "{'style': '真人写实文艺片，都市写实主义', 'visual_philosophy': '低饱和暖冷交替，室内琥珀暖光与室外青蓝霓虹形成情绪对比；大量浅景深特写捕捉微表情与物件细节', 'camera_language': '以静态三脚架与缓慢推轨为主，拒绝快切，用长镜头呼吸感承载沉默；关键物件用微距特写替代对白叙事', 'pacing_strategy': '45秒内6-8个镜头，平均镜头时长5.5-7.5秒，节奏沉缓，留白即叙事', 'reference_alignment': {'ref_id': 'ref1_urban_realistic', 'target_mean_luma': 0.28, 'target_mean_saturation': 0.34, 'target_mean_shadow_ratio': 0.44, 'dominant_camera_motion': 'static_tripod_and_slow_dolly', 'cut_style': 'hard_cut为主，无快切'}, 'duration_s': 45.0, 'resolution': '1920x1080', 'fps': 24.0, 'aspect_ratio': '2.39:1'}",
+  "sound_design": {
+    "dialogue_notes": "全片无对白。唯一可能的声音是beat3中林岚极轻的一次吸气声，以及beat4中明信片滑过木桌面的细微摩擦声。所有情感通过沉默与物件传递。",
+    "ambient_sfx": [
+      {
+        "layer": "雨声底噪",
+        "description": "持续秋雨，中景为窗外淅沥声，门口段落雨声增大，结尾雨声渐大淹没一切",
+        "dynamics": "beat1中低→beat2门口升高→beat3-4回落→beat5渐强至消失"
+      },
+      {
+        "layer": "咖啡馆内声",
+        "description": "意式咖啡机偶尔蒸汽声、木椅轻微吱呀、远处模糊爵士乐从旧音箱渗出",
+        "dynamics": "全程低音量铺底"
+      },
+      {
+        "layer": "物件声",
+        "description": "beat1铅笔触纸声、beat2门铃黄铜碰撞声+风衣湿水窸窣、beat4明信片滑过木桌摩擦声、beat5伞面撑开尼龙声",
+        "dynamics": "点状出现，混音前置突出"
+      }
+    ],
+    "music_mood": {
+      "style": "极简钢琴独奏，参考Nino Rota式欧洲文艺片配乐",
+      "instrumentation": "单架钢琴，偶有大提琴长音铺底",
+      "emotional_arc": "beat1-2静默（仅环境音）→beat3钢琴单音进入，极慢，每小节2-3个音→beat4-5旋律微升后归于寂静→结尾3秒纯雨声",
+      "tempo_bpm": 48,
+      "key": "降A大调，结尾悬而未决地停在属七和弦"
+    },
+    "silence_beats": [
+      {
+        "beat": 1,
+        "duration_s": 4,
+        "description": "开场纯雨声+铅笔声，无音乐，建立孤独空间"
+      },
+      {
+        "beat": 3,
+        "duration_s": 3,
+        "description": "两人对望时的完全静默，仅雨声，音乐尚未进入"
+      },
+      {
+        "beat": 5,
+        "duration_s": 4,
+        "description": "结尾两人分别走出画面后，音乐消失，只剩雨声渐远，黑屏"
+      }
+    ]
+  },
+  "asset_library": {
+    "characters": [
+      {
+        "asset_id": "char_lin_lan",
+        "name": "林岚",
+        "age_build": "29岁，身材纤细偏瘦，坐姿微微前倾，手指修长有铅笔茧",
+        "face_hair": "鹅蛋脸，素颜感淡妆，单眼皮，唇色偏淡；黑色中长发低马尾，几缕碎发贴于鬓角",
+        "wardrobe": "驼色薄羊毛开衫，内搭高领深灰棉T，手腕戴旧银色细表；无配饰，指甲素净",
+        "angles_required": [
+          "front_neutral",
+          "side_profile",
+          "three_quarter_expression"
+        ],
+        "reference_images": [],
+        "locked": true
+      },
+      {
+        "asset_id": "char_chen_mo",
+        "name": "陈默",
+        "age_build": "31岁，身高178cm偏瘦，肩微塌，走路步伐慢而稳",
+        "face_hair": "方下颌，短寸头微湿贴额，眉骨略高，眼神温和但疲惫；下巴有薄须茬",
+        "wardrobe": "深藏蓝风衣外套（肩部被雨淋湿变色），内搭黑色圆领T恤，手持黑色长柄木柄伞",
+        "angles_required": [
+          "front_neutral",
+          "side_profile",
+          "three_quarter_expression"
+        ],
+        "reference_images": [],
+        "locked": true
+      }
+    ],
+    "scenes": [
+      {
+        "asset_id": "scene_cafe_interior",
+        "name": "街角独立咖啡馆·内景",
+        "spatial_layout": "L形小空间，入口在右侧，吧台在左后方；林岚坐在靠窗第二排单人位，窗外是湿漉街道与霓虹招牌；桌面为深色实木，约60cm宽",
+        "light_direction": "主光为头顶暖黄吊灯（色温2700K），辅光为窗外青蓝霓虹漫射；林岚面部右侧受暖光，左侧有窗外冷色轮廓光",
+        "color_palette": "['#2A1F14深木棕', '#D4A55A琥珀暖黄', '#1A2A3A雨夜青蓝', '#8B7355拿铁棕', '#C4D4E0霓虹冷白']",
+        "key_props": [
+          "建筑图纸（A2幅面，铅笔线稿）",
+          "2B铅笔",
+          "白瓷咖啡杯（半满，表面有唇印）",
+          "黑色长柄木柄伞",
+          "明信片（ kraft纸色，边缘微卷，正面朝下）",
+          "门铃（黄铜色，挂于门框上方）"
+        ],
+        "reference_images": [],
+        "locked": true
+      },
+      {
+        "asset_id": "scene_street_exterior",
+        "name": "咖啡馆外·雨夜街道",
+        "spatial_layout": "咖啡馆门面约3m宽，玻璃门+落地窗；门前两级台阶，左侧人行道延伸向远处霓虹招牌群，右侧为窄巷入口",
+        "light_direction": "咖啡馆暖黄光从玻璃门溢出形成地面暖色光斑；街道两侧霓虹（红、蓝、白）提供环境色散；顶部无路灯直射，全靠店铺漫射",
+        "color_palette": "['#0D0D1A深夜黑', '#FF3366霓虹品红', '#3399FF霓虹蓝', '#FFD700暖黄窗光', '#4A4A4A湿沥青灰']",
+        "key_props": [
+          "地面雨水反光",
+          "霓虹招牌（模糊虚焦）",
+          "雨丝（细密斜落）",
+          "咖啡馆玻璃门上的水珠与雾气"
+        ],
+        "reference_images": [],
+        "locked": true
+      }
+    ]
+  },
+  "target_duration_s": 45.0,
+  "shot_count": 11,
+  "shots": [
+    {
+      "shot_id": "shot_01",
+      "duration_s": 5.0,
+      "scene_id": "scene_cafe_interior",
+      "character_ids": [],
+      "shot_size": "extreme_close_up",
+      "lens_mm": "85",
+      "camera_motion": "static_tripod",
+      "dialogue_or_audio": "Steady rainfall, distant city hum, faint muffled jazz from café interior",
+      "keyframe_prompt": "Extreme close-up of rain-streaked café window glass at night, 2.39:1 anamorphic, shallow depth of field, neon blue and magenta bokeh circles blurred behind water droplets, warm amber light bleeding from interior, photorealistic, cinematic film grain, low saturation, urban melancholic atmosphere, autumn night",
+      "video_prompt": "Static tripod shot, rain droplets slide down glass in real-time, neon bokeh gently pulses, a passing car casts a brief warm light sweep across the wet surface, no camera movement, contemplative stillness",
+      "negative_prompt": "plastic beauty filter, anime eyes, waxy skin, dead stare, extra fingers, warped jaw, oversharpened HDR halo, cartoon outlines, watermark",
+      "prompt_12_layers": {
+        "01_theme_worldview": "{'logline': '秋雨夜，一位女建筑师与旧友在街角咖啡馆完成一场无声的告别', 'premise': '城市雨夜中，两个未说出口的人用最短的相聚完成最重的告别；明信片是未寄出的真心，黑伞是无声的庇护，霓虹是各自回归的孤独', 'tone': '克制、温暖、遗憾、都市孤独感', 'era_setting': '当代都市，秋季深夜'}",
+        "02_overall_style": "35mm cinema photography, natural skin pores and fabric weave, motivated practical lighting, subtle micro-expressions, grounded eye-line continuity, authentic depth of field",
+        "03_character_identity": "environment-led composition without stray characters",
+        "04_scene_space": "街角独立咖啡馆·内景: L形小空间，入口在右侧，吧台在左后方；林岚坐在靠窗第二排单人位，窗外是湿漉街道与霓虹招牌；桌面为深色实木，约60cm宽",
+        "05_lighting_color": "warm_amber_2700K_practical_with_cyan_rain_reflection",
+        "06_composition": "extreme_close_up shot, 85 cinema lens",
+        "07_camera_motion": "static_tripod",
+        "08_character_action": "Static tripod shot, rain droplets slide down glass in real-time, neon bokeh gently pulses, a passing car casts a brief warm light sweep across the wet surface, no camera movement, contemplative stillness",
+        "09_character_expression": "N/A — environment shot",
+        "10_temporal_change": "Rain intensifies slightly; a car passes off-screen casting a sweeping warm highlight across the wet glass",
+        "11_keyframe_condition": "Animate <Picture 1> preserving subject identity, wardrobe and scene geometry",
+        "12_negative_and_params": "plastic beauty filter, anime eyes, waxy skin, dead stare, extra fingers, warped jaw, oversharpened HDR halo, cartoon outlines, watermark"
+      },
+      "control_granularity": "shot_and_keyframe_condition_ref2va",
+      "locks": {
+        "character": true,
+        "wardrobe": true,
+        "style": true,
+        "scene": true
+      }
+    },
+    {
+      "shot_id": "shot_02",
+      "duration_s": 5.0,
+      "scene_id": "scene_cafe_interior",
+      "character_ids": [
+        "char_lin_lan"
+      ],
+      "shot_size": "medium_close_up",
+      "lens_mm": "85",
+      "camera_motion": "slow_dolly_in",
+      "dialogue_or_audio": "Soft pencil tap on wood then silence, rain against glass, low ambient jazz",
+      "keyframe_prompt": "Medium close-up of a Chinese woman in her early 30s, shoulder-length black hair tucked behind one ear, wearing a charcoal turtleneck sweater, seated alone at a dark wood café corner table, architectural blueprints and pencil on table, warm amber pendant light above, cool cyan rain-light from window rimming her cheek, shallow depth of field 85mm, photorealistic cinematic, low saturation warm-cool contrast, melancholic autumn night, 2.39:1",
+      "video_prompt": "Slow dolly in from medium to medium close-up, woman stops drawing and lifts gaze to window, subtle breathing motion, rain shadows shift on her face from passing light, no fast movement, contemplative pacing",
+      "negative_prompt": "plastic beauty filter, anime eyes, waxy skin, dead stare, extra fingers, warped jaw, oversharpened HDR halo, cartoon outlines, watermark",
+      "prompt_12_layers": {
+        "01_theme_worldview": "{'logline': '秋雨夜，一位女建筑师与旧友在街角咖啡馆完成一场无声的告别', 'premise': '城市雨夜中，两个未说出口的人用最短的相聚完成最重的告别；明信片是未寄出的真心，黑伞是无声的庇护，霓虹是各自回归的孤独', 'tone': '克制、温暖、遗憾、都市孤独感', 'era_setting': '当代都市，秋季深夜'}",
+        "02_overall_style": "35mm cinema photography, natural skin pores and fabric weave, motivated practical lighting, subtle micro-expressions, grounded eye-line continuity, authentic depth of field",
+        "03_character_identity": "林岚 (鹅蛋脸，素颜感淡妆，单眼皮，唇色偏淡；黑色中长发低马尾，几缕碎发贴于鬓角, 驼色薄羊毛开衫，内搭高领深灰棉T，手腕戴旧银色细表；无配饰，指甲素净)",
+        "04_scene_space": "街角独立咖啡馆·内景: L形小空间，入口在右侧，吧台在左后方；林岚坐在靠窗第二排单人位，窗外是湿漉街道与霓虹招牌；桌面为深色实木，约60cm宽",
+        "05_lighting_color": "warm_amber_2700K_key_with_cool_cyan_rim_from_window",
+        "06_composition": "medium_close_up shot, 85 cinema lens",
+        "07_camera_motion": "slow_dolly_in",
+        "08_character_action": "Slow dolly in from medium to medium close-up, woman stops drawing and lifts gaze to window, subtle breathing motion, rain shadows shift on her face from passing light, no fast movement, contemplative pacing",
+        "09_character_expression": "Contemplative solitude, quiet longing, lips slightly parted, eyes unfocused on the window",
+        "10_temporal_change": "Her pencil stops moving; she blinks slowly once, then holds her gaze outward",
+        "11_keyframe_condition": "Animate <Picture 1> preserving subject identity, wardrobe and scene geometry",
+        "12_negative_and_params": "plastic beauty filter, anime eyes, waxy skin, dead stare, extra fingers, warped jaw, oversharpened HDR halo, cartoon outlines, watermark"
+      },
+      "control_granularity": "shot_and_keyframe_condition_ref2va",
+      "locks": {
+        "character": true,
+        "wardrobe": true,
+        "style": true,
+        "scene": true
+      }
+    },
+    {
+      "shot_id": "shot_03",
+      "duration_s": 4.0,
+      "scene_id": "scene_cafe_interior",
+      "character_ids": [
+        "char_chen_mo"
+      ],
+      "shot_size": "medium_shot",
+      "lens_mm": "50",
+      "camera_motion": "static_tripod",
+      "dialogue_or_audio": "Brass door chime, wet footsteps on tile, door closing muffling rain, umbrella drip",
+      "keyframe_prompt": "Medium shot of a Chinese man in his early 30s, short neat black hair wet from rain, wearing a dark navy wool overcoat over a white henley, holding a closed black long-handled umbrella, standing in a café doorway, cool cyan rain-light behind him mixing with warm amber interior light, water dripping from coat shoulders, photorealistic cinematic, 2.39:1, shallow depth of field, urban night atmosphere",
+      "video_prompt": "Static tripod medium shot, man enters through door, closes it, shakes umbrella once, looks up toward camera-right with subtle recognition, water droplets fall from coat, steady composed movement",
+      "negative_prompt": "plastic beauty filter, anime eyes, waxy skin, dead stare, extra fingers, warped jaw, oversharpened HDR halo, cartoon outlines, watermark",
+      "prompt_12_layers": {
+        "01_theme_worldview": "{'logline': '秋雨夜，一位女建筑师与旧友在街角咖啡馆完成一场无声的告别', 'premise': '城市雨夜中，两个未说出口的人用最短的相聚完成最重的告别；明信片是未寄出的真心，黑伞是无声的庇护，霓虹是各自回归的孤独', 'tone': '克制、温暖、遗憾、都市孤独感', 'era_setting': '当代都市，秋季深夜'}",
+        "02_overall_style": "35mm cinema photography, natural skin pores and fabric weave, motivated practical lighting, subtle micro-expressions, grounded eye-line continuity, authentic depth of field",
+        "03_character_identity": "陈默 (方下颌，短寸头微湿贴额，眉骨略高，眼神温和但疲惫；下巴有薄须茬, 深藏蓝风衣外套（肩部被雨淋湿变色），内搭黑色圆领T恤，手持黑色长柄木柄伞)",
+        "04_scene_space": "街角独立咖啡馆·内景: L形小空间，入口在右侧，吧台在左后方；林岚坐在靠窗第二排单人位，窗外是湿漉街道与霓虹招牌；桌面为深色实木，约60cm宽",
+        "05_lighting_color": "cool_cyan_5600K_exterior_spill_mixing_with_warm_amber_interior",
+        "06_composition": "medium_shot shot, 50 cinema lens",
+        "07_camera_motion": "static_tripod",
+        "08_character_action": "Static tripod medium shot, man enters through door, closes it, shakes umbrella once, looks up toward camera-right with subtle recognition, water droplets fall from coat, steady composed movement",
+        "09_character_expression": "Composed but slightly breathless from cold rain, a flicker of recognition crossing his face",
+        "10_temporal_change": "Door closes, rain noise drops, his shoulders relax slightly as he steps fully inside",
+        "11_keyframe_condition": "Animate <Picture 1> preserving subject identity, wardrobe and scene geometry",
+        "12_negative_and_params": "plastic beauty filter, anime eyes, waxy skin, dead stare, extra fingers, warped jaw, oversharpened HDR halo, cartoon outlines, watermark"
+      },
+      "control_granularity": "shot_and_keyframe_condition_ref2va",
+      "locks": {
+        "character": true,
+        "wardrobe": true,
+        "style": true,
+        "scene": true
+      }
+    },
+    {
+      "shot_id": "shot_04",
+      "duration_s": 4.0,
+      "scene_id": "scene_cafe_interior",
+      "character_ids": [
+        "char_lin_lan"
+      ],
+      "shot_size": "close_up",
+      "lens_mm": "85",
+      "camera_motion": "static_tripod",
+      "dialogue_or_audio": "Faint pencil roll on wood, silence, rain muffled in background",
+      "keyframe_prompt": "Close-up of a Chinese woman's face, early 30s, shoulder-length black hair behind ear, charcoal turtleneck, warm amber café light, eyes looking slightly upward and left with restrained emotion, faint moisture in eyes, lips pressed gently, shallow depth of field 85mm, skin texture photorealistic with natural pores, cinematic film grain, low saturation, 2.39:1",
+      "video_prompt": "Static close-up, woman lifts gaze, pencil rolls to stop beside her hand, subtle eye movement as she recognizes someone, jaw tightens slightly, one slow blink, micro-expression of controlled emotion",
+      "negative_prompt": "plastic beauty filter, anime eyes, waxy skin, dead stare, extra fingers, warped jaw, oversharpened HDR halo, cartoon outlines, watermark",
+      "prompt_12_layers": {
+        "01_theme_worldview": "{'logline': '秋雨夜，一位女建筑师与旧友在街角咖啡馆完成一场无声的告别', 'premise': '城市雨夜中，两个未说出口的人用最短的相聚完成最重的告别；明信片是未寄出的真心，黑伞是无声的庇护，霓虹是各自回归的孤独', 'tone': '克制、温暖、遗憾、都市孤独感', 'era_setting': '当代都市，秋季深夜'}",
+        "02_overall_style": "35mm cinema photography, natural skin pores and fabric weave, motivated practical lighting, subtle micro-expressions, grounded eye-line continuity, authentic depth of field",
+        "03_character_identity": "林岚 (鹅蛋脸，素颜感淡妆，单眼皮，唇色偏淡；黑色中长发低马尾，几缕碎发贴于鬓角, 驼色薄羊毛开衫，内搭高领深灰棉T，手腕戴旧银色细表；无配饰，指甲素净)",
+        "04_scene_space": "街角独立咖啡馆·内景: L形小空间，入口在右侧，吧台在左后方；林岚坐在靠窗第二排单人位，窗外是湿漉街道与霓虹招牌；桌面为深色实木，约60cm宽",
+        "05_lighting_color": "warm_amber_2700K_soft_key",
+        "06_composition": "close_up shot, 85 cinema lens",
+        "07_camera_motion": "static_tripod",
+        "08_character_action": "Static close-up, woman lifts gaze, pencil rolls to stop beside her hand, subtle eye movement as she recognizes someone, jaw tightens slightly, one slow blink, micro-expression of controlled emotion",
+        "09_character_expression": "Surprise suppressed into stillness, eyes glistening faintly under warm light, controlled vulnerability",
+        "10_temporal_change": "Pencil stops rolling; her breath catches once, visible in a micro-hitch",
+        "11_keyframe_condition": "Animate <Picture 1> preserving subject identity, wardrobe and scene geometry",
+        "12_negative_and_params": "plastic beauty filter, anime eyes, waxy skin, dead stare, extra fingers, warped jaw, oversharpened HDR halo, cartoon outlines, watermark"
+      },
+      "control_granularity": "shot_and_keyframe_condition_ref2va",
+      "locks": {
+        "character": true,
+        "wardrobe": true,
+        "style": true,
+        "scene": true
+      }
+    },
+    {
+      "shot_id": "shot_05",
+      "duration_s": 4.0,
+      "scene_id": "scene_cafe_interior",
+      "character_ids": [
+        "char_chen_mo"
+      ],
+      "shot_size": "close_up",
+      "lens_mm": "85",
+      "camera_motion": "static_tripod",
+      "dialogue_or_audio": "Silence, faint umbrella drip, distant rain",
+      "keyframe_prompt": "Close-up of a Chinese man's face, early 30s, short black hair slightly damp, dark navy overcoat collar visible, warm amber light on right cheek with cool cyan rim on left, faint melancholic smile, eyes glistening but dry, shallow depth of field 85mm, photorealistic skin texture, cinematic film grain, low saturation, emotional restraint, 2.39:1",
+      "video_prompt": "Static close-up, man swallows once, a faint smile forms slowly at corner of mouth, eyes hold steady gaze toward camera-left, subtle micro-expression shift from neutral to tender resignation",
+      "negative_prompt": "plastic beauty filter, anime eyes, waxy skin, dead stare, extra fingers, warped jaw, oversharpened HDR halo, cartoon outlines, watermark",
+      "prompt_12_layers": {
+        "01_theme_worldview": "{'logline': '秋雨夜，一位女建筑师与旧友在街角咖啡馆完成一场无声的告别', 'premise': '城市雨夜中，两个未说出口的人用最短的相聚完成最重的告别；明信片是未寄出的真心，黑伞是无声的庇护，霓虹是各自回归的孤独', 'tone': '克制、温暖、遗憾、都市孤独感', 'era_setting': '当代都市，秋季深夜'}",
+        "02_overall_style": "35mm cinema photography, natural skin pores and fabric weave, motivated practical lighting, subtle micro-expressions, grounded eye-line continuity, authentic depth of field",
+        "03_character_identity": "陈默 (方下颌，短寸头微湿贴额，眉骨略高，眼神温和但疲惫；下巴有薄须茬, 深藏蓝风衣外套（肩部被雨淋湿变色），内搭黑色圆领T恤，手持黑色长柄木柄伞)",
+        "04_scene_space": "街角独立咖啡馆·内景: L形小空间，入口在右侧，吧台在左后方；林岚坐在靠窗第二排单人位，窗外是湿漉街道与霓虹招牌；桌面为深色实木，约60cm宽",
+        "05_lighting_color": "warm_amber_2700K_soft_key_with_cool_rim",
+        "06_composition": "close_up shot, 85 cinema lens",
+        "07_camera_motion": "static_tripod",
+        "08_character_action": "Static close-up, man swallows once, a faint smile forms slowly at corner of mouth, eyes hold steady gaze toward camera-left, subtle micro-expression shift from neutral to tender resignation",
+        "09_character_expression": "Quiet tenderness, resignation, a smile that doesn't reach the eyes, eyes carrying weight",
+        "10_temporal_change": "The smile appears gradually over 2 seconds, then holds",
+        "11_keyframe_condition": "Animate <Picture 1> preserving subject identity, wardrobe and scene geometry",
+        "12_negative_and_params": "plastic beauty filter, anime eyes, waxy skin, dead stare, extra fingers, warped jaw, oversharpened HDR halo, cartoon outlines, watermark"
+      },
+      "control_granularity": "shot_and_keyframe_condition_ref2va",
+      "locks": {
+        "character": true,
+        "wardrobe": true,
+        "style": true,
+        "scene": true
+      }
+    },
+    {
+      "shot_id": "shot_06",
+      "duration_s": 4.0,
+      "scene_id": "scene_cafe_interior",
+      "character_ids": [
+        "char_chen_mo"
+      ],
+      "shot_size": "medium_close_up",
+      "lens_mm": "50",
+      "camera_motion": "slow_dolly_in",
+      "dialogue_or_audio": "Soft thud of umbrella on wood, footsteps on tile, rain swelling briefly at door gap",
+      "keyframe_prompt": "Medium close-up of a Chinese man in dark navy overcoat placing a black long-handled umbrella against a café table edge, standing not sitting, warm amber pendant light, architectural blueprints on dark wood table visible, his hand releasing the umbrella handle, photorealistic cinematic, shallow depth of field, low saturation, 2.39:1, quiet intimate gesture",
+      "video_prompt": "Slow dolly in, man walks into frame and places umbrella on table edge, fingers linger then release, body still and upright, no sitting, deliberate slow movement, contemplative",
+      "negative_prompt": "plastic beauty filter, anime eyes, waxy skin, dead stare, extra fingers, warped jaw, oversharpened HDR halo, cartoon outlines, watermark",
+      "prompt_12_layers": {
+        "01_theme_worldview": "{'logline': '秋雨夜，一位女建筑师与旧友在街角咖啡馆完成一场无声的告别', 'premise': '城市雨夜中，两个未说出口的人用最短的相聚完成最重的告别；明信片是未寄出的真心，黑伞是无声的庇护，霓虹是各自回归的孤独', 'tone': '克制、温暖、遗憾、都市孤独感', 'era_setting': '当代都市，秋季深夜'}",
+        "02_overall_style": "35mm cinema photography, natural skin pores and fabric weave, motivated practical lighting, subtle micro-expressions, grounded eye-line continuity, authentic depth of field",
+        "03_character_identity": "陈默 (方下颌，短寸头微湿贴额，眉骨略高，眼神温和但疲惫；下巴有薄须茬, 深藏蓝风衣外套（肩部被雨淋湿变色），内搭黑色圆领T恤，手持黑色长柄木柄伞)",
+        "04_scene_space": "街角独立咖啡馆·内景: L形小空间，入口在右侧，吧台在左后方；林岚坐在靠窗第二排单人位，窗外是湿漉街道与霓虹招牌；桌面为深色实木，约60cm宽",
+        "05_lighting_color": "warm_amber_2700K_interior",
+        "06_composition": "medium_close_up shot, 50 cinema lens",
+        "07_camera_motion": "slow_dolly_in",
+        "08_character_action": "Slow dolly in, man walks into frame and places umbrella on table edge, fingers linger then release, body still and upright, no sitting, deliberate slow movement, contemplative",
+        "09_character_expression": "Deliberate gentleness in movement, eyes fixed on Lin Lan, carrying unspoken weight",
+        "10_temporal_change": "Umbrella placed, fingers release handle, hands hang still at his sides",
+        "11_keyframe_condition": "Animate <Picture 1> preserving subject identity, wardrobe and scene geometry",
+        "12_negative_and_params": "plastic beauty filter, anime eyes, waxy skin, dead stare, extra fingers, warped jaw, oversharpened HDR halo, cartoon outlines, watermark"
+      },
+      "control_granularity": "shot_and_keyframe_condition_ref2va",
+      "locks": {
+        "character": true,
+        "wardrobe": true,
+        "style": true,
+        "scene": true
+      }
+    },
+    {
+      "shot_id": "shot_07",
+      "duration_s": 4.0,
+      "scene_id": "scene_cafe_interior",
+      "character_ids": [
+        "char_lin_lan",
+        "char_chen_mo"
+      ],
+      "shot_size": "over_the_shoulder_two_shot",
+      "lens_mm": "50",
+      "camera_motion": "static_tripod",
+      "dialogue_or_audio": "Rain volume rises at door gap then falls, silence between them, a single coffee cup set down",
+      "keyframe_prompt": "Over-the-shoulder two-shot, foreground left is blurred male shoulder in dark navy overcoat, center-right in focus is a Chinese woman early 30s with shoulder-length black hair and charcoal turtleneck, red-rimmed eyes looking up, warm amber café light, dark wood table between them with blueprints and black umbrella, photorealistic cinematic, shallow depth of field, emotional tension in stillness, low saturation, 2.39:1",
+      "video_prompt": "Static tripod over-the-shoulder shot, both figures still, woman's eyes glisten, man's chest rises with one deep breath, rain light shifts on window behind her, no dialogue, held silence",
+      "negative_prompt": "plastic beauty filter, anime eyes, waxy skin, dead stare, extra fingers, warped jaw, oversharpened HDR halo, cartoon outlines, watermark",
+      "prompt_12_layers": {
+        "01_theme_worldview": "{'logline': '秋雨夜，一位女建筑师与旧友在街角咖啡馆完成一场无声的告别', 'premise': '城市雨夜中，两个未说出口的人用最短的相聚完成最重的告别；明信片是未寄出的真心，黑伞是无声的庇护，霓虹是各自回归的孤独', 'tone': '克制、温暖、遗憾、都市孤独感', 'era_setting': '当代都市，秋季深夜'}",
+        "02_overall_style": "35mm cinema photography, natural skin pores and fabric weave, motivated practical lighting, subtle micro-expressions, grounded eye-line continuity, authentic depth of field",
+        "03_character_identity": "林岚 (鹅蛋脸，素颜感淡妆，单眼皮，唇色偏淡；黑色中长发低马尾，几缕碎发贴于鬓角, 驼色薄羊毛开衫，内搭高领深灰棉T，手腕戴旧银色细表；无配饰，指甲素净); 陈默 (方下颌，短寸头微湿贴额，眉骨略高，眼神温和但疲惫；下巴有薄须茬, 深藏蓝风衣外套（肩部被雨淋湿变色），内搭黑色圆领T恤，手持黑色长柄木柄伞)",
+        "04_scene_space": "街角独立咖啡馆·内景: L形小空间，入口在右侧，吧台在左后方；林岚坐在靠窗第二排单人位，窗外是湿漉街道与霓虹招牌；桌面为深色实木，约60cm宽",
+        "05_lighting_color": "warm_amber_2700K_key_both_sides_cyan_window_fill",
+        "06_composition": "over_the_shoulder_two_shot shot, 50 cinema lens",
+        "07_camera_motion": "static_tripod",
+        "08_character_action": "Static tripod over-the-shoulder shot, both figures still, woman's eyes glisten, man's chest rises with one deep breath, rain light shifts on window behind her, no dialogue, held silence",
+        "09_character_expression": "Lin Lan: eyes red-rimmed but no tears, steady gaze. Chen Mo: gentle gravity, slight head tilt of acknowledgment",
+        "10_temporal_change": "Rain volume swells then recedes, mirroring their emotional breathing",
+        "11_keyframe_condition": "Animate <Picture 1> preserving subject identity, wardrobe and scene geometry",
+        "12_negative_and_params": "plastic beauty filter, anime eyes, waxy skin, dead stare, extra fingers, warped jaw, oversharpened HDR halo, cartoon outlines, watermark"
+      },
+      "control_granularity": "shot_and_keyframe_condition_ref2va",
+      "locks": {
+        "character": true,
+        "wardrobe": true,
+        "style": true,
+        "scene": true
+      }
+    },
+    {
+      "shot_id": "shot_08",
+      "duration_s": 4.0,
+      "scene_id": "scene_cafe_interior",
+      "character_ids": [
+        "char_lin_lan"
+      ],
+      "shot_size": "close_up",
+      "lens_mm": "85",
+      "camera_motion": "static_tripod",
+      "dialogue_or_audio": "Soft paper sliding on wood, her exhale, rain ambient",
+      "keyframe_prompt": "Close-up of a woman's hand pushing a face-down postcard with slightly curled edges across a dark wood café table, graphite pencil and coffee cup nearby, warm amber light, charcoal turtleneck cuff visible at wrist, photorealistic cinematic, shallow depth of field 85mm, intimate gesture, low saturation, 2.39:1",
+      "video_prompt": "Static close-up, hand draws postcard from under blueprints, places it face-down, pushes it forward slowly across table, fingertips linger then withdraw, paper slides gently on wood surface",
+      "negative_prompt": "plastic beauty filter, anime eyes, waxy skin, dead stare, extra fingers, warped jaw, oversharpened HDR halo, cartoon outlines, watermark",
+      "prompt_12_layers": {
+        "01_theme_worldview": "{'logline': '秋雨夜，一位女建筑师与旧友在街角咖啡馆完成一场无声的告别', 'premise': '城市雨夜中，两个未说出口的人用最短的相聚完成最重的告别；明信片是未寄出的真心，黑伞是无声的庇护，霓虹是各自回归的孤独', 'tone': '克制、温暖、遗憾、都市孤独感', 'era_setting': '当代都市，秋季深夜'}",
+        "02_overall_style": "35mm cinema photography, natural skin pores and fabric weave, motivated practical lighting, subtle micro-expressions, grounded eye-line continuity, authentic depth of field",
+        "03_character_identity": "林岚 (鹅蛋脸，素颜感淡妆，单眼皮，唇色偏淡；黑色中长发低马尾，几缕碎发贴于鬓角, 驼色薄羊毛开衫，内搭高领深灰棉T，手腕戴旧银色细表；无配饰，指甲素净)",
+        "04_scene_space": "街角独立咖啡馆·内景: L形小空间，入口在右侧，吧台在左后方；林岚坐在靠窗第二排单人位，窗外是湿漉街道与霓虹招牌；桌面为深色实木，约60cm宽",
+        "05_lighting_color": "warm_amber_2700K_soft",
+        "06_composition": "close_up shot, 85 cinema lens",
+        "07_camera_motion": "static_tripod",
+        "08_character_action": "Static close-up, hand draws postcard from under blueprints, places it face-down, pushes it forward slowly across table, fingertips linger then withdraw, paper slides gently on wood surface",
+        "09_character_expression": "Release, quiet courage, a single deep breath visible in her shoulders rising and falling",
+        "10_temporal_change": "Postcard slides across wood and stops; her hand withdraws from frame",
+        "11_keyframe_condition": "Animate <Picture 1> preserving subject identity, wardrobe and scene geometry",
+        "12_negative_and_params": "plastic beauty filter, anime eyes, waxy skin, dead stare, extra fingers, warped jaw, oversharpened HDR halo, cartoon outlines, watermark"
+      },
+      "control_granularity": "shot_and_keyframe_condition_ref2va",
+      "locks": {
+        "character": true,
+        "wardrobe": true,
+        "style": true,
+        "scene": true
+      }
+    },
+    {
+      "shot_id": "shot_09",
+      "duration_s": 4.0,
+      "scene_id": "scene_cafe_interior",
+      "character_ids": [
+        "char_chen_mo"
+      ],
+      "shot_size": "overhead_close_up",
+      "lens_mm": "50",
+      "camera_motion": "static_tripod",
+      "dialogue_or_audio": "Silence, faint ceramic cup resonance as it's set down off-screen, rain",
+      "keyframe_prompt": "Overhead close-up of a dark wood café table surface, a face-down postcard with curled edges at center, graphite pencil to its left, half-empty coffee cup with ring stain above, water droplets scattered on wood, a man's hand hovering above the postcard without touching, warm amber pendant light from above, photorealistic cinematic, 2.39:1, shallow depth of field, intimate still life",
+      "video_prompt": "Static overhead shot, man's hand enters from right, hovers above postcard for two seconds without touching, slowly withdraws from frame, water droplets glisten under pendant light, postcard remains still",
+      "negative_prompt": "plastic beauty filter, anime eyes, waxy skin, dead stare, extra fingers, warped jaw, oversharpened HDR halo, cartoon outlines, watermark",
+      "prompt_12_layers": {
+        "01_theme_worldview": "{'logline': '秋雨夜，一位女建筑师与旧友在街角咖啡馆完成一场无声的告别', 'premise': '城市雨夜中，两个未说出口的人用最短的相聚完成最重的告别；明信片是未寄出的真心，黑伞是无声的庇护，霓虹是各自回归的孤独', 'tone': '克制、温暖、遗憾、都市孤独感', 'era_setting': '当代都市，秋季深夜'}",
+        "02_overall_style": "35mm cinema photography, natural skin pores and fabric weave, motivated practical lighting, subtle micro-expressions, grounded eye-line continuity, authentic depth of field",
+        "03_character_identity": "陈默 (方下颌，短寸头微湿贴额，眉骨略高，眼神温和但疲惫；下巴有薄须茬, 深藏蓝风衣外套（肩部被雨淋湿变色），内搭黑色圆领T恤，手持黑色长柄木柄伞)",
+        "04_scene_space": "街角独立咖啡馆·内景: L形小空间，入口在右侧，吧台在左后方；林岚坐在靠窗第二排单人位，窗外是湿漉街道与霓虹招牌；桌面为深色实木，约60cm宽",
+        "05_lighting_color": "warm_amber_2700K_overhead_pendant",
+        "06_composition": "overhead_close_up shot, 50 cinema lens",
+        "07_camera_motion": "static_tripod",
+        "08_character_action": "Static overhead shot, man's hand enters from right, hovers above postcard for two seconds without touching, slowly withdraws from frame, water droplets glisten under pendant light, postcard remains still",
+        "09_character_expression": "N/A — hands and objects only, but the hovering hand communicates restraint",
+        "10_temporal_change": "Hand enters, hovers 2 seconds, exits; postcard remains untouched",
+        "11_keyframe_condition": "Animate <Picture 1> preserving subject identity, wardrobe and scene geometry",
+        "12_negative_and_params": "plastic beauty filter, anime eyes, waxy skin, dead stare, extra fingers, warped jaw, oversharpened HDR halo, cartoon outlines, watermark"
+      },
+      "control_granularity": "shot_and_keyframe_condition_ref2va",
+      "locks": {
+        "character": true,
+        "wardrobe": true,
+        "style": true,
+        "scene": true
+      }
+    },
+    {
+      "shot_id": "shot_10",
+      "duration_s": 5.0,
+      "scene_id": "scene_cafe_interior",
+      "character_ids": [
+        "char_chen_mo"
+      ],
+      "shot_size": "medium_shot",
+      "lens_mm": "35",
+      "camera_motion": "static_tripod",
+      "dialogue_or_audio": "Door chime, rain rushes in then muffles as door closes, wet footsteps on pavement fading",
+      "keyframe_prompt": "Medium shot from inside café looking toward entrance, a man in dark navy overcoat seen from behind stepping through open door into rainy neon-lit street, blue and magenta neon light washing over his back and shoulders, warm amber café interior in foreground, rain visible outside, photorealistic cinematic, 2.39:1, low saturation, urban loneliness, silhouette edge-lit by neon",
+      "video_prompt": "Static tripod, man turns and walks away from camera toward door, pushes door open, neon light floods in, he steps out into rain, door swings closed, light returns to warm amber interior, steady slow movement",
+      "negative_prompt": "plastic beauty filter, anime eyes, waxy skin, dead stare, extra fingers, warped jaw, oversharpened HDR halo, cartoon outlines, watermark",
+      "prompt_12_layers": {
+        "01_theme_worldview": "{'logline': '秋雨夜，一位女建筑师与旧友在街角咖啡馆完成一场无声的告别', 'premise': '城市雨夜中，两个未说出口的人用最短的相聚完成最重的告别；明信片是未寄出的真心，黑伞是无声的庇护，霓虹是各自回归的孤独', 'tone': '克制、温暖、遗憾、都市孤独感', 'era_setting': '当代都市，秋季深夜'}",
+        "02_overall_style": "35mm cinema photography, natural skin pores and fabric weave, motivated practical lighting, subtle micro-expressions, grounded eye-line continuity, authentic depth of field",
+        "03_character_identity": "陈默 (方下颌，短寸头微湿贴额，眉骨略高，眼神温和但疲惫；下巴有薄须茬, 深藏蓝风衣外套（肩部被雨淋湿变色），内搭黑色圆领T恤，手持黑色长柄木柄伞)",
+        "04_scene_space": "街角独立咖啡馆·内景: L形小空间，入口在右侧，吧台在左后方；林岚坐在靠窗第二排单人位，窗外是湿漉街道与霓虹招牌；桌面为深色实木，约60cm宽",
+        "05_lighting_color": "cool_cyan_5600K_neon_exterior_mixing_with_warm_amber_interior_spill",
+        "06_composition": "medium_shot shot, 35 cinema lens",
+        "07_camera_motion": "static_tripod",
+        "08_character_action": "Static tripod, man turns and walks away from camera toward door, pushes door open, neon light floods in, he steps out into rain, door swings closed, light returns to warm amber interior, steady slow movement",
+        "09_character_expression": "N/A — seen from behind, his posture is straight and resolute",
+        "10_temporal_change": "Door opens revealing neon exterior, he exits, door closes, interior returns to quiet",
+        "11_keyframe_condition": "Animate <Picture 1> preserving subject identity, wardrobe and scene geometry",
+        "12_negative_and_params": "plastic beauty filter, anime eyes, waxy skin, dead stare, extra fingers, warped jaw, oversharpened HDR halo, cartoon outlines, watermark"
+      },
+      "control_granularity": "shot_and_keyframe_condition_ref2va",
+      "locks": {
+        "character": true,
+        "wardrobe": true,
+        "style": true,
+        "scene": true
+      }
+    },
+    {
+      "shot_id": "shot_11",
+      "duration_s": 6.0,
+      "scene_id": "scene_cafe_interior",
+      "character_ids": [
+        "char_lin_lan"
+      ],
+      "shot_size": "wide_shot",
+      "lens_mm": "35",
+      "camera_motion": "static_tripod",
+      "dialogue_or_audio": "Umbrella snap open, rain intensifies, footsteps on wet pavement, city ambient hum, fade to rain-only for 2 seconds",
+      "keyframe_prompt": "Wide shot of a rainy urban street at night, 2.39:1 anamorphic, a small café with warm amber-lit window on left, a woman's silhouette holding a black umbrella walking into a neon-lit alley on the right, blue and magenta neon reflections in rain puddles, wet asphalt, photorealistic cinematic, low saturation cool tones dominant with single warm light source, urban solitude, autumn rain, film grain",
+      "video_prompt": "Static tripod wide shot, woman's silhouette stands from table inside café, exits side door, opens black umbrella, walks frame-right into rainy neon alley, disappears, frame holds on empty wet street with rain falling and neon reflections shimmering in puddles, two seconds of stillness",
+      "negative_prompt": "plastic beauty filter, anime eyes, waxy skin, dead stare, extra fingers, warped jaw, oversharpened HDR halo, cartoon outlines, watermark",
+      "prompt_12_layers": {
+        "01_theme_worldview": "{'logline': '秋雨夜，一位女建筑师与旧友在街角咖啡馆完成一场无声的告别', 'premise': '城市雨夜中，两个未说出口的人用最短的相聚完成最重的告别；明信片是未寄出的真心，黑伞是无声的庇护，霓虹是各自回归的孤独', 'tone': '克制、温暖、遗憾、都市孤独感', 'era_setting': '当代都市，秋季深夜'}",
+        "02_overall_style": "35mm cinema photography, natural skin pores and fabric weave, motivated practical lighting, subtle micro-expressions, grounded eye-line continuity, authentic depth of field",
+        "03_character_identity": "林岚 (鹅蛋脸，素颜感淡妆，单眼皮，唇色偏淡；黑色中长发低马尾，几缕碎发贴于鬓角, 驼色薄羊毛开衫，内搭高领深灰棉T，手腕戴旧银色细表；无配饰，指甲素净)",
+        "04_scene_space": "街角独立咖啡馆·内景: L形小空间，入口在右侧，吧台在左后方；林岚坐在靠窗第二排单人位，窗外是湿漉街道与霓虹招牌；桌面为深色实木，约60cm宽",
+        "05_lighting_color": "cool_cyan_5600K_neon_dominant_with_warm_amber_cafe_window_glow",
+        "06_composition": "wide_shot shot, 35 cinema lens",
+        "07_camera_motion": "static_tripod",
+        "08_character_action": "Static tripod wide shot, woman's silhouette stands from table inside café, exits side door, opens black umbrella, walks frame-right into rainy neon alley, disappears, frame holds on empty wet street with rain falling and neon reflections shimmering in puddles, two seconds of stillness",
+        "09_character_expression": "N/A — silhouette and distance, posture is calm and resolved",
+        "10_temporal_change": "Umbrella opens, she exits frame-right, frame holds empty for final 2 seconds as rain continues",
+        "11_keyframe_condition": "Animate <Picture 1> preserving subject identity, wardrobe and scene geometry",
+        "12_negative_and_params": "plastic beauty filter, anime eyes, waxy skin, dead stare, extra fingers, warped jaw, oversharpened HDR halo, cartoon outlines, watermark"
+      },
+      "control_granularity": "shot_and_keyframe_condition_ref2va",
+      "locks": {
+        "character": true,
+        "wardrobe": true,
+        "style": true,
+        "scene": true
+      }
+    }
+  ]
+}

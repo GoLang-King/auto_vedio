@@ -51,10 +51,10 @@ export const TopBar: React.FC<TopBarProps> = ({
   const currentSession = sessions[activeWorkbench];
 
   return (
-    <header className="h-12 border-b border-studio-border bg-studio-panel px-3 flex items-center justify-between gap-3 shrink-0">
-      <div className="flex items-center gap-3 min-w-0">
-        <div className="flex items-center gap-2 font-semibold tracking-tight text-sm text-studio-text shrink-0">
-          <Clapperboard className="w-4 h-4 text-studio-accent" />
+    <header className="min-h-12 border-b border-studio-border bg-studio-panel px-2.5 py-1.5 flex items-center justify-between gap-2 shrink-0 overflow-x-auto">
+      <div className="flex items-center gap-2 min-w-0 shrink-0">
+        <div className="flex items-center gap-1.5 font-semibold tracking-tight text-sm text-studio-text shrink-0 whitespace-nowrap">
+          <Clapperboard className="w-4 h-4 text-studio-accent shrink-0" />
           <span>StoryVision</span>
           <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-studio-elevated border border-studio-border text-studio-amber">
             V12.0
@@ -63,7 +63,7 @@ export const TopBar: React.FC<TopBarProps> = ({
 
         <nav
           aria-label="一级创作工作台"
-          className="flex items-center bg-studio-bg p-0.5 rounded-md border border-studio-border"
+          className="flex items-center bg-studio-bg p-0.5 rounded-md border border-studio-border shrink-0"
         >
           {TABS.map((tab) => {
             const active = activeWorkbench === tab.id;
@@ -82,7 +82,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                         : "/production";
                   window.history.replaceState(null, "", path);
                 }}
-                className={`flex items-center gap-1.5 px-3 py-1 rounded text-xs font-medium transition-colors ${
+                className={`flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
                   active
                     ? "bg-studio-accent text-white shadow-sm"
                     : "text-studio-muted hover:text-studio-text"
@@ -96,13 +96,13 @@ export const TopBar: React.FC<TopBarProps> = ({
         </nav>
       </div>
 
-      <div className="flex items-center gap-2 shrink-0">
+      <div className="flex items-center gap-1.5 shrink-0">
         <select
           aria-label="影视输出质量档位"
           data-testid="quality-tier-select"
           value={qualityTier}
           onChange={(e) => setQualityTier(e.target.value as QualityTier)}
-          className="h-8 rounded bg-studio-bg border border-studio-border px-2 text-xs text-studio-text focus:outline-none focus:border-studio-accent"
+          className="h-8 rounded bg-studio-bg border border-studio-border px-2 text-xs text-studio-text whitespace-nowrap shrink-0 focus:outline-none focus:border-studio-accent"
         >
           {QUALITY_OPTIONS.map((q) => (
             <option key={q.value} value={q.value}>
@@ -112,10 +112,10 @@ export const TopBar: React.FC<TopBarProps> = ({
         </select>
 
         <div
-          className="hidden xl:flex items-center gap-2 px-2.5 h-8 rounded bg-studio-bg border border-studio-border text-[11px] font-mono text-studio-muted"
+          className="hidden 2xl:flex items-center gap-2 px-2.5 h-8 rounded bg-studio-bg border border-studio-border text-[11px] font-mono text-studio-muted whitespace-nowrap shrink-0"
           title="实时视频引擎与会话状态"
         >
-          <Sparkles className="w-3.5 h-3.5 text-studio-emerald" />
+          <Sparkles className="w-3.5 h-3.5 text-studio-emerald shrink-0" />
           <span className="truncate max-w-[180px]">{engineLabel}</span>
           <span
             className={`inline-block w-2 h-2 rounded-full ${
@@ -135,7 +135,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           data-testid="restart-workbench-btn"
           onClick={onRestart}
           disabled={restarting}
-          className="h-8 px-3 rounded bg-studio-danger/15 hover:bg-studio-danger/25 border border-studio-danger/40 text-studio-danger text-xs font-medium flex items-center gap-1.5 transition-colors disabled:opacity-50"
+          className="h-8 px-2.5 rounded bg-studio-danger/15 hover:bg-studio-danger/25 border border-studio-danger/40 text-studio-danger text-xs font-medium flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors disabled:opacity-50"
           title="清空当前创作草稿、上下文、分镜与时间轴，创建全新 session_id，绝不删除历史项目"
         >
           <RotateCcw className={`w-3.5 h-3.5 ${restarting ? "animate-spin" : ""}`} />

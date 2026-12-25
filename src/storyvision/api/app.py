@@ -282,14 +282,31 @@ def _run_material(task_id: str, body: MaterialTask) -> None:
             _jobs[task_id].update(status="done" if report["qc"] == "PASS" else "qc_failed")
 
 
+_NO_CACHE_HEADERS = {
+    "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+    "Pragma": "no-cache",
+    "Expires": "0",
+}
+
+_INTERNAL_ARTIFACT_DIRS = {
+    "prompt_renders",
+    "resilience_cache",
+    "reverse_storyboard",
+    "cache",
+    "tmp",
+    "logs",
+    "backups",
+}
+
+
 def _serve_v114_workbench_or_legacy(legacy_file: str) -> HTMLResponse:
     dist_index = Path(os.environ.get("STORYVISION_FRONTEND_DIST", str(STATIC / "dist"))) / "index.html"
     if dist_index.is_file():
-        return HTMLResponse(dist_index.read_text(encoding="utf-8"), headers={"Cache-Control": "no-cache"})
+        return HTMLResponse(dist_index.read_text(encoding="utf-8"), headers=_NO_CACHE_HEADERS)
     f = STATIC / legacy_file
     if not f.exists():
         raise HTTPException(500, "前端文件缺失")
-    return HTMLResponse(f.read_text(encoding="utf-8"), headers={"Cache-Control": "no-cache"})
+    return HTMLResponse(f.read_text(encoding="utf-8"), headers=_NO_CACHE_HEADERS)
 
 
 @app.get("/materials", response_class=HTMLResponse)
@@ -476,7 +493,12 @@ def list_tasks() -> list[dict]:
     rows: list[dict] = []
     if ARTIFACTS.exists():
         for d in sorted(ARTIFACTS.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True):
-            if not d.is_dir() or d.name.startswith("_") or (d / "material_request.json").is_file():
+            if (
+                not d.is_dir()
+                or d.name.startswith(("_", "."))
+                or d.name in _INTERNAL_ARTIFACT_DIRS
+                or (d / "material_request.json").is_file()
+            ):
                 continue
             if not any((d / marker).is_file() for marker in ("input/request.json", "input/studio.json", "logs/production_report.json", "revision.json")):
                 continue

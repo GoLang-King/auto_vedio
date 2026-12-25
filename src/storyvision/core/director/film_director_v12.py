@@ -218,29 +218,51 @@ def plan_film_v12(
             "output_summary": {k: str(v)[:140] for k, v in rec.output.items()},
         })
 
-    # 2. 调用本地导演大模型（qwen4-35b-a3b）生成完整 11 角色影视规划包
+    # 2. 两阶段分治调用本地导演大模型（qwen4-35b-a3b），确保 11 角色真实参与全部决策且不超时
     llm_plan = None
     llm_mode = "deterministic_structured"
+    stage_decisions: dict[str, Any] = {}
     if use_llm:
-        ref_note = f"\n参考模板规律：{json.dumps(ref_tpl.get('summary'), ensure_ascii=False)[:800]}" if ref_tpl else ""
-        user_prompt = (
-            f"请为原创影视作品《{title}》制定完整电影制作规划。\n"
-            f"创作内容：{story_or_concept[:1800]}\n"
-            f"视觉策略：{strategy.label_zh} ({strategy.strategy_id})\n"
-            f"目标总时长：{target_duration_s} 秒，要求动态拆分为 {target_shots} 个互不重复的连贯镜头（严禁固定3镜）。{ref_note}\n"
-            f"请严格返回纯 JSON 对象，包含：\n"
-            f"- theme_worldview: 全片主题与世界观\n"
-            f"- director_vision: 情绪递进与叙事弧线\n"
-            f"- characters: 数组，每项含 asset_id, name, age_build, face_hair, wardrobe\n"
-            f"- scenes: 数组，每项含 asset_id, name, spatial_layout, light_direction, color_palette, key_props\n"
-            f"- sound_design: 含 dialogue_notes, ambient_sfx, music_mood, silence_beats\n"
-            f"- shots: 长度为 {target_shots} 的数组，每项含 shot_id(S01..), duration_s, scene_id, character_ids, shot_size, lens_mm, camera_motion, lighting_color, action, expression, temporal_change, dialogue_or_audio, keyframe_prompt_en, video_motion_prompt_en\n"
+        ref_note = f"\n参考模板规律：{json.dumps(ref_tpl.get('summary'), ensure_ascii=False)[:600]}" if ref_tpl else ""
+        # 阶段 A：编剧 + 导演 + 角色设计 + 美术指导 + 声音指导
+        stage_a_prompt = (
+            f"为原创作品《{title}》完成前期影视规划（简明精炼纯JSON）：\n"
+            f"内容：{story_or_concept[:1200]}\n画风：{strategy.label_zh}，时长：{target_duration_s}秒。{ref_note}\n"
+            f"返回 JSON 键：theme_worldview, director_vision, script_beats(3-5条), "
+            f"characters(数组: asset_id, name, age_build, face_hair, wardrobe), "
+            f"scenes(数组: asset_id, name, spatial_layout, light_direction, color_palette, key_props), "
+            f"sound_design(dialogue_notes, ambient_sfx, music_mood, silence_beats)。"
         )
-        llm_plan, llm_mode = _call_llm_json(
-            "你是具备编剧、导演、摄影、美术、角色、表演、剪辑与声音指导能力的专业 AI 电影导演系统。输出高质量英文视觉提示词与中文导演规划的纯 JSON。",
-            user_prompt,
-            timeout_s=55.0,
+        stage_a, mode_a = _call_llm_json(
+            "你是电影编剧、导演、角色设计、美术指导与声音指导专家。严格输出精炼纯 JSON。",
+            stage_a_prompt,
+            timeout_s=65.0,
         )
+        stage_decisions["stage_a_creative_bible"] = {"mode": mode_a, "ok": stage_a is not None}
+
+        # 阶段 B：分镜 + 摄影指导 + 表演指导 + 提示词编译 + 剪辑指导（基于阶段 A 真实资产与剧本）
+        if stage_a:
+            plan_shot_n = min(target_shots, 12)
+            stage_b_prompt = (
+                f"基于以下已确定的剧本、角色资产与场景资产，拆分 {plan_shot_n} 个连贯镜头（纯JSON）：\n"
+                f"剧本与资产：{json.dumps(stage_a, ensure_ascii=False)[:1800]}\n"
+                f"返回 JSON 键：editing_rhythm, shots(长度{plan_shot_n}数组，每项含 shot_id, duration_s, scene_id, character_ids, "
+                f"shot_size, lens_mm, camera_motion, lighting_color, action, expression, temporal_change, dialogue_or_audio, "
+                f"keyframe_prompt_en, video_motion_prompt_en)。提示词必须英文、电影级写实或对应画风，引用角色外貌与服装保持一致。"
+            )
+            stage_b, mode_b = _call_llm_json(
+                "你是电影分镜师、摄影指导、表演指导、提示词工程师与剪辑师。严格输出精炼纯 JSON。",
+                stage_b_prompt,
+                timeout_s=75.0,
+            )
+            stage_decisions["stage_b_storyboard_and_prompts"] = {"mode": mode_b, "ok": stage_b is not None}
+            if stage_b and isinstance(stage_b.get("shots"), list) and len(stage_b["shots"]) >= 4:
+                llm_plan = {**stage_a, "shots": stage_b["shots"], "editing_rhythm": stage_b.get("editing_rhythm", "")}
+                llm_mode = mode_b
+            else:
+                llm_mode = f"{mode_a}+stage_b_{mode_b}"
+        else:
+            llm_mode = mode_a
 
     # 3. 校验并装配 12 层继承提示词 + 角色/场景资产库
     if llm_plan and isinstance(llm_plan.get("shots"), list) and len(llm_plan["shots"]) >= 4:
@@ -357,6 +379,7 @@ def plan_film_v12(
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "title": title,
         "llm_mode": llm_mode,
+        "stage_decisions": stage_decisions,
         "strategy": strategy.to_dict(),
         "reference_template_id": reference_template_id,
         "roles_executed": [{"role_id": r[0], "role_zh": r[1], "skill_id": r[2]} for r in DIRECTOR_ROLES],

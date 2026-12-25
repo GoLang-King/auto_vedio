@@ -36,6 +36,15 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     setActiveWorkbench(detectInitialWorkbench());
+    const syncPanelsForViewport = () => {
+      if (typeof window === "undefined") return;
+      const st = useWorkbenchStore.getState();
+      if (window.innerWidth < 1160 && !st.rightCollapsed) st.toggleRight();
+      if (window.innerWidth < 920 && !st.leftCollapsed) st.toggleLeft();
+    };
+    syncPanelsForViewport();
+    window.addEventListener("resize", syncPanelsForViewport);
+    return () => window.removeEventListener("resize", syncPanelsForViewport);
   }, [setActiveWorkbench]);
 
   const { data: skillsData } = useQuery({

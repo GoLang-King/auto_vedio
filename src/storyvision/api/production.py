@@ -249,7 +249,10 @@ def production_page():
     from fastapi.responses import HTMLResponse
     dist_index = Path(os.environ.get("STORYVISION_FRONTEND_DIST", str(Path(__file__).parent / "static" / "dist"))) / "index.html"
     if dist_index.is_file():
-        return HTMLResponse(dist_index.read_text(encoding="utf-8"), headers={"Cache-Control": "no-cache"})
+        return HTMLResponse(
+            dist_index.read_text(encoding="utf-8"),
+            headers={"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0", "Pragma": "no-cache", "Expires": "0"},
+        )
     return _file("production.html")
 
 

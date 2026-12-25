@@ -1,0 +1,93 @@
+{
+  "ref1_urban": {
+    "label": "参考片1:都市真人",
+    "video": "/home/user/文档/xwechat_files/wxid_or4m5c75wnok22_0bf9/msg/video/2026-12/66fc24bf09425a3cdc188dcd8009b082_raw.mp4",
+    "normalized_eval_resolution": "1280x720",
+    "duration_s": 89.63,
+    "mean_luma": 0.2553,
+    "shadow_ratio": 0.5159,
+    "saturation": 0.4257,
+    "sharpness_laplacian_720p": 79.8,
+    "edge_density_720p": 0.0163,
+    "inter_sample_flow": 5.679,
+    "review_sheet": "docs/v12.0/evidence/review_sheets/ref1_urban_720p_review_sheet.jpg"
+  },
+  "v12_urban": {
+    "label": "V12原创:都市剧情",
+    "video": "artifacts/v12.0/production/v12_urban_drama_1080p.mp4",
+    "normalized_eval_resolution": "1280x720",
+    "duration_s": 63.88,
+    "mean_luma": 0.27,
+    "shadow_ratio": 0.5105,
+    "saturation": 0.3884,
+    "sharpness_laplacian_720p": 62.3,
+    "edge_density_720p": 0.0293,
+    "inter_sample_flow": 7.224,
+    "review_sheet": "docs/v12.0/evidence/review_sheets/v12_urban_720p_review_sheet.jpg"
+  },
+  "ref2_anime": {
+    "label": "参考片2:二维动画",
+    "video": "/home/user/文档/xwechat_files/wxid_or4m5c75wnok22_0bf9/msg/video/2026-12/ad479c0cee1bff5b1d4998f24fa1d140_raw.mp4",
+    "normalized_eval_resolution": "1280x720",
+    "duration_s": 49.43,
+    "mean_luma": 0.354,
+    "shadow_ratio": 0.3628,
+    "saturation": 0.3169,
+    "sharpness_laplacian_720p": 239.4,
+    "edge_density_720p": 0.046,
+    "inter_sample_flow": 4.751,
+    "review_sheet": "docs/v12.0/evidence/review_sheets/ref2_anime_720p_review_sheet.jpg"
+  },
+  "v12_anime": {
+    "label": "V12原创:二维动画",
+    "video": "artifacts/v12.0/production/v12_handdrawn_anime_1080p.mp4",
+    "normalized_eval_resolution": "1280x720",
+    "duration_s": 48.67,
+    "mean_luma": 0.5664,
+    "shadow_ratio": 0.0602,
+    "saturation": 0.1786,
+    "sharpness_laplacian_720p": 296.3,
+    "edge_density_720p": 0.1093,
+    "inter_sample_flow": 6.587,
+    "review_sheet": "docs/v12.0/evidence/review_sheets/v12_anime_720p_review_sheet.jpg"
+  },
+  "ref3_arthouse": {
+    "label": "参考片3:文艺电影",
+    "video": "/home/user/文档/xwechat_files/wxid_or4m5c75wnok22_0bf9/msg/video/2026-12/b766dc1ca6d6fc14a26d1d16f1423ba2_raw.mp4",
+    "normalized_eval_resolution": "1280x720",
+    "duration_s": 338.77,
+    "mean_luma": 0.1984,
+    "shadow_ratio": 0.6666,
+    "saturation": 0.4525,
+    "sharpness_laplacian_720p": 61.1,
+    "edge_density_720p": 0.0076,
+    "inter_sample_flow": 6.068,
+    "review_sheet": "docs/v12.0/evidence/review_sheets/ref3_arthouse_720p_review_sheet.jpg"
+  },
+  "v12_arthouse": {
+    "label": "V12原创:文艺电影",
+    "video": "artifacts/v12.0/production/v12_arthouse_film_1080p.mp4",
+    "normalized_eval_resolution": "1280x720",
+    "duration_s": 94.29,
+    "mean_luma": 0.3477,
+    "shadow_ratio": 0.3044,
+    "saturation": 0.25,
+    "sharpness_laplacian_720p": 14.9,
+    "edge_density_720p": 0.0092,
+    "inter_sample_flow": 7.224,
+    "review_sheet": "docs/v12.0/evidence/review_sheets/v12_arthouse_720p_review_sheet.jpg"
+  },
+  "v12_landscape": {
+    "label": "V12原创:自然风景",
+    "video": "artifacts/v12.0/production/v12_natural_landscape_1080p.mp4",
+    "normalized_eval_resolution": "1280x720",
+    "duration_s": 60.83,
+    "mean_luma": 0.4091,
+    "shadow_ratio": 0.2689,
+    "saturation": 0.1811,
+    "sharpness_laplacian_720p": 38.1,
+    "edge_density_720p": 0.0185,
+    "inter_sample_flow": 7.767,
+    "review_sheet": "docs/v12.0/evidence/review_sheets/v12_landscape_720p_review_sheet.jpg"
+  }
+}

@@ -136,3 +136,46 @@ def test_v12_api_endpoints():
     d = r_plan.json()
     assert d["director_plan"]["shot_count"] >= 8
     assert len(d["director_plan"]["skill_chain"]) == 11
+
+
+def test_v12_no_cache_dirs_in_history_tasks(monkeypatch, tmp_path: Path):
+    monkeypatch.setattr(web_app, "ARTIFACTS", tmp_path)
+    for cache_dir in ("prompt_renders", "resilience_cache", "reverse_storyboard", "_crawler"):
+        d = tmp_path / cache_dir
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "input").mkdir(exist_ok=True)
+        (d / "input" / "request.json").write_text("{}", encoding="utf-8")
+    client = TestClient(web_app.app)
+    ids = {row["task_id"] for row in client.get("/api/tasks").json()}
+    for cache_dir in ("prompt_renders", "resilience_cache", "reverse_storyboard", "_crawler"):
+        assert cache_dir not in ids
+
+
+def test_v12_html_entries_disable_browser_cache():
+    client = TestClient(web_app.app)
+    for route in ("/", "/materials", "/production"):
+        r = client.get(route)
+        assert r.status_code == 200
+        assert "no-store" in r.headers.get("cache-control", "")
+        assert "StoryVision V12.0" in r.text
+
+
+def test_v12_multiref_http_payload_preserves_all_refs_and_6_steps(tmp_path: Path):
+    from types import SimpleNamespace
+    from storyvision.core.backends.base import RenderRequest
+    from storyvision.plugins.video_tela import TelaBackend
+
+    r1 = tmp_path / "char.png"
+    r2 = tmp_path / "scene.png"
+    r1.write_bytes(b"\x89PNG\r\n\x1a\n")
+    r2.write_bytes(b"\x89PNG\r\n\x1a\n")
+    backend = TelaBackend(checkpoint="minimax-h3-ref2va-int4.safetensors", steps=2)
+    req = RenderRequest(
+        shot=SimpleNamespace(shot_id="S01", action="Character <Picture 1> in <Picture 2>", duration_s=3.0),
+        size="480p", aspect="16:9", first_frame=None,
+        extra={"engine": "ref2va", "steps": 6, "ref_paths": [str(r1), str(r2)]},
+    )
+    payload = backend.build_http_payload(req)
+    assert payload["steps"] == 6
+    assert "sampler" not in payload
+    assert len(payload["refs"]) == 2
