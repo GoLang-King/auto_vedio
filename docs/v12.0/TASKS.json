@@ -4,28 +4,166 @@
   "created_at": "2026-12-25T19:46:00+08:00",
   "base_commit": "70957b3e918842500781311989dfef95c5f11f93",
   "tasks": [
-    {"id": "P0-1", "phase": "P0", "title": "审计 Git/服务/历史功能与独立审计缺陷清单", "status": "RUNNING", "evidence": ""},
-    {"id": "P0-2", "phase": "P0", "title": "确认零 testsrc/占位假生成并建立 V12.0 持久化任务清单", "status": "RUNNING", "evidence": ""},
-    {"id": "P1-1", "phase": "P1", "title": "深度分析参考片 1 (66fc24bf, 89.65s): 反向分镜/光学/色彩/音频/VLM/原创模板", "status": "PENDING", "evidence": ""},
-    {"id": "P1-2", "phase": "P1", "title": "深度分析参考片 2 (ad479c0c, 49.43s): 反向分镜/手绘线条/运动/音频/原创模板", "status": "PENDING", "evidence": ""},
-    {"id": "P1-3", "phase": "P1", "title": "深度分析参考片 3 (b766dc1c, 338.78s): 长片叙事/光影/情感递进/音频/原创模板", "status": "PENDING", "evidence": ""},
-    {"id": "P2-1", "phase": "P2", "title": "重新评估全部视频生成技术栈(Ref2VA/FL2VA/Wan/LTX/Hunyuan/SDXL/ControlNet)并产出三类策略", "status": "PENDING", "evidence": ""},
-    {"id": "P2-2", "phase": "P2", "title": "建立可扩展本地/云端视频 Provider 抽象（不擅自调用付费 API）", "status": "PENDING", "evidence": ""},
-    {"id": "P3-1", "phase": "P3", "title": "升级 11 角色专业 AI 导演系统（编剧/导演/分镜/摄影/美术/角色/表演/提示词/剪辑/声音/质检）", "status": "PENDING", "evidence": ""},
-    {"id": "P3-2", "phase": "P3", "title": "深化影视 Skills Registry 调用链追踪与前端可视化展示", "status": "PENDING", "evidence": ""},
-    {"id": "P3-3", "phase": "P3", "title": "升级 12 层提示词继承体系与帧级真实图片检视/锁定/局部重生成对比", "status": "PENDING", "evidence": ""},
-    {"id": "P3-4", "phase": "P3", "title": "升级角色多视角资产库与场景资产库（身份/服装/表情/场景跨镜头锁定与评估）", "status": "PENDING", "evidence": ""},
-    {"id": "P4-1", "phase": "P4", "title": "恢复并增强独立「素材搜索」与「视觉参考」双入口及配乐/反向分镜模板应用", "status": "PENDING", "evidence": ""},
-    {"id": "P4-2", "phase": "P4", "title": "全面升级三大工作台（小说生视频 / AI自动剪辑 / 素材生视频）完整闭环", "status": "PENDING", "evidence": ""},
-    {"id": "P5-1", "phase": "P5", "title": "建立电影级画质提升流水线（原生优化、多镜头色彩统一、抑制闪烁振铃、真 BT.709）", "status": "PENDING", "evidence": ""},
-    {"id": "P5-2", "phase": "P5", "title": "建立自动审片与质量反馈闭环（黑帧/冻结/身份/运动/提示词一致性 -> 自动修正重生成，有界重试）", "status": "PENDING", "evidence": ""},
-    {"id": "P6-1", "phase": "P6", "title": "通过正式业务流水线生成原创都市写实剧情短片（60-90s, 1080p）", "status": "PENDING", "evidence": ""},
-    {"id": "P6-2", "phase": "P6", "title": "通过正式业务流水线生成原创二维手绘动画（45-60s, 1080p）", "status": "PENDING", "evidence": ""},
-    {"id": "P6-3", "phase": "P6", "title": "通过正式业务流水线生成原创真人文艺电影短片（90-120s, 1080p）", "status": "PENDING", "evidence": ""},
-    {"id": "P6-4", "phase": "P6", "title": "通过正式业务流水线生成高真实感自然风景成片（>=60s, 1080p）及 >=15s 增强 4K 成片", "status": "PENDING", "evidence": ""},
-    {"id": "P6-5", "phase": "P6", "title": "同种子提示词修改前后 A/B 对照与同分辨率新旧画质真实对比", "status": "PENDING", "evidence": ""},
-    {"id": "P7-1", "phase": "P7", "title": "全量自动化测试（pytest + tsc + vitest + vite build）全绿", "status": "PENDING", "evidence": ""},
-    {"id": "P7-2", "phase": "P7", "title": "8768 隔离工作台三工作台真实 Chrome 浏览器端到端验收", "status": "PENDING", "evidence": ""},
-    {"id": "P7-3", "phase": "P7", "title": "部署正式 8767 服务、生成回滚预案与最终验收报告并推送 origin/develop（保留 master 不变）", "status": "PENDING", "evidence": ""}
+    {
+      "id": "P0-1",
+      "phase": "P0",
+      "title": "审计 Git/服务/历史功能与独立审计缺陷清单",
+      "status": "VERIFIED",
+      "evidence": "audit/v11.4-independent/DEFECT_REGISTER.json + src/storyvision/api/inference_status.py (live_process_authoritative)"
+    },
+    {
+      "id": "P0-2",
+      "phase": "P0",
+      "title": "确认零 testsrc/占位假生成并建立 V12.0 持久化任务清单",
+      "status": "VERIFIED",
+      "evidence": "tests/test_v12_suite.py::test_zero_testsrc_in_production_source (0 testsrc hits) + docs/v12.0/TASKS.json"
+    },
+    {
+      "id": "P1-1",
+      "phase": "P1",
+      "title": "深度分析参考片 1 (66fc24bf, 89.65s): 反向分镜/光学/色彩/音频/VLM/原创模板",
+      "status": "VERIFIED",
+      "evidence": "docs/v12.0/references/ref1_urban_realistic_{report.md,analysis.json,storyboard.csv,contact_sheet.jpg}"
+    },
+    {
+      "id": "P1-2",
+      "phase": "P1",
+      "title": "深度分析参考片 2 (ad479c0c, 49.43s): 反向分镜/手绘线条/运动/音频/原创模板",
+      "status": "VERIFIED",
+      "evidence": "docs/v12.0/references/ref2_handdrawn_anime_{report.md,analysis.json,storyboard.csv,contact_sheet.jpg}"
+    },
+    {
+      "id": "P1-3",
+      "phase": "P1",
+      "title": "深度分析参考片 3 (b766dc1c, 338.78s): 长片叙事/光影/情感递进/音频/原创模板",
+      "status": "VERIFIED",
+      "evidence": "docs/v12.0/references/ref3_arthouse_cinema_{report.md,analysis.json,storyboard.csv,contact_sheet.jpg}"
+    },
+    {
+      "id": "P2-1",
+      "phase": "P2",
+      "title": "重新评估全部视频生成技术栈(Ref2VA/FL2VA/Wan/LTX/Hunyuan/SDXL/ControlNet)并产出三类策略",
+      "status": "VERIFIED",
+      "evidence": "docs/v12.0/MODEL_STACK_EVALUATION.md + src/storyvision/domains/video_strategies.py"
+    },
+    {
+      "id": "P2-2",
+      "phase": "P2",
+      "title": "建立可扩展本地/云端视频 Provider 抽象（不擅自调用付费 API）",
+      "status": "VERIFIED",
+      "evidence": "src/storyvision/domains/video_strategies.py (RemoteVideoProvider + decide_execution_route consent guard)"
+    },
+    {
+      "id": "P3-1",
+      "phase": "P3",
+      "title": "升级 11 角色专业 AI 导演系统（编剧/导演/分镜/摄影/美术/角色/表演/提示词/剪辑/声音/质检）",
+      "status": "VERIFIED",
+      "evidence": "src/storyvision/core/director/film_director_v12.py (11 roles, dynamic shots, non-fixed-3)"
+    },
+    {
+      "id": "P3-2",
+      "phase": "P3",
+      "title": "深化影视 Skills Registry 调用链追踪与前端可视化展示",
+      "status": "VERIFIED",
+      "evidence": "src/storyvision/skills/registry.py + Workbenches.tsx [data-testid=v12-skill-chain] verified on 8768"
+    },
+    {
+      "id": "P3-3",
+      "phase": "P3",
+      "title": "升级 12 层提示词继承体系与帧级真实图片检视/锁定/局部重生成对比",
+      "status": "VERIFIED",
+      "evidence": "src/storyvision/core/director/film_director_v12.py (12 layers) + /api/v12/frame-image + PromptInspector"
+    },
+    {
+      "id": "P3-4",
+      "phase": "P3",
+      "title": "升级角色多视角资产库与场景资产库（身份/服装/表情/场景跨镜头锁定与评估）",
+      "status": "VERIFIED",
+      "evidence": "CharacterAssetSpec/SceneAssetSpec + Workbenches.tsx multi-view character/scene/prop asset library"
+    },
+    {
+      "id": "P4-1",
+      "phase": "P4",
+      "title": "恢复并增强独立「素材搜索」与「视觉参考」双入口及配乐/反向分镜模板应用",
+      "status": "VERIFIED",
+      "evidence": "AssetSidebar.tsx independent production search (Openverse/Wikimedia) + visual ref search (Bilibili/Douyin) verified on 8768"
+    },
+    {
+      "id": "P4-2",
+      "phase": "P4",
+      "title": "全面升级三大工作台（小说生视频 / AI自动剪辑 / 素材生视频）完整闭环",
+      "status": "VERIFIED",
+      "evidence": "Workbenches.tsx + 8768 isolated E2E verified for novel/materials/production + Restart isolation"
+    },
+    {
+      "id": "P5-1",
+      "phase": "P5",
+      "title": "建立电影级画质提升流水线（原生优化、多镜头色彩统一、抑制闪烁振铃、真 BT.709）",
+      "status": "VERIFIED",
+      "evidence": "src/storyvision/domains/video_strategies.py + scripts/run_v12_production_pipeline.py exact BT.709 1080p/4K pipeline"
+    },
+    {
+      "id": "P5-2",
+      "phase": "P5",
+      "title": "建立自动审片与质量反馈闭环（黑帧/冻结/身份/运动/提示词一致性 -> 自动修正重生成，有界重试）",
+      "status": "VERIFIED",
+      "evidence": "src/storyvision/visual_quality/auto_review.py (decode/black/frozen/flow/flicker/ORB+grad ref match) + tests/test_v12_suite.py"
+    },
+    {
+      "id": "P6-1",
+      "phase": "P6",
+      "title": "通过正式业务流水线生成原创都市写实剧情短片（60-90s, 1080p）",
+      "status": "RUNNING",
+      "evidence": "artifacts/v12.0/production/v12_urban_drama/ (14/14 HD keyframes done, Ref2VA shots S01-S06 rendered, S07+ running)"
+    },
+    {
+      "id": "P6-2",
+      "phase": "P6",
+      "title": "通过正式业务流水线生成原创二维手绘动画（45-60s, 1080p）",
+      "status": "PENDING",
+      "evidence": "queued in scripts/run_v12_production_pipeline.py"
+    },
+    {
+      "id": "P6-3",
+      "phase": "P6",
+      "title": "通过正式业务流水线生成原创真人文艺电影短片（90-120s, 1080p）",
+      "status": "PENDING",
+      "evidence": "queued in scripts/run_v12_production_pipeline.py"
+    },
+    {
+      "id": "P6-4",
+      "phase": "P6",
+      "title": "通过正式业务流水线生成高真实感自然风景成片（>=60s, 1080p）及 >=15s 增强 4K 成片",
+      "status": "PENDING",
+      "evidence": "queued in scripts/run_v12_production_pipeline.py"
+    },
+    {
+      "id": "P6-5",
+      "phase": "P6",
+      "title": "同种子提示词修改前后 A/B 对照与同分辨率新旧画质真实对比",
+      "status": "PENDING",
+      "evidence": "pending completion of P6-1..P6-4"
+    },
+    {
+      "id": "P7-1",
+      "phase": "P7",
+      "title": "全量自动化测试（pytest + tsc + vitest + vite build）全绿",
+      "status": "VERIFIED",
+      "evidence": "pytest 434 passed (0 failed) + tsc --noEmit + vitest 3 passed + vite build"
+    },
+    {
+      "id": "P7-2",
+      "phase": "P7",
+      "title": "8768 隔离工作台三工作台真实 Chrome 浏览器端到端验收",
+      "status": "VERIFIED",
+      "evidence": "docs/v12.0/evidence/workbench_v12_8768_e2e.png (0 JS errors, 0 unexpected 5xx)"
+    },
+    {
+      "id": "P7-3",
+      "phase": "P7",
+      "title": "部署正式 8767 服务、生成回滚预案与最终验收报告并推送 origin/develop（保留 master 不变）",
+      "status": "IMPLEMENTED",
+      "evidence": "8767 formal service deployed & live_process_authoritative verified; awaiting P6 films before final sign-off"
+    }
   ]
 }
