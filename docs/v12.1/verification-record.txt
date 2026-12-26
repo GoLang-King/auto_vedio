@@ -1,0 +1,36 @@
+verification record
+timestamp=2026-12-26T16:59:44+08:00
+
+[pytest_full]
+command=.venv/bin/pytest -q --disable-warnings
+result=442 passed, 5 warnings
+exit_code=0
+
+[frontend_vitest]
+command=cd frontend && npm test -- --run
+result=3 passed
+exit_code=0
+
+[frontend_build]
+command=cd frontend && npm run build
+result=tsc and vite build passed
+exit_code=0
+
+[compileall]
+command=.venv/bin/python -m compileall -q src scripts tests
+result=exit 0
+exit_code=0
+
+[isolated_http]
+command=curl 8768 project-list endpoints and /api/v12/strategies
+result=HTTP 200 on all four endpoints
+exit_code=0
+
+[git_push]
+command=git push origin develop
+result=43008ba pushed
+exit_code=0
+
+artefacts
+docs/v12.1/TAKEOVER_AUDIT.md	2424	82a40853787a5b4442a9f19c09a0d5cb4465e239cab2e0d694281789710442af
+docs/v12.1/TASK_LEDGER.json	4025	e63a1e16e066f0206006a69baf8932d709e2c66cdc8c4e75767343534d130b88

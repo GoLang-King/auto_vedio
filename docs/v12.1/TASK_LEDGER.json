@@ -64,16 +64,18 @@
     "Five 15-90 second V12.1 films have not all been generated and human-reviewed.",
     "Visual acceptance remains separate from automated technical gates.",
     "MuseTalk/LatentSync/voice cloning were not enabled. No unauthorized voice cloning performed.",
-    "8768 browser revalidation and 8767 deployment remain pending after code commit."
+    "Chrome automation was unavailable in this chat, so current-code 8768 browser interaction could not be repeated. HTTP isolation smoke returned 200 for all three workbench project lists and /api/v12/strategies."
   ],
   "test_history": {
     "before_fix": "441 passed, 1 failed, 5 warnings. Failure was existing editorial expectation for waterfall ambience.",
-    "after_fix": "targeted V12.1/audio and editorial regression passed. Full suite pending."
+    "after_fix": "442 passed, 5 warnings. Frontend Vitest 3 passed. TypeScript and Vite build passed. compileall passed."
   },
   "evidence_paths": [
     "docs/v12.1/ref2va_ablation_report.json",
     "artifacts/v12.1/smoke_audio/sound_manifest.json",
     "artifacts/v12.1/experiments",
     "docs/v12.0/v120_baseline_4tier_audit.json"
-  ]
+  ],
+  "commit": "43008ba",
+  "remote": "origin/develop"
 }
