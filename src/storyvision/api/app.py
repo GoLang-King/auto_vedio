@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import json
 import os
-from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 import re
 import shutil
@@ -28,6 +27,7 @@ from pydantic import BaseModel, Field
 
 from storyvision.core.pipeline.production import ProductionOptions, produce
 from storyvision.core.taskstore import TaskStore
+from storyvision.core.resources import ResourceBusy, ResourceScheduler, host_resources
 
 STATIC = Path(__file__).parent / "static"
 ARTIFACTS = Path(os.environ.get("STORYVISION_WEB_DIR", "./artifacts/web"))
@@ -36,10 +36,29 @@ app = FastAPI(title="StoryVision", version="1.0.0")
 
 _jobs: dict[str, dict[str, Any]] = {}
 _lock = threading.Lock()
-# 4 并发工作池（参考片分析、LLM 规划与 FFmpeg 素材剪辑互不阻塞）；Tela GPU 阶段由 _gpu_lock 严格串行避免抢占 8GB 显存
-_workers = ThreadPoolExecutor(max_workers=4, thread_name_prefix="storyvision")
+# Bound CPU work and pending requests. GPU stages use the cross-process lock.
+_workers = ResourceScheduler(max_workers=2, max_pending=8)
 _io_workers = _workers
 _gpu_lock = threading.Lock()
+
+
+@app.exception_handler(ResourceBusy)
+async def resource_busy_handler(request: Request, exc: ResourceBusy):
+    return JSONResponse(status_code=429, content={"detail": str(exc)}, headers={"Retry-After": "5"})
+
+
+@app.get("/api/resources")
+def resource_status():
+    return {"host": host_resources(), "scheduler": _workers.status()}
+
+
+def _submit_job(task_id, fn, *args):
+    try:
+        return _workers.submit(fn, *args)
+    except ResourceBusy as exc:
+        with _lock:
+            _jobs[task_id].update(status="rejected", error=str(exc), updated_at=time.time())
+        raise
 
 
 @app.on_event("startup")
@@ -368,7 +387,7 @@ def create_material(body: MaterialTask) -> dict:
     (wd / "material_request.json").write_text(body.model_dump_json(), "utf-8")
     with _lock:
         _jobs[task_id] = {"status": "queued", "title": body.topic, "started_at": time.time(), "updated_at": time.time(), "phase": "排队中", "progress_pct": 5}
-    _workers.submit(_run_material, task_id, body)
+    _submit_job(task_id, _run_material, task_id, body)
     return {"task_id": task_id}
 
 
@@ -484,7 +503,7 @@ def create_task(body: CreateTask) -> dict:
     with _lock:
         _jobs[task_id] = {"status": "queued", "created": time.time(),
                           "title": body.title, "profile": body.profile}
-    _workers.submit(_run_job, task_id, body)
+    _submit_job(task_id, _run_job, task_id, body)
     return {"task_id": task_id, "workdir": str(wd)}
 
 
@@ -640,7 +659,7 @@ def create_revision(task_id: str, body: ReworkBody) -> dict:
     revision = "r" + uuid4().hex[:16]
     with _lock:
         _jobs[revision] = {"status": "queued", "title": f"{source.get('title', task_id)} · {body.shot} 修订"}
-    _workers.submit(_run_revision, task_id, revision, body)
+    _submit_job(revision, _run_revision, task_id, revision, body)
     return {"task_id": revision}
 
 
@@ -660,7 +679,7 @@ def retry(task_id: str) -> dict:
             raise HTTPException(409, "任务正在运行中，请等待当前执行完成")
         _jobs[task_id] = {**_jobs.get(task_id, {}), "status": "queued",
                           "started": time.time(), "error": ""}
-    _workers.submit(_run_job, task_id, body)
+    _submit_job(task_id, _run_job, task_id, body)
     return {"task_id": task_id, "status": "resumed"}
 
 
@@ -760,6 +779,10 @@ app.include_router(v114_router)
 app.include_router(v12_router)
 from storyvision.api.workbench_runtime import router as workbench_router
 app.include_router(workbench_router)
+from storyvision.api.workflows import router as workflow_router
+app.include_router(workflow_router)
+from storyvision.api.workbench_sound import router as workbench_sound_router
+app.include_router(workbench_sound_router)
 
 _DIST_DIR = Path(os.environ.get("STORYVISION_FRONTEND_DIST", str(STATIC / "dist")))
 if (_DIST_DIR / "assets").is_dir():

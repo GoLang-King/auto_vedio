@@ -17,7 +17,29 @@ from storyvision.core.shot_manager.shot import ShotCard, ShotRecord, ShotStatus
 from storyvision.core.shot_manager.store import Store
 
 app = typer.Typer(help="StoryVision —— 本地优先的小说短片制作工具", no_args_is_help=True)
+from storyvision.cli.workflow import app as workflow_app
+app.add_typer(workflow_app, name="workflow")
 console = Console()
+
+
+@app.command("resources")
+def resources_cmd():
+    """读取当前主机 RAM、Swap、PSI 与 GPU 资源。"""
+    from storyvision.core.resources import host_resources
+    from storyvision.visual_quality.gpu_lock import inspect_gpu
+    console.print_json(data={"host": host_resources(), "gpu": inspect_gpu().to_dict()})
+
+
+@app.command("analyze-video")
+def analyze_video_cmd(video: Path, out: Path, vision: bool = False):
+    """本地测量视频切点和动作候选，可显式调用已授权的视觉模型。"""
+    from storyvision.core.director.reference import analyze_reference
+    out.mkdir(parents=True, exist_ok=True)
+    result = analyze_reference(video, out / "frames", use_vision=vision)
+    path = out / "analysis.json"
+    path.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", "utf-8")
+    console.print_json(data={"analysis": str(path.resolve()), "frames": len(result["frames"]),
+                             "mode": result["mode"], "vision_warning": result["vision_warning"]})
 
 
 @app.command("prompt-context")

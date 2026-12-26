@@ -20,6 +20,8 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Iterator
 
+from storyvision.core.resources import check_cancelled, host_reserve_mib, wait_for_host_memory
+
 DEFAULT_GPU_LOCK_PATH = Path(
     os.environ.get(
         "STORYVISION_GPU_LOCK",
@@ -205,6 +207,7 @@ def acquire_gpu_lock(
     locked = False
     try:
         while True:
+            check_cancelled()
             try:
                 fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 locked = True
@@ -217,17 +220,25 @@ def acquire_gpu_lock(
         # 等待正式 Tela 服务无在途推理任务（不抢占其他客户端推理）
         status = inspect_gpu()
         while wait_for_tela_idle and status.tela_jobs_in_progress > 0:
+            check_cancelled()
             if time.monotonic() >= deadline:
                 raise TimeoutError("等待 Tela 常驻推理任务结束超时，已放弃抢占 GPU")
             time.sleep(poll_interval_s)
             status = inspect_gpu()
 
-        if status.available and status.free_mib < min_free_mib:
+        while status.available and status.free_mib < min_free_mib:
+            check_cancelled()
             if auto_release_services:
                 status = ensure_vram_budget(min_free_mib)
-            else:
-                time.sleep(1.5)
-                status = inspect_gpu()
+            if status.available and status.free_mib >= min_free_mib:
+                break
+            if time.monotonic() >= deadline:
+                raise TimeoutError(f"GPU 显存不足，空闲 {status.free_mib} MiB，需要 {min_free_mib} MiB")
+            time.sleep(poll_interval_s)
+            status = inspect_gpu()
+
+        wait_for_host_memory(deadline=deadline, poll_s=poll_interval_s, reserve_mib=host_reserve_mib())
+        check_cancelled()
 
         # 写入当前持锁元数据，便于双端排障观测（不替换 inode）
         meta = {

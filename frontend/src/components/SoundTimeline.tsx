@@ -1,0 +1,143 @@
+import {useEffect, useState} from "react";
+import {req} from "../api/client";
+import {action, base, isCurrent} from "../api/workbench";
+
+type Track = "dialogue" | "ambience" | "foley";
+interface SoundEvent {
+  shot_id: string;
+  take_id: string;
+  start_s: number;
+  end_s: number;
+  observation: string;
+  track: Track;
+  recipe: string;
+  speaker_id: string;
+  text: string;
+}
+interface Clip {shot_id: string; take_id: string; in_s: number; out_s?: number}
+interface Props {
+  projectId: string;
+  clips: Clip[];
+  characters: Array<{id: string; name: string}>;
+  musicId: string;
+  saveEdit: () => Promise<unknown>;
+  onAdopt: (assetId: string) => void;
+  onStatus: (message: string) => void;
+}
+const field = "bg-studio-bg border border-studio-border rounded px-2 py-1 text-xs";
+const recipes = {
+  ambience: ["wind", "rain", "water", "room", "ocean", "creek", "birds", "train", "engine", "crackle"],
+  foley: ["footsteps", "door", "gear", "paper", "bell", "glass", "breath", "heartbeat", "water", "thunder"],
+};
+const labels: Record<string, string> = {dialogue: "对白", ambience: "环境音", foley: "拟音", music: "配乐"};
+
+export function SoundTimeline({projectId, clips, characters, musicId, saveEdit, onAdopt, onStatus}: Props) {
+  const [events, setEvents] = useState<SoundEvent[]>([]);
+  const [mood, setMood] = useState("warm");
+  const [style, setStyle] = useState("realistic_cinema");
+  const [gains, setGains] = useState({dialogue_db: 0, ambience_db: -16, foley_db: -12, music_db: -14});
+  const [production, setProduction] = useState<any>(null);
+  const [tracks, setTracks] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+
+  async function refresh() {
+    const data = await req<any>(`${base(projectId)}/sound`);
+    if (!isCurrent(projectId)) return;
+    setProduction(data.production);
+    setTracks(data.tracks || {});
+    if (data.production) {
+      setEvents(data.production.observed_plan.events.map((event: SoundEvent) => ({
+        shot_id: event.shot_id, take_id: event.take_id, start_s: event.start_s, end_s: event.end_s,
+        observation: event.observation, track: event.track, recipe: event.recipe,
+        speaker_id: event.speaker_id, text: event.text,
+      })));
+    }
+  }
+  useEffect(() => {
+    setEvents([]);
+    setProduction(null);
+    setTracks({});
+    setBusy(false);
+    if (projectId) refresh().catch(error => {
+      if (isCurrent(projectId)) onStatus(String(error));
+    });
+  }, [projectId]);
+
+  function addEvent(track: Track) {
+    const clip = clips.find(item => item.take_id);
+    if (!clip) {
+      onStatus("先采用真实视频，并设置镜头入出点，再观察画面添加声音事件。");
+      return;
+    }
+    setEvents([...events, {
+      shot_id: clip.shot_id, take_id: clip.take_id, start_s: clip.in_s,
+      end_s: clip.out_s ?? clip.in_s + 1, observation: "", track,
+      recipe: track === "ambience" ? "room" : track === "foley" ? "paper" : "",
+      speaker_id: track === "dialogue" ? characters[0]?.id || "NARRATOR" : "", text: "",
+    }]);
+  }
+  function update(index: number, changes: Partial<SoundEvent>) {
+    setEvents(events.map((event, position) => position === index ? {...event, ...changes} : event));
+  }
+  async function produce() {
+    setBusy(true);
+    try {
+      await saveEdit();
+      const result = await action(projectId, "/sound", {events, mood, style, music_id: musicId, ...gains}, job => {
+        if (isCurrent(projectId)) onStatus(`声音工程 ${job.status}，正在处理实际采用时间轴`);
+      });
+      if (isCurrent(projectId)) {
+        await refresh();
+        onAdopt(result.mix_asset.id);
+        onStatus("声音工程已绑定采用镜头，可逐轨试听并导出。请复核音画时序、对白与听感。");
+      }
+    } catch (error) {
+      if (isCurrent(projectId)) onStatus(`声音制作失败 · ${String(error)}`);
+    } finally {
+      if (isCurrent(projectId)) setBusy(false);
+    }
+  }
+  return <section aria-label="画面事件声音工程" className="border border-studio-border rounded p-2 space-y-2 text-xs">
+    <b>画面事件声音工程</b>
+    <p>观察采用镜头后填写事件。起止秒为源镜头时间，混音按剪辑入出点对齐。当前口型同步未应用。</p>
+    <div className="flex flex-wrap gap-2">
+      {(["dialogue", "ambience", "foley"] as Track[]).map(track => <button key={track} className={field} onClick={() => addEvent(track)}>添加{labels[track]}事件</button>)}
+      <label>画面类型 <select aria-label="声音画面类型" className={field} value={style} onChange={event => setStyle(event.target.value)}>
+        <option value="realistic_cinema">真人电影</option><option value="handdrawn_anime">二维动画</option><option value="natural_landscape">自然风景</option>
+      </select></label>
+      <label>配乐情绪 <select aria-label="配乐情绪" className={field} value={mood} onChange={event => setMood(event.target.value)}>
+        <option value="warm">温暖明朗</option><option value="nostalgia">怀旧抒情</option><option value="lonely">克制孤独</option><option value="hope">希望开阔</option><option value="tense">悬疑紧张</option>
+      </select></label>
+    </div>
+    {events.map((event, index) => <div key={index} className="border border-studio-border rounded p-2 space-y-1" aria-label={`声音事件${index + 1}`}>
+      <div className="flex flex-wrap gap-2 items-center">
+        <b>{labels[event.track]}</b>
+        <select aria-label={`事件${index + 1}镜头版本`} className={field} value={event.take_id} onChange={change => {
+          const clip = clips.find(item => item.take_id === change.target.value);
+          if (clip) update(index, {shot_id: clip.shot_id, take_id: clip.take_id, start_s: clip.in_s, end_s: clip.out_s});
+        }}><option value="">选择采用镜头</option>{clips.filter(clip => clip.take_id).map(clip => <option key={clip.shot_id} value={clip.take_id}>{clip.shot_id} · {clip.take_id.slice(0, 8)}</option>)}</select>
+        <label>起点秒 <input aria-label={`事件${index + 1}起点秒`} className={field + " w-20"} type="number" min={0} step={0.1} value={event.start_s} onChange={change => update(index, {start_s: Number(change.target.value)})}/></label>
+        <label>终点秒 <input aria-label={`事件${index + 1}终点秒`} className={field + " w-20"} type="number" min={0} step={0.1} value={event.end_s} onChange={change => update(index, {end_s: Number(change.target.value)})}/></label>
+        {event.track === "dialogue" ? <select aria-label={`事件${index + 1}角色`} className={field} value={event.speaker_id} onChange={change => update(index, {speaker_id: change.target.value})}>
+          <option value="NARRATOR">旁白</option>{characters.map(character => <option key={character.id} value={character.id}>{character.name}</option>)}
+        </select> : <select aria-label={`事件${index + 1}声音配方`} className={field} value={event.recipe} onChange={change => update(index, {recipe: change.target.value})}>
+          {recipes[event.track].map(recipe => <option key={recipe} value={recipe}>{recipe}</option>)}
+        </select>}
+        <button className={field} onClick={() => setEvents(events.filter((_, position) => position !== index))}>删除事件</button>
+      </div>
+      <input aria-label={`事件${index + 1}画面观察`} className={field + " w-full"} placeholder="描述实际可见的动作、场景或发声依据" value={event.observation} onChange={change => update(index, {observation: change.target.value})}/>
+      {event.track === "dialogue" && <input aria-label={`事件${index + 1}对白文本`} className={field + " w-full"} placeholder="实际对白或旁白文本" value={event.text} onChange={change => update(index, {text: change.target.value})}/>}
+    </div>)}
+    <div className="flex flex-wrap gap-2">
+      {Object.entries(gains).map(([key, value]) => <label key={key}>{labels[key.replace("_db", "")]} dB <input aria-label={`${labels[key.replace("_db", "")]}增益dB`} className={field + " w-20"} type="number" min={-60} max={12} value={value} onChange={event => setGains({...gains, [key]: Number(event.target.value)})}/></label>)}
+      <button className={field} data-testid="produce-project-sound" disabled={busy || !events.length} onClick={produce}>{busy ? "声音工程处理中…" : "生成、试听并采用混音"}</button>
+    </div>
+    {production && <div className="space-y-1">
+      <div>角色声线 {JSON.stringify(production.sound_manifest.voice_map)}</div>
+      {Object.entries(tracks).filter(([track]) => track !== "subtitles").map(([track, url]) => <label key={track} className="block">{labels[track]}分轨<audio aria-label={`${labels[track]}分轨试听`} controls src={url} className="h-8 w-full"/></label>)}
+      <label className="block">完整混音<audio aria-label="完整混音试听" controls src={production.mix_asset.url} className="h-8 w-full"/></label>
+      <button className={field} onClick={() => onAdopt(production.mix_asset.id)}>采用此混音进入成片</button>
+      {tracks.subtitles && <a className={field} href={tracks.subtitles} download>下载对白字幕</a>}
+    </div>}
+  </section>;
+}

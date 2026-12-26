@@ -1,0 +1,21 @@
+project_id: v13_edit_pilot
+workflow: auto_edit
+title: 授权素材剪辑
+steps:
+  - id: sources
+    action: edit_sources
+    body:
+      asset_ids: [REPLACE_WITH_PROJECT_VIDEO_ASSET_ID]
+      topic: 雨后旅行
+      segments:
+        - asset_id: REPLACE_WITH_PROJECT_VIDEO_ASSET_ID
+          start_s: 0
+          end_s: 5
+  - id: cut
+    action: export
+    body:
+      profile: 1080p
+      enhancement: lanczos
+      music_id: REPLACE_WITH_PROJECT_AUTHORIZED_AUDIO_ASSET_ID
+      original_gain: 1
+      music_gain: 0.3

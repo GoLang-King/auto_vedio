@@ -1,0 +1,22 @@
+project_id: v13_material_pilot
+workflow: materials_to_video
+title: 参考资产原创短片
+steps:
+  - id: reference
+    action: bind
+    asset_id: REPLACE_WITH_PROJECT_IMAGE_ASSET_ID
+    body:
+      purpose: character
+      target: project
+  - id: story
+    action: plan
+    body:
+      story: 山间客栈里，年轻旅人把一张手绘地图放在窗边，抬头观察雨后渐渐显露的山脊。他收起地图，推开木门，沿石阶走向晨光中的松林。
+      target_duration_s: 15
+  - id: pictures
+    action: render_all
+    generate_assets: false
+  - id: cut
+    action: export
+    body:
+      profile: 1080p

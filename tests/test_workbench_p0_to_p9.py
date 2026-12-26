@@ -239,6 +239,12 @@ def test_reference_video_playback_duration_progress_and_trace(monkeypatch, tmp_p
     from fastapi.testclient import TestClient
     import storyvision.api.app as web_app
     import storyvision.api.studio as studio
+    from storyvision.core import resources
+    # This test exercises prompt planning and media trace. Host-pressure
+    # rejection is covered independently in test_resource_admission.py.
+    monkeypatch.setattr(resources, "host_resources", lambda: {
+        "ram_total_mib": 24000, "ram_available_mib": 6000, "pressure": {},
+    })
 
     monkeypatch.setattr(web_app, "ARTIFACTS", tmp_path)
     rid = "v0011223344556677"
@@ -393,6 +399,13 @@ def test_ten_min_duration_eta_comfy_runner_and_crawler_persistence(monkeypatch, 
     from storyvision.plugins.tts_edge import EdgeTTSBackend
     fake_mp3 = tmp_path / "cached.mp3"
     fake_mp3.write_bytes(b"0" * 3000)
+    import hashlib
+    backend = EdgeTTSBackend()
+    fake_mp3.with_suffix(".tts.json").write_text(json.dumps({
+        "request": backend.cache_request("测试台词", "zh-CN-YunjianNeural"),
+        "sha256": hashlib.sha256(fake_mp3.read_bytes()).hexdigest(),
+        "duration_s": 1.0,
+    }))
     tts_res = EdgeTTSBackend().synthesize("测试台词", fake_mp3, voice_hint="低沉男声", gender_hint="男")
     assert tts_res["cached"] is True and tts_res["voice"] == "zh-CN-YunjianNeural"
     assert "8188 离线" in sjs and 'kfSel.value="tela"' in sjs

@@ -122,7 +122,7 @@ def make_plan(story: str, *, workdir: Path, title: str, brief: str,
         style["target_duration_s"] = round(want, 1)
         extra_dur = (
             f"用户设定目标成片总时长约 {round(want, 1)} 秒（约 {desired_shots} 个镜头，每镜 4.0–7.5 秒）。"
-            "每镜必须配齐与本镜时长匹配的连贯生动中文旁白或对白（约 4 字/秒），杜绝大段沉默空白。"
+            "根据原文和画面叙事需要安排对白、旁白、环境声和有意留白。对白窗口应容纳完整语句，避免复述画面。"
         )
         if compact_shots:
             desired_shots = max_allowed = compact_shots

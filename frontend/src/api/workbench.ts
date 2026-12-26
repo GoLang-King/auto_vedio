@@ -15,7 +15,7 @@ export async function ensureProject(){
 export const isCurrent=(pid:string)=>useWorkbenchStore.getState().activeProjectId===pid;
 export async function waitJob(job:Job,onProgress?:(job:Job)=>void):Promise<any>{
   let current=job;
-  while(["queued","running"].includes(current.status)){
+  while(["queued","waiting_resources","running"].includes(current.status)){
     onProgress?.(current);
     await new Promise(r=>setTimeout(r,1800));
     current=await req<Job>(`${base(job.project_id)}/jobs/${job.job_id}`);

@@ -261,7 +261,7 @@ def test_prompt_engine_12_layers_and_frame_inspection(tmp_path: Path):
 
     f0 = eng.inspect_frame("proj_landscape_01", 0)
     assert f0["shot_id"] == "S01"
-    assert f0["compiled_request"]["control_mode"] == "shot_text_conditioning_only"
+    assert f0["compiled_request"]["control_mode"] == "shot_level_native"
 
     f130 = eng.inspect_frame("proj_landscape_01", 130)
     assert f130["shot_id"] == "S02"

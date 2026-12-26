@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import hashlib
+from concurrent.futures import CancelledError
+from contextlib import contextmanager
 import http.client
 import ipaddress
 import json
@@ -25,10 +27,24 @@ from pydantic import BaseModel, Field
 from typing import Literal
 
 from storyvision.prompts.engine import get_prompt_engine
+from storyvision.core.resources import (
+    cancellation_scope, check_cancelled, host_reserve_mib, wait_for_host_memory,
+)
 
 router = APIRouter(prefix="/api/workbench", tags=["workbench"])
 _lock = threading.RLock()
 _job_context = threading.local()
+
+
+@contextmanager
+def inline_jobs():
+    """Run dependent workflow stages in the current bounded worker slot."""
+    previous = getattr(_job_context, "inline", False)
+    _job_context.inline = True
+    try:
+        yield
+    finally:
+        _job_context.inline = previous
 
 
 def project_dir(project_id: str) -> Path:
@@ -55,15 +71,44 @@ def digest(path: Path) -> str:
 
 
 def command(args: list[str], timeout=300) -> str:
+    check_cancelled()
+    args = list(args)
+    if Path(args[0]).name == "ffmpeg":
+        args[1:1] = ["-threads", "2", "-filter_threads", "2", "-filter_complex_threads", "2"]
+        args[-1:-1] = ["-threads", "2"]
     started = time.time()
-    p = subprocess.run(args, capture_output=True, text=True, timeout=timeout)
-    if (log := getattr(_job_context, "commands", None)) is not None:
-        with log.open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps({"command": args, "stdout": p.stdout, "stderr": p.stderr,
-                                     "exit_code": p.returncode, "elapsed_s": time.time()-started}, ensure_ascii=False) + "\n")
+    error = None
+    with subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as p:
+        try:
+            while True:
+                check_cancelled()
+                remaining = timeout - (time.time() - started)
+                if remaining <= 0:
+                    raise subprocess.TimeoutExpired(args, timeout)
+                try:
+                    stdout, stderr = p.communicate(timeout=min(.25, remaining))
+                    break
+                except subprocess.TimeoutExpired:
+                    continue
+        except BaseException as exc:
+            error = exc
+            p.terminate()
+            try:
+                stdout, stderr = p.communicate(timeout=3)
+            except subprocess.TimeoutExpired:
+                p.kill()
+                stdout, stderr = p.communicate()
+        finally:
+            if (log := getattr(_job_context, "commands", None)) is not None:
+                with log.open("a", encoding="utf-8") as handle:
+                    handle.write(json.dumps({"command": args, "stdout": stdout, "stderr": stderr,
+                        "exit_code": p.returncode, "elapsed_s": time.time()-started,
+                        "interruption": str(error) if error else None}, ensure_ascii=False) + "\n")
+    if error:
+        raise error
     if p.returncode:
-        raise ValueError(f"{args[0]} exit={p.returncode}: {p.stderr[-2500:]}")
-    return p.stdout
+        raise ValueError(f"{args[0]} exit={p.returncode}: {stderr[-2500:]}")
+    return stdout
 
 
 def probe(path: Path) -> dict:
@@ -131,19 +176,45 @@ def new_job(pid: str, kind: str, fn, *args):
     save(path, info)
 
     def run():
+        previous_log = getattr(_job_context, "commands", None)
         try:
             _job_context.commands = path.with_suffix(".commands.jsonl")
-            info.update(status="running", started_at=time.time())
-            save(path, info)
-            result = fn(*args)
-            info.update(status="completed", result=result)
+            with cancellation_scope(lambda: read(path, {}).get("cancel_requested", False)):
+                with _lock:
+                    current = read(path, {})
+                    if current.get("cancel_requested"):
+                        raise CancelledError("任务开始前已取消")
+                    info.update(status="waiting_resources")
+                    save(path, {**current, **info})
+                wait_for_host_memory(deadline=time.monotonic() + _workers.wait_timeout_s,
+                                     reserve_mib=host_reserve_mib())
+                info.update(status="running", started_at=time.time())
+                with _lock:
+                    current = read(path, {})
+                    if current.get("cancel_requested"):
+                        raise CancelledError("任务开始前已取消")
+                    save(path, {**current, **info})
+                result = fn(*args)
+                check_cancelled()
+                info.update(status="completed", result=result)
+        except CancelledError as exc:
+            info.update(status="cancelled", error=str(exc))
         except Exception as exc:
             info.update(status="failed", error=str(exc)[:4000])
         finally:
             info["finished_at"] = time.time()
-            save(path, info)
-            _job_context.commands = None
-    _workers.submit(run)
+            with _lock:
+                save(path, {**read(path, {}), **info})
+            _job_context.commands = previous_log
+    try:
+        if getattr(_job_context, "inline", False):
+            run()
+        else:
+            _workers.submit(run)
+    except Exception as exc:
+        info.update(status="rejected", error=str(exc), finished_at=time.time())
+        save(path, info)
+        raise
     return info
 
 
@@ -154,12 +225,23 @@ def job_status(pid: str, jid: str):
     info = read(project_dir(pid) / "jobs" / (jid + ".json"))
     if not info:
         raise HTTPException(404, "任务不存在")
-    if info["status"] in {"running", "queued"} and info["owner"] != os.getpid():
+    if info["status"] in {"running", "queued", "waiting_resources"} and info["owner"] != os.getpid():
         try:
             os.kill(info["owner"], 0)
         except ProcessLookupError:
             info.update(status="interrupted", error="工作进程曾重启。请检查已保存的模型请求和远端任务后重新提交。")
     return info
+
+
+@router.post("/{pid}/jobs/{jid}/cancel")
+def cancel_job(pid: str, jid: str):
+    with _lock:
+        info = job_status(pid, jid)
+        if info["status"] in {"queued", "waiting_resources", "running"}:
+            info.update(cancel_requested=True, cancel_requested_at=time.time(),
+                        cancellation_policy="Workbench CPU encoders stop promptly. Other stages and active model inference stop at the next safe boundary.")
+            save(project_dir(pid) / "jobs" / (jid + ".json"), info)
+        return info
 
 
 class DirectorBody(BaseModel):
@@ -442,6 +524,7 @@ def render(pid: str, sid: str, kind: str, shot: dict, version: int):
                         "checkpoint_requested": REF2VA_CHECKPOINT, "created_at": time.time(), "status": "prepared"}
     save(root / (ident + ".request.json"), request_manifest)
     with acquire_gpu_lock(owner=f"workbench:{pid}:{sid}", timeout_s=3600):
+        check_cancelled()
         if kind == "keyframe":
             backend = TelaImageBackend(checkpoint=REF2VA_CHECKPOINT)
             result = backend.generate(ImageRequest(prompt=shot.get("image_prompt") or shot["shot_prompt"], label=ident,
@@ -467,6 +550,7 @@ def render(pid: str, sid: str, kind: str, shot: dict, version: int):
                 raise ValueError(result.error or "视频推理没有返回产物")
             out = result.output
             quality = validate_video(out, shot["duration_s"] - .1)
+    check_cancelled()
     item = {"take_id": ident, "shot_id": sid, "kind": kind, "file": out.name, "prompt_version": version,
             "request": ident + ".request.json", "quality": quality, "provider": "tela_http", "provider_meta": result.meta,
             "url": f"/api/workbench/{pid}/media/{out.name}", "created_at": time.time()}
@@ -548,6 +632,7 @@ class ExportBody(BaseModel):
     clips: list[ClipEdit] | None = Field(default=None, max_length=180)
     profile: Literal["preview", "1080p", "1440p", "2160p_enhanced"] = "1080p"
     music_id: str = ""
+    sound_mix_id: str = ""
     music_in_s: float = Field(default=0, ge=0)
     music_out_s: float | None = Field(default=None, gt=0)
     music_start_s: float = Field(default=0, ge=0)
@@ -649,6 +734,7 @@ def export_clips(pid, body, clips):
               "resolution_trace": {"sources": [x["native_size"] for x in trace], "normalized": [native_w,native_h], "output": [width,height], "method": "AI enhancement" if enhancement else "Lanczos resampling"}}
     save(master.with_suffix(".quality.json"), report)
     # The stable download path is updated only after all integrity checks pass.
+    check_cancelled()
     shutil.copyfile(master, root / f"{pid}_master.mp4")
     save(root / "master-selection.json", {"file": master.name, "sha256": quality["sha256"]})
     return {"preview_url": f"/api/workbench/{pid}/media/{master.name}", "download_url": f"/api/workbench/{pid}/media/{master.name}",
@@ -682,6 +768,20 @@ def enqueue_export(pid: str, body: ExportBody):
         if not src.is_file() or digest(src) != take["quality"]["sha256"]:
             raise HTTPException(409, "采用镜头文件缺失或完整性已改变")
         clips.append((edit, take, src))
+    if body.sound_mix_id:
+        sound = read(root / "sound-selection.json", {})
+        if body.sound_mix_id not in {"selected", sound.get("asset_id")} or not sound.get("asset_id"):
+            raise HTTPException(409, "声音工程混音版本不存在")
+        actual_edit = [{"shot_id": edit.shot_id, "take_id": edit.take_id, "in_s": edit.in_s,
+                        "out_s": edit.out_s if edit.out_s is not None else take["quality"]["duration_s"]}
+                       for edit, take, _ in clips]
+        if sound.get("edit_clips") != actual_edit:
+            raise HTTPException(409, "声音工程对应的采用镜头或入出点已变化，需要重新对齐声音事件")
+        if body.music_id and body.music_id != sound["asset_id"]:
+            raise HTTPException(409, "请在声音工程中调整配乐后重新混音")
+        body = body.model_copy(update={"music_id": sound["asset_id"], "music_gain": 1., "original_gain": 0.,
+                                      "music_in_s": 0., "music_out_s": None, "music_start_s": 0.,
+                                      "fade_in_s": 0., "fade_out_s": 0.})
     save(root / "edit.json", body.model_dump())
     return new_job(pid, "export", export_clips, pid, body, clips)
 
@@ -759,11 +859,12 @@ def visual_asset(pid: str, body: VisualAssetBody):
     pool = bible.get({"character": "characters", "scene": "scenes", "prop": "props"}[body.kind], [])
     if not any(x["id"] == body.asset_id for x in pool):
         raise HTTPException(404, "导演资产不存在")
-    designs = tl["state"]["layers"].get("2_director_plan", {}).get("design", {}) or {}
-    specs = bible.get("shots", [])
-    related = next((s for s in specs if body.asset_id in s.get("characters", []) + s.get("props", []) + [s.get("scene_id")]), {})
-    design = designs.get(related.get("shot_id"), {})
-    style = "\n".join(str(design.get(k) or "") for k in ("render", "grade"))
+    # Shot rendering descriptions also contain actors, props and actions.
+    # Asset development inherits the global medium and palette, keeping an
+    # empty location reference free of another shot's foreground subject.
+    style_bible = bible.get("style") or {}
+    style = ("\n".join(str(style_bible.get(key) or "") for key in ("texture", "palette"))
+             if isinstance(style_bible, dict) else str(style_bible))
     width, height = {"character": (480,864), "scene": (864,480), "prop": (640,640)}[body.kind]
     shot = {"shot_id": body.asset_id, "image_prompt": body.prompt + f"\nView: {body.view}. A single {body.kind} visual development reference image, preserve the director's visual medium and materials.\n{style}",
             "shot_prompt": body.prompt, "duration_s": 3, "model_params": {"engine": "ref2va", "seed": body.seed, "width": width, "height": height}}

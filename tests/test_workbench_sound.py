@@ -1,0 +1,80 @@
+"""Sound events must refer to the actual selected take and edit interval."""
+import pytest
+
+from storyvision.api import workbench_runtime as workbench
+from storyvision.api.workbench_sound import SoundDirector, SoundProductionBody
+
+
+@pytest.fixture
+def selected_video(tmp_path, monkeypatch):
+    monkeypatch.setattr(workbench, "project_dir", lambda pid: tmp_path / pid)
+    root = tmp_path / "sound_project"
+    root.mkdir()
+    source = root / "selected.mp4"
+    source.write_bytes(b"offline metadata fixture, never exported as production media")
+    workbench.save(root / "takes.json", [{"take_id": "selected", "shot_id": "S1", "kind": "video",
+        "file": source.name, "quality": {"sha256": workbench.digest(source)}}])
+    workbench.save(root / "edit.json", {"clips": [{"take_id": "selected", "shot_id": "S1", "in_s": 1., "out_s": 4.}]})
+    monkeypatch.setattr(workbench, "validate_video", lambda path: {"duration_s": 5.})
+    return source
+
+
+def event(**changes):
+    return {"shot_id": "S1", "take_id": "selected", "start_s": 1.5, "end_s": 2.,
+            "observation": "操作者在采用片段中观察到关门动作", "track": "foley", "recipe": "door", **changes}
+
+
+def test_sound_director_maps_source_event_to_output(selected_video):
+    body = SoundProductionBody(events=[event()])
+    plan = SoundDirector().plan("sound_project", body)
+    assert plan["total_duration_s"] == 3
+    assert plan["events"][0]["output_start_s"] == .5
+    assert plan["events"][0]["source_sha256"] == workbench.digest(selected_video)
+    assert plan["lipsync"] == "not_applied"
+    assert plan["automatic_event_understanding"] == "not_run"
+
+
+@pytest.mark.parametrize("changes", [
+    {"take_id": "another_project"}, {"shot_id": "S2"}, {"start_s": .5}, {"end_s": 4.5},
+    {"recipe": "unknown_recipe"}, {"track": "dialogue", "text": "", "speaker_id": ""},
+])
+def test_sound_director_rejects_unbound_or_unobserved_events(selected_video, changes):
+    with pytest.raises(ValueError):
+        SoundDirector().plan("sound_project", SoundProductionBody(events=[event(**changes)]))
+
+
+def test_sound_director_rejects_changed_source(selected_video):
+    selected_video.write_bytes(b"changed source")
+    with pytest.raises(ValueError, match="完整性"):
+        SoundDirector().plan("sound_project", SoundProductionBody(events=[event()]))
+
+
+def test_director_voice_descriptions_resolve_to_tts_voice_ids():
+    from storyvision.core.audio.sound_studio_v12 import lock_character_voices
+    from storyvision.plugins.tts_edge import ZH_VOICES
+    voices = lock_character_voices([
+        {"character_id": "C1", "gender": "男", "voice": "低沉偏轻，语速慢"},
+        {"character_id": "C2", "gender": "女", "voice": "清亮细软，话语少"},
+        {"character_id": "C3", "voice": "zh-CN-liaoning-XiaobeiNeural"},
+    ])
+    assert voices["C1"] in ZH_VOICES.values()
+    assert voices["C2"] in ZH_VOICES.values()
+    assert voices["C1"] != voices["C2"]
+    assert voices["C3"] == "zh-CN-liaoning-XiaobeiNeural"
+
+
+def test_sound_stems_reject_modified_or_outside_files(tmp_path, monkeypatch):
+    from fastapi import HTTPException
+
+    from storyvision.api import workbench_sound
+    root = tmp_path / "project"
+    root.mkdir()
+    outside = tmp_path / "private.wav"
+    outside.write_bytes(b"outside project")
+    monkeypatch.setattr(workbench, "project_dir", lambda pid: root)
+    monkeypatch.setattr(workbench_sound, "read_sound", lambda pid: {"production": {"sound_files": {
+        "dialogue": {"file": "../private.wav", "sha256": workbench.digest(outside)},
+    }}})
+    with pytest.raises(HTTPException) as rejected:
+        workbench_sound.sound_stem("project", "dialogue")
+    assert rejected.value.status_code == 409

@@ -17,8 +17,8 @@
 诚实声明：
 - 当前本地视频生成模型（Tela / MiniMax H3 Ref2VA）原生接受镜头级提示词 + 参考图/首尾帧条件，
   不支持模型内部逐帧文本注入；
-- 本引擎对用户编辑的单帧画面规划与时间区间，通过“时序锚点编译 + 关键帧条件 + 分段重生成”
-  真实写入下游推理请求，并在每条记录中显式标注 `control_mode`，绝不伪造“原生逐帧控制”。
+- 本引擎对用户编辑的单帧画面规划与时间区间，通过时序锚点编译写入整镜文本条件，
+  镜头采用关键帧作为首帧条件并以整镜为单位重新生成，并在每条记录中显式标注 `control_mode`，绝不伪造“原生逐帧控制”。
 """
 
 from __future__ import annotations
@@ -194,6 +194,10 @@ class PromptEngine:
                     "is_keyframe": True,
                 },
             }
+            for interval in intervals:
+                interval["source"] = "editor_scaffold"
+            for frame_plan in frame_overrides.values():
+                frame_plan["source"] = "editor_scaffold"
             shot_obj: dict[str, Any] = {
                 "shot_id": shot_id,
                 "start_frame": cursor_frame,
@@ -266,8 +270,9 @@ class PromptEngine:
     def compile_shot_request(self, shot: dict[str, Any]) -> CompiledInferenceRequest:
         """把镜头提示词 + 时间区间 + 逐帧画面规划编译成模型真实可用的推理请求。"""
         base_prompt = str(shot.get("shot_prompt") or "").strip()
-        intervals = list(shot.get("intervals") or [])
-        frame_plans = dict(shot.get("frame_plans") or {})
+        intervals = [row for row in shot.get("intervals", []) if row.get("source") != "editor_scaffold"]
+        frame_plans = {key: row for key, row in (shot.get("frame_plans") or {}).items()
+                       if row.get("source") != "editor_scaffold"}
         interval_clauses = [
             f"[{iv.get('start_s', 0)}s-{iv.get('end_s', 0)}s] {iv.get('prompt', '').strip()}"
             for iv in intervals if str(iv.get("prompt") or "").strip()
@@ -428,6 +433,7 @@ class PromptEngine:
                     "frame_index": frame_index,
                     "timecode": frame_to_timecode(frame_index, fps),
                     "description": description.strip(),
+                    "source": "user_edit",
                     "is_keyframe": is_keyframe,
                 }
                 shot["compiled_request"] = self.compile_shot_request(shot).to_dict()
@@ -452,6 +458,7 @@ class PromptEngine:
                 for iv in intervals:
                     if abs(float(iv["start_s"]) - start_s) < 0.05 and abs(float(iv["end_s"]) - end_s) < 0.05:
                         iv["prompt"] = prompt.strip()
+                        iv["source"] = "user_edit"
                         replaced = True
                         break
                 if not replaced:

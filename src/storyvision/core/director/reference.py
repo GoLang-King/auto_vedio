@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import os
 import re
@@ -28,7 +29,12 @@ class VisualReading(BaseModel):
 
 
 def _run(args, timeout=45):
+    from storyvision.core.resources import check_cancelled
+    check_cancelled()
+    if args[0] == "ffmpeg":
+        args = [args[0], "-filter_threads", "2", "-filter_complex_threads", "2", *args[1:]]
     result = subprocess.run(args, capture_output=True, timeout=timeout)
+    check_cancelled()
     if result.returncode:
         raise ValueError("参考视频读取失败，建议导出普通 MP4 后重新上传")
     return result
@@ -52,6 +58,7 @@ def analyze_reference(source: Path, frames_dir: Path, *, use_vision=False) -> di
     if not streams or not 1 <= duration <= MAX_REFERENCE_SECONDS:
         raise ValueError(f"参考片需包含可解码的视频，时长 1 秒至 {MAX_REFERENCE_SECONDS // 60} 分钟")
     width, height = streams[0]["width"], streams[0]["height"]
+    stream_start_s = float(streams[0].get("start_time") or 0)
     if not (16 <= width <= 4096 and 16 <= height <= 4096):
         raise ValueError("参考片分辨率超出范围")
     allowed = set(meta["format"].get("format_name", "").split(","))
@@ -60,16 +67,36 @@ def analyze_reference(source: Path, frames_dir: Path, *, use_vision=False) -> di
     frames_dir.mkdir(exist_ok=True)
     input_args = ["-protocol_whitelist", "file,pipe", "-threads", "2", "-f", demux, "-i", str(source),
                   "-map", "0:v:0", "-an", "-sn", "-dn"]
-    times = [round(duration * (i + .5) / 12, 3) for i in range(12)]
+    scan = duration
+    result = _run(["ffmpeg", "-v", "info", "-nostdin", *input_args, "-t", str(scan),
+                   "-vf", "scale=160:-2,fps=6,select='gt(scene,0.30)',showinfo",
+                   "-f", "null", "-"], timeout=75 + round(scan / 3))
+    hits = [float(m) for m in re.findall(rb"pts_time:([0-9.]+)", result.stderr) if float(m) < scan]
+    cuts: list[float] = []
+    for x in hits:
+        if .25 <= x <= scan - .25 and (not cuts or x - cuts[-1] >= .25):
+            cuts.append(x)
+    boundaries = [0., *cuts, scan]
+    intervals = [round(b-a, 3) for a, b in zip(boundaries, boundaries[1:])]
+    from storyvision.core.director.temporal import scan_motion, sampling_plan
+    motion = scan_motion(source, duration, cuts, demux)
+    plan = sampling_plan(duration, cuts, motion)
+    times = plan["times_s"]
     frames, pixels = [], []
     for i, stamp in enumerate(times, 1):
         path = frames_dir / f"{i:02}.jpg"
-        _run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-ss", str(stamp), *input_args,
-              "-frames:v", "1", "-vf", "scale=448:448:force_original_aspect_ratio=decrease",
+        path.unlink(missing_ok=True)
+        extraction = _run(["ffmpeg", "-v", "info", "-nostdin", "-y", "-copyts", "-ss", str(stamp), *input_args,
+              "-frames:v", "1", "-vf", "scale=448:448:force_original_aspect_ratio=decrease,showinfo",
               "-threads", "1", str(path)])
         if not path.is_file():
             continue
-        frames.append({"file": path.name, "seconds": stamp})
+        pts = re.search(rb"pts_time:([-0-9.]+)", extraction.stderr)
+        if not pts:
+            raise ValueError("参考帧缺少实际解码 PTS")
+        source_pts = float(pts.group(1))
+        frames.append({"file": path.name, "seconds": round(source_pts-stream_start_s, 6),
+                       "requested_seconds": stamp, "source_pts_s": source_pts})
         small = _run(["ffmpeg", "-v", "error", "-i", str(path), "-vf", "crop=iw*0.80:ih*0.80,scale=48:48",
                       "-pix_fmt", "rgb24", "-threads", "1", "-f", "rawvideo", "pipe:1"]).stdout
         pixels.append(np.frombuffer(small, dtype=np.uint8).reshape(-1, 3))
@@ -83,17 +110,6 @@ def analyze_reference(source: Path, frames_dir: Path, *, use_vision=False) -> di
         rgb = np.median(all_rgb[mask], axis=0)
         tone[label] = "#" + "".join(f"{round(float(c)):02x}" for c in rgb)
     spread = float(np.mean(np.ptp(all_rgb, axis=1)) / 255)
-    scan = duration
-    result = _run(["ffmpeg", "-v", "info", "-nostdin", *input_args, "-t", str(scan),
-                   "-vf", "scale=160:-2,fps=6,select='gt(scene,0.30)',showinfo",
-                   "-f", "null", "-"], timeout=75 + round(scan / 3))
-    hits = [float(m) for m in re.findall(rb"pts_time:([0-9.]+)", result.stderr) if float(m) < scan]
-    cuts: list[float] = []
-    for x in hits:
-        if .25 <= x <= scan - .25 and (not cuts or x - cuts[-1] >= .25):
-            cuts.append(x)
-    boundaries = [0., *cuts, scan]
-    intervals = [round(b-a, 3) for a, b in zip(boundaries, boundaries[1:])]
     analysis = {
         "mode": "measured", "duration": duration, "width": width, "height": height, "frames": frames,
         "palette": tone, "luma_10_50_90": [round(float(x)/255, 3) for x in (p10, p50, p90)],
@@ -101,6 +117,9 @@ def analyze_reference(source: Path, frames_dir: Path, *, use_vision=False) -> di
         "cut_candidates_s": cuts, "shot_intervals_s": intervals,
         "median_shot_seconds": statistics.median(intervals) if intervals else None,
         "visual": None, "vision_warning": "",
+        "temporal_sampling": plan, "motion_measurements": motion,
+        "decoded_frame_count": len(frames), "stream_start_s": stream_start_s,
+        "audio_understanding": {"status": "unavailable", "reason": "ASR and audio semantics have not run"},
     }
     if use_vision:
         try:
@@ -129,15 +148,46 @@ def vlm_settings(config_path=None) -> dict:
 
 
 def _read_visual(path: Path, frames: list) -> tuple[dict, dict]:
+    """Persist chronological segment memory without discarding late frames."""
+    if not frames:
+        raise ValueError("缺少可分析的参考帧")
+    ordered = sorted(frames, key=lambda row: row["seconds"])
+    segments = []
+    usages = []
+    for offset in range(0, len(ordered), 8):
+        batch = ordered[offset:offset + 8]
+        visual, usage = _read_visual_batch(path, batch)
+        segments.append({"start_s": batch[0]["seconds"], "end_s": batch[-1]["seconds"],
+                         "frames": batch, "visual": visual})
+        usages.append(usage)
+    # Existing consumers keep their nine visual fields. All segment readings
+    # remain available as bounded memory for a later director request.
+    merged = {}
+    properties = VisualReading.model_json_schema()["properties"]
+    for key in VisualReading.model_fields:
+        readings = dict.fromkeys(segment["visual"][key] for segment in segments)
+        merged[key] = "\n".join(readings)[:properties[key]["maxLength"]]
+    merged["temporal_segments"] = segments
+    usage = {"frames_analyzed": sum(row["frames_analyzed"] for row in usages),
+             "batches": usages, "input_type": "chronological timestamped images", "audio_sent": False}
+    return merged, usage
+
+
+def _read_visual_batch(path: Path, frames: list) -> tuple[dict, dict]:
     from storyvision.core.models.llm import _chat, _extract_json
+    from storyvision.core.director.temporal import media_endpoint
 
     cfg = vlm_settings()
     base, model, api_key = cfg["base_url"], cfg["model"], cfg["api_key"]
     if not base or not model:
         raise ValueError("未配置视觉模型（STORYVISION_VLM_BASE_URL / storyvision.yaml vlm）")
+    endpoint = media_endpoint(base)
+    if endpoint["remote"] and os.getenv("STORYVISION_ALLOW_REMOTE_MEDIA") != "1":
+        raise ValueError("视觉模型连接远端 relay，私有媒体上传尚未授权。请配置本机视觉模型或明确授权该远端。")
+    if not frames:
+        raise ValueError("缺少可分析的参考帧")
     keys = ", ".join(VisualReading.model_fields)
-    # 均匀选取最多 10 张代表帧（覆盖片头、铺垫、中段、高潮与收尾），兼顾逐帧细节与推理速度
-    chosen = frames if len(frames) <= 10 else [frames[round(i * (len(frames) - 1) / 9)] for i in range(10)]
+    chosen = frames
     stamps_text = "、".join(f"第{idx}帧({row['seconds']}s)" for idx, row in enumerate(chosen, 1))
     content = [{
         "type": "text",
@@ -166,16 +216,30 @@ def _read_visual(path: Path, frames: list) -> tuple[dict, dict]:
         content.append({"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{data}"}})
         sent_frames += 1
     usage = {}
-    raw = _chat(
-        [{"role": "user", "content": content}],
-        model=model, base_url=base, api_key=api_key,
-        max_tokens=3000, temperature=0.2, json_mode=True, usage_out=usage,
-    )
-    usage["frames_analyzed"] = sent_frames
-    parsed = _extract_json(raw)
-    # Missing evidence is an analysis failure. Never fill unknown observations
-    # with generic descriptions that appear to have come from the reference.
-    return VisualReading.model_validate(parsed).model_dump(), usage
+    trace = {"model": model, "endpoint": endpoint, "input_type": "image_url", "audio_sent": False,
+             "prompt": content[0]["text"], "frames": [
+                 {**row, "sha256": hashlib.sha256((path / row["file"]).read_bytes()).hexdigest()}
+                 for row in chosen], "status": "prepared"}
+    trace_path = path / f"vision-{chosen[0]['seconds']:.3f}-{chosen[-1]['seconds']:.3f}.json"
+    trace_path.write_text(json.dumps(trace, ensure_ascii=False, indent=2), "utf-8")
+    trace["parameters"] = {"max_tokens": 3000, "temperature": .2, "json_mode": True}
+    try:
+        raw = _chat(
+            [{"role": "user", "content": content}],
+            model=model, base_url=base, api_key=api_key,
+            max_tokens=3000, temperature=0.2, json_mode=True, usage_out=usage,
+        )
+        usage["frames_analyzed"] = sent_frames
+        usage["endpoint"] = endpoint
+        parsed = _extract_json(raw)
+        visual = VisualReading.model_validate(parsed).model_dump()
+    except Exception as exc:
+        trace.update(status="failed", error=str(exc))
+        trace_path.write_text(json.dumps(trace, ensure_ascii=False, indent=2), "utf-8")
+        raise
+    trace.update(status="completed", response=visual, usage=usage)
+    trace_path.write_text(json.dumps(trace, ensure_ascii=False, indent=2), "utf-8")
+    return visual, usage
 
 
 

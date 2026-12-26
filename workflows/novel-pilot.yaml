@@ -1,0 +1,18 @@
+project_id: v13_novel_pilot
+workflow: novel
+title: 雨后归途
+steps:
+  - id: story
+    action: plan
+    body:
+      title: 雨后归途
+      story: 雨刚停，年轻的钟表修理师阿宁走到巷口，发现小女孩把淋湿的纸风车放在长椅上。阿宁取出工具修好松动的转轴，把风车交还给女孩。女孩试着轻吹，风车缓缓转动，两人望向云缝里的夕光。
+      target_duration_s: 18
+      aspect: '16:9'
+  - id: pictures
+    action: render_all
+  - id: cut
+    action: export
+    body:
+      profile: 1080p
+      enhancement: ai

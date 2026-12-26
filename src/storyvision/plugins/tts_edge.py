@@ -6,10 +6,14 @@
 from __future__ import annotations
 
 import asyncio
+import fcntl
+import hashlib
+import json
 import os
 import re
 import subprocess
 import time
+from uuid import uuid4
 from pathlib import Path
 
 from storyvision.plugins import registry
@@ -84,9 +88,26 @@ class EdgeTTSBackend:
         """合成一段语音到 out_path（mp3），返回元信息。"""
         out_path.parent.mkdir(parents=True, exist_ok=True)
         voice = voice or pick_voice(voice_hint, gender_hint)
-        if out_path.exists() and out_path.stat().st_size > 2000:
-            return {"path": str(out_path), "cached": True, "voice": voice}
+        with out_path.with_suffix(".tts.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            return self._synthesize(text, out_path, voice)
+
+    def cache_request(self, text: str, voice: str) -> dict:
+        return {"text": text, "voice": voice, "rate": self.rate, "volume": self.volume, "pitch": self.pitch}
+
+    def _synthesize(self, text: str, out_path: Path, voice: str) -> dict:
+        request = self.cache_request(text, voice)
+        metadata = out_path.with_suffix(".tts.json")
+        if out_path.exists() and metadata.exists():
+            try:
+                cached = json.loads(metadata.read_text("utf-8"))
+                digest = hashlib.sha256(out_path.read_bytes()).hexdigest()
+                if cached.get("request") == request and cached.get("sha256") == digest and out_path.stat().st_size > 2000:
+                    return {"path": str(out_path), "cached": True, "voice": voice}
+            except (OSError, ValueError):
+                pass
         t0 = time.monotonic()
+        temporary = out_path.with_name(f".{out_path.stem}-{uuid4().hex}.mp3")
         try:
             import edge_tts
 
@@ -94,19 +115,30 @@ class EdgeTTSBackend:
                 comm = edge_tts.Communicate(
                     text, voice, rate=self.rate, volume=self.volume, pitch=self.pitch,
                 )
-                await comm.save(str(out_path))
+                await comm.save(str(temporary))
 
             asyncio.run(_run())
         except Exception as e:  # 网络/服务不可用 → 明确报错，不静默
+            temporary.unlink(missing_ok=True)
             return {"path": None, "error": f"{type(e).__name__}: {e}", "voice": voice}
 
-        if not out_path.exists() or out_path.stat().st_size < 1000:
+        if not temporary.exists() or temporary.stat().st_size < 1000:
+            temporary.unlink(missing_ok=True)
             return {"path": None, "error": "产物为空", "voice": voice}
+        duration = probe_duration(temporary)
+        if duration <= 0:
+            temporary.unlink(missing_ok=True)
+            return {"path": None, "error": "语音产物无法解码", "voice": voice}
+        temporary.replace(out_path)
+        data = {"request": request, "sha256": hashlib.sha256(out_path.read_bytes()).hexdigest(), "duration_s": duration}
+        pending = metadata.with_suffix(".part")
+        pending.write_text(json.dumps(data, ensure_ascii=False, indent=2), "utf-8")
+        pending.replace(metadata)
         return {
             "path": str(out_path),
             "voice": voice,
             "elapsed_s": round(time.monotonic() - t0, 2),
-            "duration_s": probe_duration(out_path),
+            "duration_s": duration,
         }
 
 

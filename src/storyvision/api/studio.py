@@ -24,6 +24,17 @@ def _save(path: Path, data: dict) -> None:
     tmp.replace(path)
 
 
+def _submit(state_path: Path, fn, *args):
+    from storyvision.api.app import _workers
+    from storyvision.core.resources import ResourceBusy
+    try:
+        return _workers.submit(fn, *args)
+    except ResourceBusy as exc:
+        state = json.loads(state_path.read_text("utf-8")) if state_path.is_file() else {}
+        _save(state_path, {**state, "status": "failed", "error": str(exc), "updated_at": time.time()})
+        raise
+
+
 def _root():
     from storyvision.api.app import ARTIFACTS
     return ARTIFACTS
@@ -236,7 +247,7 @@ async def upload_reference(request: Request, vision: bool = False):
         if not size:
             raise HTTPException(422, "请选择非空视频")
         _save(path / "state.json", {"status": "queued"})
-        _workers.submit(_analyze_ref, path, vision)
+        _submit(path / "state.json", _analyze_ref, path, vision)
     except BaseException:
         import shutil
         shutil.rmtree(path, ignore_errors=True)
@@ -261,7 +272,7 @@ def upload_reference_from_url(body: ReferenceURLInput):
         "status": "queued", "message": "排队中", "progress": 0,
         "source": body.source, "title": body.title, "url": body.url.strip(),
     })
-    _workers.submit(_analyze_ref_url, path, body)
+    _submit(path / "state.json", _analyze_ref_url, path, body)
     return {"reference_id": rid}
 
 
@@ -328,7 +339,7 @@ def reanalyze_reference(ref_id: str):
 
     path = _ref(ref_id)
     _save(path / "state.json", {"status": "running", "message": "正在用视觉模型补充分析细节…"})
-    _workers.submit(_reanalyze_ref_vision, path)
+    _submit(path / "state.json", _reanalyze_ref_vision, path)
     return {"reference_id": ref_id, "status": "running"}
 
 
@@ -581,7 +592,7 @@ def create_plan(body: PlanInput):
         "status": "planning", "phase": "排队", "owner": os.getpid(),
         "started_at": now, "updated_at": now,
     })
-    _workers.submit(_run_plan, wd, body, ref, refs)
+    _submit(wd / "studio_state.json", _run_plan, wd, body, ref, refs)
     return {"task_id": tid}
 
 
@@ -1038,7 +1049,7 @@ def advance(task_id: str, body: StageInput):
             "status": "running", "phase": body.stage, "owner": os.getpid(),
             "resume": state, "started_at": now, "updated_at": now,
         })
-        _workers.submit(_run_stage, wd, body.stage, plan, state)
+        _submit(wd / "studio_state.json", _run_stage, wd, body.stage, plan, state)
     return {"status": "running"}
 
 
@@ -1074,7 +1085,7 @@ def redo(task_id: str, shot_id: str, body: TakeInput):
         now = time.time()
         _save(wd / "studio_state.json", {"status": "running", "phase": stage, "owner": os.getpid(),
                                                  "resume": cur, "started_at": now, "updated_at": now})
-        _workers.submit(_run_stage, wd, stage, plan, cur,
+        _submit(wd / "studio_state.json", _run_stage, wd, stage, plan, cur,
                         {"shot": shot_id, "kind": body.kind, "seed": body.seed})
     return {"status": "running"}
 
@@ -1132,7 +1143,7 @@ def redo_asset(task_id: str, kind: Literal["character", "scene"], asset_id: str,
             "status": "running", "phase": "keyframes", "owner": os.getpid(),
             "resume": cur, "started_at": now, "updated_at": now,
         })
-        _workers.submit(_run_stage, wd, "keyframes", plan, cur, None,
+        _submit(wd / "studio_state.json", _run_stage, wd, "keyframes", plan, cur, None,
                         {"kind": kind, "id": asset_id, "seed": body.seed}, cascade_shots or None)
     return {"status": "running", "affected_shots": affected, "cascaded": bool(cascade_shots)}
 
@@ -1161,7 +1172,7 @@ def rerender_impacted(task_id: str, body: ImpactRerenderInput):
             "status": "running", "phase": "keyframes", "owner": os.getpid(),
             "resume": cur, "started_at": now, "updated_at": now,
         })
-        _workers.submit(_run_stage, wd, "keyframes", plan, cur, None, None, targets)
+        _submit(wd / "studio_state.json", _run_stage, wd, "keyframes", plan, cur, None, None, targets)
     return {"status": "running", "shots": targets}
 
 

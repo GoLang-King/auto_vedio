@@ -87,7 +87,7 @@ def lock_character_voices(characters: list[dict[str, Any]]) -> dict[str, str]:
         if not cid or cid in voice_map:
             continue
         explicit = str(ch.get("voice") or "").strip()
-        if explicit:
+        if re.fullmatch(r"[a-z]{2,3}-[A-Z]{2}-(?:[A-Za-z]+-)*[A-Za-z]+Neural", explicit):
             voice_map[cid] = explicit
             continue
         hint = " ".join([
@@ -96,6 +96,7 @@ def lock_character_voices(characters: list[dict[str, Any]]) -> dict[str, str]:
             str(ch.get("face_hair") or ""),
             str(ch.get("gender") or ""),
             str(ch.get("voice_hint") or ""),
+            explicit,
         ])
         picked = pick_voice(hint, hint)
         if "Xiaoxiao" in picked or "Xiaoyi" in picked or "Xiaobei" in picked:
@@ -152,19 +153,33 @@ def _format_srt_ts(sec: float) -> str:
     return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
 
 
+def _moving_average(signal: np.ndarray, window: int) -> np.ndarray:
+    """Linear-time equivalent of convolution with a normalized box kernel.
+
+    Padding follows numpy's ``same`` alignment, including even window sizes.
+    Audio windows are clamped to the signal so sub-second clips retain length.
+    """
+    if len(signal) == 0:
+        return signal.copy()
+    window = min(window, len(signal))
+    padded = np.pad(signal, (window // 2, (window - 1) // 2))
+    cumulative = np.empty(len(padded) + 1, dtype=np.float64)
+    cumulative[0] = 0
+    np.cumsum(padded, dtype=np.float64, out=cumulative[1:])
+    return (cumulative[window:] - cumulative[:-window]) / window
+
+
 def _smooth_ducking_envelope(dialogue_bus: np.ndarray, duck_db: float) -> np.ndarray:
     """基于人声包络生成平滑侧链避让曲线（人声活跃时至少压低 |duck_db| dB）。"""
     n = len(dialogue_bus)
     mono_abs = np.max(np.abs(dialogue_bus), axis=1)
     # 100ms 滑动窗口能量检测
     win = max(1, int(0.10 * SR))
-    kernel = np.ones(win, dtype=np.float64) / win
-    env = np.convolve(mono_abs, kernel, mode="same")
+    env = _moving_average(mono_abs, win)
     # 活动掩码 + 250ms 平滑释放，避免抽吸感
     active = np.clip((env - 0.012) / 0.03, 0.0, 1.0)
     rel_win = max(1, int(0.28 * SR))
-    rel_kernel = np.ones(rel_win, dtype=np.float64) / rel_win
-    smooth_active = np.convolve(active, rel_kernel, mode="same")
+    smooth_active = _moving_average(active, rel_win)
     smooth_active = np.clip(smooth_active * 1.35, 0.0, 1.0)
     duck_linear = 10 ** (duck_db / 20.0)
     return 1.0 - (1.0 - duck_linear) * smooth_active
@@ -220,6 +235,7 @@ def produce_film_soundtrack(
     dialogue_lines: list[DialogueLine],
     foley_cues: list[dict[str, Any]] | None = None,
     music_file: Path | None = None,
+    ambience_cues: list[dict[str, Any]] | None = None,
     gains: MixTrackGains | None = None,
     seed: int = 121,
 ) -> dict[str, Any]:
@@ -252,19 +268,14 @@ def produce_film_soundtrack(
             # 二次重试（网络瞬时波动）
             res = tts.synthesize(line.text, mp3_path, voice=voice)
         if not res.get("path"):
-            dialogue_records.append({
-                "line_id": line.line_id,
-                "shot_id": line.shot_id,
-                "speaker_id": line.speaker_id,
-                "voice": voice,
-                "text": line.text,
-                "ok": False,
-                "error": res.get("error", "tts_failed"),
-            })
-            continue
+            raise RuntimeError(f"对白 {line.line_id} 合成失败，未导出缺失对白的混音：{res.get('error', 'tts_failed')}")
 
         wav_sig = _enhance_dialogue_waveform(_decode_to_stereo_48k(Path(res["path"])))
         actual_dur = len(wav_sig) / SR
+        if line.start_s < 0 or line.start_s + actual_dur > total_duration_s + 1 / SR:
+            raise ValueError(f"对白 {line.line_id} 超出成片时间轴，需要调整镜头或对白起点")
+        if actual_dur > line.max_duration_s + 1 / SR:
+            raise ValueError(f"对白 {line.line_id} 实际 {actual_dur:.3f}s 超过窗口 {line.max_duration_s:.3f}s，需要调整对白或镜头时长")
         s0 = max(0, min(n_total - 1, int(round(line.start_s * SR))))
         max_len = min(len(wav_sig), n_total - s0)
         if max_len > 100:
@@ -310,9 +321,24 @@ def produce_film_soundtrack(
         })
 
     # 2. 环境音轨（Ambience）
-    amb_raw = synth.ambience_bed(ambience_recipe, total_duration_s, seed=seed + 11)
-    amb_bus = amb_raw[:n_total] if len(amb_raw) >= n_total else np.pad(amb_raw, ((0, n_total - len(amb_raw)), (0, 0)))
-    amb_bus = synth.normalize(amb_bus, peak_db=-6.0)
+    if ambience_cues is None:
+        amb_raw = synth.ambience_bed(ambience_recipe, total_duration_s, seed=seed + 11)
+        amb_bus = amb_raw[:n_total] if len(amb_raw) >= n_total else np.pad(amb_raw, ((0, n_total - len(amb_raw)), (0, 0)))
+        amb_bus = synth.normalize(amb_bus, peak_db=-6.0)
+    else:
+        amb_bus = np.zeros((n_total, 2), dtype=np.float64)
+        for index, cue in enumerate(ambience_cues):
+            start = float(cue["start_s"])
+            duration = float(cue["duration_s"])
+            if start < 0 or duration <= 0 or start + duration > total_duration_s + 1 / SR:
+                raise ValueError("环境音事件超出实际成片时间轴")
+            segment = synth.ambience_bed(cue["recipe"], duration, seed=seed + 11 + index)
+            segment = synth.fade_edge(segment, fade_in=min(.2, duration / 4), fade_out=min(.3, duration / 4))
+            offset = round(start * SR)
+            count = min(len(segment), n_total - offset)
+            amb_bus[offset:offset+count] += segment[:count]
+        if np.max(np.abs(amb_bus)) > 0:
+            amb_bus = synth.normalize(amb_bus, peak_db=-6.0)
 
     # 3. 动作拟音轨（Foley）
     foley_bus = np.zeros((n_total, 2), dtype=np.float64)

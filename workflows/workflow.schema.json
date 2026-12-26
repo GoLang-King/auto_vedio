@@ -1,0 +1,873 @@
+{
+  "$defs": {
+    "Analyze": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "action": {
+          "const": "analyze",
+          "title": "Action",
+          "type": "string"
+        },
+        "asset_id": {
+          "title": "Asset Id",
+          "type": "string"
+        },
+        "body": {
+          "$ref": "#/$defs/ReferenceAnalysisBody"
+        }
+      },
+      "required": [
+        "id",
+        "action",
+        "asset_id",
+        "body"
+      ],
+      "title": "Analyze",
+      "type": "object"
+    },
+    "Bind": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "action": {
+          "const": "bind",
+          "title": "Action",
+          "type": "string"
+        },
+        "asset_id": {
+          "title": "Asset Id",
+          "type": "string"
+        },
+        "body": {
+          "$ref": "#/$defs/BindBody"
+        }
+      },
+      "required": [
+        "id",
+        "action",
+        "asset_id",
+        "body"
+      ],
+      "title": "Bind",
+      "type": "object"
+    },
+    "BindBody": {
+      "properties": {
+        "purpose": {
+          "enum": [
+            "character",
+            "scene",
+            "prop",
+            "style",
+            "lighting",
+            "keyframe",
+            "source",
+            "music",
+            "visual_reference"
+          ],
+          "title": "Purpose",
+          "type": "string"
+        },
+        "target": {
+          "default": "project",
+          "maxLength": 80,
+          "title": "Target",
+          "type": "string"
+        }
+      },
+      "required": [
+        "purpose"
+      ],
+      "title": "BindBody",
+      "type": "object"
+    },
+    "ClipEdit": {
+      "properties": {
+        "shot_id": {
+          "title": "Shot Id",
+          "type": "string"
+        },
+        "take_id": {
+          "title": "Take Id",
+          "type": "string"
+        },
+        "in_s": {
+          "default": 0,
+          "minimum": 0,
+          "title": "In S",
+          "type": "number"
+        },
+        "out_s": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Out S"
+        }
+      },
+      "required": [
+        "shot_id",
+        "take_id"
+      ],
+      "title": "ClipEdit",
+      "type": "object"
+    },
+    "DirectorBody": {
+      "properties": {
+        "story": {
+          "maxLength": 500000,
+          "minLength": 20,
+          "title": "Story",
+          "type": "string"
+        },
+        "title": {
+          "default": "",
+          "maxLength": 100,
+          "title": "Title",
+          "type": "string"
+        },
+        "brief": {
+          "default": "",
+          "maxLength": 3500,
+          "title": "Brief",
+          "type": "string"
+        },
+        "style": {
+          "default": "auto",
+          "title": "Style",
+          "type": "string"
+        },
+        "target_duration_s": {
+          "default": 6,
+          "maximum": 1200,
+          "minimum": 3,
+          "title": "Target Duration S",
+          "type": "number"
+        },
+        "references": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "maxItems": 4,
+          "title": "References",
+          "type": "array"
+        },
+        "aspect": {
+          "default": "16:9",
+          "enum": [
+            "16:9",
+            "9:16",
+            "1:1"
+          ],
+          "title": "Aspect",
+          "type": "string"
+        }
+      },
+      "required": [
+        "story"
+      ],
+      "title": "DirectorBody",
+      "type": "object"
+    },
+    "Edit": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "action": {
+          "const": "edit_sources",
+          "title": "Action",
+          "type": "string"
+        },
+        "body": {
+          "$ref": "#/$defs/EditSourcesBody"
+        }
+      },
+      "required": [
+        "id",
+        "action",
+        "body"
+      ],
+      "title": "Edit",
+      "type": "object"
+    },
+    "EditSourcesBody": {
+      "properties": {
+        "asset_ids": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 60,
+          "minItems": 1,
+          "title": "Asset Ids",
+          "type": "array"
+        },
+        "topic": {
+          "default": "素材剪辑",
+          "maxLength": 100,
+          "title": "Topic",
+          "type": "string"
+        },
+        "segments": {
+          "items": {
+            "$ref": "#/$defs/SourceSegment"
+          },
+          "maxItems": 180,
+          "title": "Segments",
+          "type": "array"
+        }
+      },
+      "required": [
+        "asset_ids"
+      ],
+      "title": "EditSourcesBody",
+      "type": "object"
+    },
+    "Export": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "action": {
+          "const": "export",
+          "title": "Action",
+          "type": "string"
+        },
+        "body": {
+          "$ref": "#/$defs/ExportBody"
+        }
+      },
+      "required": [
+        "id",
+        "action",
+        "body"
+      ],
+      "title": "Export",
+      "type": "object"
+    },
+    "ExportBody": {
+      "properties": {
+        "clips": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/ClipEdit"
+              },
+              "maxItems": 180,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Clips"
+        },
+        "profile": {
+          "default": "1080p",
+          "enum": [
+            "preview",
+            "1080p",
+            "1440p",
+            "2160p_enhanced"
+          ],
+          "title": "Profile",
+          "type": "string"
+        },
+        "music_id": {
+          "default": "",
+          "title": "Music Id",
+          "type": "string"
+        },
+        "sound_mix_id": {
+          "default": "",
+          "title": "Sound Mix Id",
+          "type": "string"
+        },
+        "music_in_s": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Music In S",
+          "type": "number"
+        },
+        "music_out_s": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Music Out S"
+        },
+        "music_start_s": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Music Start S",
+          "type": "number"
+        },
+        "music_gain": {
+          "default": 0.6,
+          "maximum": 3,
+          "minimum": 0,
+          "title": "Music Gain",
+          "type": "number"
+        },
+        "original_gain": {
+          "default": 1,
+          "maximum": 3,
+          "minimum": 0,
+          "title": "Original Gain",
+          "type": "number"
+        },
+        "fade_in_s": {
+          "default": 0.3,
+          "maximum": 30,
+          "minimum": 0,
+          "title": "Fade In S",
+          "type": "number"
+        },
+        "fade_out_s": {
+          "default": 0.5,
+          "maximum": 30,
+          "minimum": 0,
+          "title": "Fade Out S",
+          "type": "number"
+        },
+        "subtitles": {
+          "default": "",
+          "maxLength": 40000,
+          "title": "Subtitles",
+          "type": "string"
+        },
+        "aspect": {
+          "default": "16:9",
+          "enum": [
+            "16:9",
+            "9:16",
+            "1:1"
+          ],
+          "title": "Aspect",
+          "type": "string"
+        },
+        "enhancement": {
+          "default": "ai",
+          "enum": [
+            "lanczos",
+            "ai"
+          ],
+          "title": "Enhancement",
+          "type": "string"
+        },
+        "transition": {
+          "default": "cut",
+          "enum": [
+            "cut",
+            "fade_black"
+          ],
+          "title": "Transition",
+          "type": "string"
+        },
+        "transition_s": {
+          "default": 0.2,
+          "maximum": 2,
+          "minimum": 0.05,
+          "title": "Transition S",
+          "type": "number"
+        }
+      },
+      "title": "ExportBody",
+      "type": "object"
+    },
+    "ObservedSoundEvent": {
+      "properties": {
+        "shot_id": {
+          "title": "Shot Id",
+          "type": "string"
+        },
+        "take_id": {
+          "title": "Take Id",
+          "type": "string"
+        },
+        "start_s": {
+          "minimum": 0,
+          "title": "Start S",
+          "type": "number"
+        },
+        "end_s": {
+          "exclusiveMinimum": 0,
+          "title": "End S",
+          "type": "number"
+        },
+        "observation": {
+          "maxLength": 1200,
+          "minLength": 4,
+          "title": "Observation",
+          "type": "string"
+        },
+        "track": {
+          "enum": [
+            "dialogue",
+            "ambience",
+            "foley"
+          ],
+          "title": "Track",
+          "type": "string"
+        },
+        "recipe": {
+          "default": "",
+          "title": "Recipe",
+          "type": "string"
+        },
+        "speaker_id": {
+          "default": "",
+          "title": "Speaker Id",
+          "type": "string"
+        },
+        "text": {
+          "default": "",
+          "maxLength": 500,
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "shot_id",
+        "take_id",
+        "start_s",
+        "end_s",
+        "observation",
+        "track"
+      ],
+      "title": "ObservedSoundEvent",
+      "type": "object"
+    },
+    "Plan": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "action": {
+          "const": "plan",
+          "title": "Action",
+          "type": "string"
+        },
+        "body": {
+          "$ref": "#/$defs/DirectorBody"
+        }
+      },
+      "required": [
+        "id",
+        "action",
+        "body"
+      ],
+      "title": "Plan",
+      "type": "object"
+    },
+    "ReferenceAnalysisBody": {
+      "properties": {
+        "vision": {
+          "default": true,
+          "title": "Vision",
+          "type": "boolean"
+        }
+      },
+      "title": "ReferenceAnalysisBody",
+      "type": "object"
+    },
+    "Render": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "action": {
+          "const": "render",
+          "title": "Action",
+          "type": "string"
+        },
+        "body": {
+          "$ref": "#/$defs/RenderBody"
+        }
+      },
+      "required": [
+        "id",
+        "action",
+        "body"
+      ],
+      "title": "Render",
+      "type": "object"
+    },
+    "RenderAll": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{1,32}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "action": {
+          "const": "render_all",
+          "title": "Action",
+          "type": "string"
+        },
+        "generate_assets": {
+          "default": true,
+          "title": "Generate Assets",
+          "type": "boolean"
+        },
+        "generate_keyframes": {
+          "default": true,
+          "title": "Generate Keyframes",
+          "type": "boolean"
+        },
+        "shot_ids": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Shot Ids"
+        }
+      },
+      "required": [
+        "id",
+        "action"
+      ],
+      "title": "RenderAll",
+      "type": "object"
+    },
+    "RenderBody": {
+      "properties": {
+        "shot_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+          "title": "Shot Id",
+          "type": "string"
+        },
+        "kind": {
+          "default": "video",
+          "enum": [
+            "keyframe",
+            "video"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "shot_id"
+      ],
+      "title": "RenderBody",
+      "type": "object"
+    },
+    "Sound": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "action": {
+          "const": "sound",
+          "title": "Action",
+          "type": "string"
+        },
+        "body": {
+          "$ref": "#/$defs/SoundProductionBody"
+        }
+      },
+      "required": [
+        "id",
+        "action",
+        "body"
+      ],
+      "title": "Sound",
+      "type": "object"
+    },
+    "SoundProductionBody": {
+      "properties": {
+        "events": {
+          "items": {
+            "$ref": "#/$defs/ObservedSoundEvent"
+          },
+          "maxItems": 600,
+          "minItems": 1,
+          "title": "Events",
+          "type": "array"
+        },
+        "style": {
+          "default": "realistic_cinema",
+          "enum": [
+            "realistic_cinema",
+            "handdrawn_anime",
+            "natural_landscape"
+          ],
+          "title": "Style",
+          "type": "string"
+        },
+        "mood": {
+          "default": "warm",
+          "title": "Mood",
+          "type": "string"
+        },
+        "music_id": {
+          "default": "",
+          "title": "Music Id",
+          "type": "string"
+        },
+        "dialogue_db": {
+          "default": 0,
+          "maximum": 12,
+          "minimum": -60,
+          "title": "Dialogue Db",
+          "type": "number"
+        },
+        "ambience_db": {
+          "default": -16,
+          "maximum": 12,
+          "minimum": -60,
+          "title": "Ambience Db",
+          "type": "number"
+        },
+        "foley_db": {
+          "default": -12,
+          "maximum": 12,
+          "minimum": -60,
+          "title": "Foley Db",
+          "type": "number"
+        },
+        "music_db": {
+          "default": -14,
+          "maximum": 12,
+          "minimum": -60,
+          "title": "Music Db",
+          "type": "number"
+        }
+      },
+      "required": [
+        "events"
+      ],
+      "title": "SoundProductionBody",
+      "type": "object"
+    },
+    "SourceSegment": {
+      "properties": {
+        "asset_id": {
+          "title": "Asset Id",
+          "type": "string"
+        },
+        "start_s": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Start S",
+          "type": "number"
+        },
+        "end_s": {
+          "exclusiveMinimum": 0,
+          "title": "End S",
+          "type": "number"
+        }
+      },
+      "required": [
+        "asset_id",
+        "end_s"
+      ],
+      "title": "SourceSegment",
+      "type": "object"
+    },
+    "VisualAsset": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "action": {
+          "const": "visual_asset",
+          "title": "Action",
+          "type": "string"
+        },
+        "body": {
+          "$ref": "#/$defs/VisualAssetBody"
+        }
+      },
+      "required": [
+        "id",
+        "action",
+        "body"
+      ],
+      "title": "VisualAsset",
+      "type": "object"
+    },
+    "VisualAssetBody": {
+      "properties": {
+        "asset_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+          "title": "Asset Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "character",
+            "scene",
+            "prop"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "prompt": {
+          "maxLength": 18000,
+          "minLength": 1,
+          "title": "Prompt",
+          "type": "string"
+        },
+        "view": {
+          "default": "default",
+          "enum": [
+            "front",
+            "side",
+            "full",
+            "expression",
+            "default"
+          ],
+          "title": "View",
+          "type": "string"
+        },
+        "seed": {
+          "default": 2026,
+          "maximum": 2147483647,
+          "minimum": 0,
+          "title": "Seed",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "asset_id",
+        "kind",
+        "prompt"
+      ],
+      "title": "VisualAssetBody",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "project_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "workflow": {
+      "enum": [
+        "novel",
+        "materials_to_video",
+        "auto_edit"
+      ],
+      "title": "Workflow",
+      "type": "string"
+    },
+    "title": {
+      "default": "",
+      "maxLength": 100,
+      "title": "Title",
+      "type": "string"
+    },
+    "steps": {
+      "items": {
+        "discriminator": {
+          "mapping": {
+            "analyze": "#/$defs/Analyze",
+            "bind": "#/$defs/Bind",
+            "edit_sources": "#/$defs/Edit",
+            "export": "#/$defs/Export",
+            "plan": "#/$defs/Plan",
+            "render": "#/$defs/Render",
+            "render_all": "#/$defs/RenderAll",
+            "sound": "#/$defs/Sound",
+            "visual_asset": "#/$defs/VisualAsset"
+          },
+          "propertyName": "action"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/$defs/Plan"
+          },
+          {
+            "$ref": "#/$defs/Bind"
+          },
+          {
+            "$ref": "#/$defs/Analyze"
+          },
+          {
+            "$ref": "#/$defs/VisualAsset"
+          },
+          {
+            "$ref": "#/$defs/Render"
+          },
+          {
+            "$ref": "#/$defs/RenderAll"
+          },
+          {
+            "$ref": "#/$defs/Edit"
+          },
+          {
+            "$ref": "#/$defs/Sound"
+          },
+          {
+            "$ref": "#/$defs/Export"
+          }
+        ]
+      },
+      "maxItems": 600,
+      "minItems": 1,
+      "title": "Steps",
+      "type": "array"
+    }
+  },
+  "required": [
+    "project_id",
+    "workflow",
+    "steps"
+  ],
+  "title": "WorkflowConfig",
+  "type": "object"
+}
