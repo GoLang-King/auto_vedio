@@ -63,7 +63,7 @@ def test_v12_11_roles_director_dynamic_shots_not_fixed_three():
         target_duration_s=60.0,
         use_llm=False,
     )
-    assert plan["version"] == "V12.0"
+    assert plan["version"].startswith("V12.")
     assert len(plan["roles_executed"]) == 11
     assert len(plan["skill_chain"]) == 11
     assert plan["shot_count"] >= 8, "60秒短片严禁退化为固定3镜头"

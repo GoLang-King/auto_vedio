@@ -1,0 +1,491 @@
+{
+  "v12_urban_drama": {
+    "video_path": "artifacts/v12.0/production/v12_urban_drama_1080p.mp4",
+    "passed": false,
+    "passed_meaning": "automated_gate_only_not_reference_parity",
+    "decode_errors": 0,
+    "duration_s": 63.875,
+    "width": 1920,
+    "height": 1080,
+    "fps": 24.0,
+    "frame_count": 1533,
+    "black_frame_ratio": 0.0,
+    "frozen_frame_ratio": 0.0,
+    "mean_sharpness": 1522.8,
+    "temporal_flicker": 11.16,
+    "mean_motion_flow": 5.401,
+    "ref_structural_match": null,
+    "defects": [
+      {
+        "tier": 1,
+        "type": "missing_or_silent_audio",
+        "severity": "critical",
+        "detail": "成片缺失有效非静音音轨: {'has_audio': False, 'non_silent': False, 'mean_volume_db': -91.0, 'max_volume_db': -91.0}"
+      },
+      {
+        "tier": 3,
+        "type": "character_identity_drift",
+        "severity": "high",
+        "detail": "人物/角色跨帧一致性未达阈值: {'available': True, 'method': 'opencv_yunet_sface_128d', 'threshold': 0.363, 'faces_detected_samples': 10, 'ref_detected': False, 'median_sim_to_ref': 0.0305, 'min_sim_to_ref': -0.1137, 'median_intra_video_sim': 0.0738, 'drift_timestamps_s': [7.92, 15.83, 19.79, 23.75, 27.71, 31.67, 35.62, 39.58, 51.46], 'passed': False}"
+      }
+    ],
+    "suggested_prompt_patch": "lock exact facial identity, hair, age, and wardrobe from Picture 1 reference sheet",
+    "scores_10": {
+      "technical_integrity": 4.0,
+      "visual_sharpness": 9.5,
+      "motion_continuity": 7.0,
+      "character_scene_consistency": 5.2,
+      "audio_mix_completeness": 0.0
+    },
+    "tiers": {
+      "tier1_technical_integrity": {
+        "passed": false,
+        "issues": [
+          "成片缺失有效非静音音轨: {'has_audio': False, 'non_silent': False, 'mean_volume_db': -91.0, 'max_volume_db': -91.0}"
+        ],
+        "decode_errors": 0,
+        "resolution": "1920x1080",
+        "duration_s": 63.875,
+        "has_non_silent_audio": false
+      },
+      "tier2_visual_and_motion": {
+        "passed": true,
+        "issues": [],
+        "mean_sharpness": 1522.8,
+        "temporal_flicker": 11.16,
+        "mean_motion_flow": 5.401,
+        "abnormal_bw_timestamps_s": []
+      },
+      "tier3_character_and_scene_continuity": {
+        "passed": false,
+        "issues": [
+          "人物/角色跨帧一致性未达阈值: {'available': True, 'method': 'opencv_yunet_sface_128d', 'threshold': 0.363, 'faces_detected_samples': 10, 'ref_detected': False, 'median_sim_to_ref': 0.0305, 'min_sim_to_ref': -0.1137, 'median_intra_video_sim': 0.0738, 'drift_timestamps_s': [7.92, 15.83, 19.79, 23.75, 27.71, 31.67, 35.62, 39.58, 51.46], 'passed': False}"
+        ],
+        "ref_structural_match": null,
+        "identity_metrics": {
+          "available": true,
+          "method": "opencv_yunet_sface_128d",
+          "threshold": 0.363,
+          "faces_detected_samples": 10,
+          "ref_detected": false,
+          "median_sim_to_ref": 0.0305,
+          "min_sim_to_ref": -0.1137,
+          "median_intra_video_sim": 0.0738,
+          "drift_timestamps_s": [
+            7.92,
+            15.83,
+            19.79,
+            23.75,
+            27.71,
+            31.67,
+            35.62,
+            39.58,
+            51.46
+          ],
+          "passed": false
+        }
+      },
+      "tier4_narrative_acting_and_audio": {
+        "automated_audio_passed": false,
+        "human_visual_review_required": true,
+        "issues": [
+          "缺少真实可听对白/环境音/配乐内容"
+        ],
+        "note": "剧情连贯性、表演自然度与参考片主观观感差距必须结合人工抽帧复核确认，不得仅凭自动指标宣称达标。"
+      }
+    },
+    "audio_metrics": {
+      "has_audio": false,
+      "non_silent": false,
+      "mean_volume_db": -91.0,
+      "max_volume_db": -91.0
+    },
+    "identity_metrics": {
+      "available": true,
+      "method": "opencv_yunet_sface_128d",
+      "threshold": 0.363,
+      "faces_detected_samples": 10,
+      "ref_detected": false,
+      "median_sim_to_ref": 0.0305,
+      "min_sim_to_ref": -0.1137,
+      "median_intra_video_sim": 0.0738,
+      "drift_timestamps_s": [
+        7.92,
+        15.83,
+        19.79,
+        23.75,
+        27.71,
+        31.67,
+        35.62,
+        39.58,
+        51.46
+      ],
+      "passed": false
+    },
+    "review_provenance": {
+      "automated_metrics": true,
+      "vlm_assessment": "not_run_in_local_opencv_pass",
+      "human_review": "pending_visual_contact_sheet_inspection"
+    }
+  },
+  "v12_handdrawn_anime": {
+    "video_path": "artifacts/v12.0/production/v12_handdrawn_anime_1080p.mp4",
+    "passed": false,
+    "passed_meaning": "automated_gate_only_not_reference_parity",
+    "decode_errors": 0,
+    "duration_s": 48.667,
+    "width": 1920,
+    "height": 1080,
+    "fps": 24.0,
+    "frame_count": 1168,
+    "black_frame_ratio": 0.0,
+    "frozen_frame_ratio": 0.0,
+    "mean_sharpness": 5279.1,
+    "temporal_flicker": 11.38,
+    "mean_motion_flow": 5.764,
+    "ref_structural_match": null,
+    "defects": [
+      {
+        "tier": 1,
+        "type": "missing_or_silent_audio",
+        "severity": "critical",
+        "detail": "成片缺失有效非静音音轨: {'has_audio': False, 'non_silent': False, 'mean_volume_db': -91.0, 'max_volume_db': -91.0}"
+      },
+      {
+        "tier": 2,
+        "type": "abnormal_bw_jump",
+        "severity": "high",
+        "detail": "检测到异常黑白去色跳变时间点: [16.0, 17.33]"
+      },
+      {
+        "tier": 3,
+        "type": "character_identity_drift",
+        "severity": "high",
+        "detail": "人物/角色跨帧一致性未达阈值: {'method': 'anime_palette_lineart_audit', 'median_palette_corr': 0.5544, 'mean_lineart_edge_density': 0.2309, 'ref_lineart_edge_density': None, 'abnormal_bw_timestamps_s': [15.21], 'style_shift_timestamps_s': [15.21], 'passed': False}"
+      }
+    ],
+    "suggested_prompt_patch": "consistent color grading throughout shot, no sudden black-and-white desaturation, lock exact facial identity, hair, age, and wardrobe from Picture 1 reference sheet",
+    "scores_10": {
+      "technical_integrity": 4.0,
+      "visual_sharpness": 9.5,
+      "motion_continuity": 7.0,
+      "character_scene_consistency": 7.7,
+      "audio_mix_completeness": 0.0
+    },
+    "tiers": {
+      "tier1_technical_integrity": {
+        "passed": false,
+        "issues": [
+          "成片缺失有效非静音音轨: {'has_audio': False, 'non_silent': False, 'mean_volume_db': -91.0, 'max_volume_db': -91.0}"
+        ],
+        "decode_errors": 0,
+        "resolution": "1920x1080",
+        "duration_s": 48.667,
+        "has_non_silent_audio": false
+      },
+      "tier2_visual_and_motion": {
+        "passed": false,
+        "issues": [
+          "检测到异常黑白去色跳变时间点: [16.0, 17.33]"
+        ],
+        "mean_sharpness": 5279.1,
+        "temporal_flicker": 11.38,
+        "mean_motion_flow": 5.764,
+        "abnormal_bw_timestamps_s": [
+          16.0,
+          17.33
+        ]
+      },
+      "tier3_character_and_scene_continuity": {
+        "passed": false,
+        "issues": [
+          "人物/角色跨帧一致性未达阈值: {'method': 'anime_palette_lineart_audit', 'median_palette_corr': 0.5544, 'mean_lineart_edge_density': 0.2309, 'ref_lineart_edge_density': None, 'abnormal_bw_timestamps_s': [15.21], 'style_shift_timestamps_s': [15.21], 'passed': False}"
+        ],
+        "ref_structural_match": null,
+        "identity_metrics": {
+          "method": "anime_palette_lineart_audit",
+          "median_palette_corr": 0.5544,
+          "mean_lineart_edge_density": 0.2309,
+          "ref_lineart_edge_density": null,
+          "abnormal_bw_timestamps_s": [
+            15.21
+          ],
+          "style_shift_timestamps_s": [
+            15.21
+          ],
+          "passed": false
+        }
+      },
+      "tier4_narrative_acting_and_audio": {
+        "automated_audio_passed": false,
+        "human_visual_review_required": true,
+        "issues": [
+          "缺少真实可听对白/环境音/配乐内容"
+        ],
+        "note": "剧情连贯性、表演自然度与参考片主观观感差距必须结合人工抽帧复核确认，不得仅凭自动指标宣称达标。"
+      }
+    },
+    "audio_metrics": {
+      "has_audio": false,
+      "non_silent": false,
+      "mean_volume_db": -91.0,
+      "max_volume_db": -91.0
+    },
+    "identity_metrics": {
+      "method": "anime_palette_lineart_audit",
+      "median_palette_corr": 0.5544,
+      "mean_lineart_edge_density": 0.2309,
+      "ref_lineart_edge_density": null,
+      "abnormal_bw_timestamps_s": [
+        15.21
+      ],
+      "style_shift_timestamps_s": [
+        15.21
+      ],
+      "passed": false
+    },
+    "review_provenance": {
+      "automated_metrics": true,
+      "vlm_assessment": "not_run_in_local_opencv_pass",
+      "human_review": "pending_visual_contact_sheet_inspection"
+    }
+  },
+  "v12_arthouse_film": {
+    "video_path": "artifacts/v12.0/production/v12_arthouse_film_1080p.mp4",
+    "passed": false,
+    "passed_meaning": "automated_gate_only_not_reference_parity",
+    "decode_errors": 0,
+    "duration_s": 94.292,
+    "width": 1920,
+    "height": 1080,
+    "fps": 24.0,
+    "frame_count": 2263,
+    "black_frame_ratio": 0.0,
+    "frozen_frame_ratio": 0.0,
+    "mean_sharpness": 464.2,
+    "temporal_flicker": 12.329,
+    "mean_motion_flow": 7.394,
+    "ref_structural_match": null,
+    "defects": [
+      {
+        "tier": 1,
+        "type": "missing_or_silent_audio",
+        "severity": "critical",
+        "detail": "成片缺失有效非静音音轨: {'has_audio': False, 'non_silent': False, 'mean_volume_db': -91.0, 'max_volume_db': -91.0}"
+      },
+      {
+        "tier": 2,
+        "type": "temporal_flicker",
+        "severity": "medium",
+        "detail": "帧间亮度闪烁 12.329 偏高"
+      },
+      {
+        "tier": 2,
+        "type": "abnormal_bw_jump",
+        "severity": "high",
+        "detail": "检测到异常黑白去色跳变时间点: [85.25, 87.83]"
+      },
+      {
+        "tier": 3,
+        "type": "character_identity_drift",
+        "severity": "high",
+        "detail": "人物/角色跨帧一致性未达阈值: {'available': True, 'method': 'opencv_yunet_sface_128d', 'threshold': 0.363, 'faces_detected_samples': 17, 'ref_detected': False, 'median_sim_to_ref': 0.3781, 'min_sim_to_ref': -0.0142, 'median_intra_video_sim': 0.1915, 'drift_timestamps_s': [23.5, 29.38, 41.12, 64.62, 70.5, 76.38, 82.25, 94.0], 'passed': False}"
+      }
+    ],
+    "suggested_prompt_patch": "temporally stable lighting, locked exposure, zero flicker, consistent color grading throughout shot, no sudden black-and-white desaturation, lock exact facial identity, hair, age, and wardrobe from Picture 1 reference sheet",
+    "scores_10": {
+      "technical_integrity": 4.0,
+      "visual_sharpness": 9.5,
+      "motion_continuity": 6.7,
+      "character_scene_consistency": 7.3,
+      "audio_mix_completeness": 0.0
+    },
+    "tiers": {
+      "tier1_technical_integrity": {
+        "passed": false,
+        "issues": [
+          "成片缺失有效非静音音轨: {'has_audio': False, 'non_silent': False, 'mean_volume_db': -91.0, 'max_volume_db': -91.0}"
+        ],
+        "decode_errors": 0,
+        "resolution": "1920x1080",
+        "duration_s": 94.292,
+        "has_non_silent_audio": false
+      },
+      "tier2_visual_and_motion": {
+        "passed": false,
+        "issues": [
+          "帧间亮度闪烁 12.329 偏高",
+          "检测到异常黑白去色跳变时间点: [85.25, 87.83]"
+        ],
+        "mean_sharpness": 464.2,
+        "temporal_flicker": 12.329,
+        "mean_motion_flow": 7.394,
+        "abnormal_bw_timestamps_s": [
+          85.25,
+          87.83
+        ]
+      },
+      "tier3_character_and_scene_continuity": {
+        "passed": false,
+        "issues": [
+          "人物/角色跨帧一致性未达阈值: {'available': True, 'method': 'opencv_yunet_sface_128d', 'threshold': 0.363, 'faces_detected_samples': 17, 'ref_detected': False, 'median_sim_to_ref': 0.3781, 'min_sim_to_ref': -0.0142, 'median_intra_video_sim': 0.1915, 'drift_timestamps_s': [23.5, 29.38, 41.12, 64.62, 70.5, 76.38, 82.25, 94.0], 'passed': False}"
+        ],
+        "ref_structural_match": null,
+        "identity_metrics": {
+          "available": true,
+          "method": "opencv_yunet_sface_128d",
+          "threshold": 0.363,
+          "faces_detected_samples": 17,
+          "ref_detected": false,
+          "median_sim_to_ref": 0.3781,
+          "min_sim_to_ref": -0.0142,
+          "median_intra_video_sim": 0.1915,
+          "drift_timestamps_s": [
+            23.5,
+            29.38,
+            41.12,
+            64.62,
+            70.5,
+            76.38,
+            82.25,
+            94.0
+          ],
+          "passed": false
+        }
+      },
+      "tier4_narrative_acting_and_audio": {
+        "automated_audio_passed": false,
+        "human_visual_review_required": true,
+        "issues": [
+          "缺少真实可听对白/环境音/配乐内容"
+        ],
+        "note": "剧情连贯性、表演自然度与参考片主观观感差距必须结合人工抽帧复核确认，不得仅凭自动指标宣称达标。"
+      }
+    },
+    "audio_metrics": {
+      "has_audio": false,
+      "non_silent": false,
+      "mean_volume_db": -91.0,
+      "max_volume_db": -91.0
+    },
+    "identity_metrics": {
+      "available": true,
+      "method": "opencv_yunet_sface_128d",
+      "threshold": 0.363,
+      "faces_detected_samples": 17,
+      "ref_detected": false,
+      "median_sim_to_ref": 0.3781,
+      "min_sim_to_ref": -0.0142,
+      "median_intra_video_sim": 0.1915,
+      "drift_timestamps_s": [
+        23.5,
+        29.38,
+        41.12,
+        64.62,
+        70.5,
+        76.38,
+        82.25,
+        94.0
+      ],
+      "passed": false
+    },
+    "review_provenance": {
+      "automated_metrics": true,
+      "vlm_assessment": "not_run_in_local_opencv_pass",
+      "human_review": "pending_visual_contact_sheet_inspection"
+    }
+  },
+  "v12_natural_landscape": {
+    "video_path": "artifacts/v12.0/production/v12_natural_landscape_1080p.mp4",
+    "passed": false,
+    "passed_meaning": "automated_gate_only_not_reference_parity",
+    "decode_errors": 0,
+    "duration_s": 60.833,
+    "width": 1920,
+    "height": 1080,
+    "fps": 24.0,
+    "frame_count": 1460,
+    "black_frame_ratio": 0.0,
+    "frozen_frame_ratio": 0.0,
+    "mean_sharpness": 761.1,
+    "temporal_flicker": 12.055,
+    "mean_motion_flow": 5.711,
+    "ref_structural_match": null,
+    "defects": [
+      {
+        "tier": 1,
+        "type": "missing_or_silent_audio",
+        "severity": "critical",
+        "detail": "成片缺失有效非静音音轨: {'has_audio': False, 'non_silent': False, 'mean_volume_db': -91.0, 'max_volume_db': -91.0}"
+      },
+      {
+        "tier": 2,
+        "type": "temporal_flicker",
+        "severity": "medium",
+        "detail": "帧间亮度闪烁 12.055 偏高"
+      }
+    ],
+    "suggested_prompt_patch": "temporally stable lighting, locked exposure, zero flicker",
+    "scores_10": {
+      "technical_integrity": 4.0,
+      "visual_sharpness": 9.5,
+      "motion_continuity": 6.8,
+      "character_scene_consistency": 7.7,
+      "audio_mix_completeness": 0.0
+    },
+    "tiers": {
+      "tier1_technical_integrity": {
+        "passed": false,
+        "issues": [
+          "成片缺失有效非静音音轨: {'has_audio': False, 'non_silent': False, 'mean_volume_db': -91.0, 'max_volume_db': -91.0}"
+        ],
+        "decode_errors": 0,
+        "resolution": "1920x1080",
+        "duration_s": 60.833,
+        "has_non_silent_audio": false
+      },
+      "tier2_visual_and_motion": {
+        "passed": false,
+        "issues": [
+          "帧间亮度闪烁 12.055 偏高"
+        ],
+        "mean_sharpness": 761.1,
+        "temporal_flicker": 12.055,
+        "mean_motion_flow": 5.711,
+        "abnormal_bw_timestamps_s": []
+      },
+      "tier3_character_and_scene_continuity": {
+        "passed": true,
+        "issues": [],
+        "ref_structural_match": null,
+        "identity_metrics": {
+          "method": "skipped_natural_landscape",
+          "passed": true
+        }
+      },
+      "tier4_narrative_acting_and_audio": {
+        "automated_audio_passed": false,
+        "human_visual_review_required": true,
+        "issues": [
+          "缺少真实可听对白/环境音/配乐内容"
+        ],
+        "note": "剧情连贯性、表演自然度与参考片主观观感差距必须结合人工抽帧复核确认，不得仅凭自动指标宣称达标。"
+      }
+    },
+    "audio_metrics": {
+      "has_audio": false,
+      "non_silent": false,
+      "mean_volume_db": -91.0,
+      "max_volume_db": -91.0
+    },
+    "identity_metrics": {
+      "method": "skipped_natural_landscape",
+      "passed": true
+    },
+    "review_provenance": {
+      "automated_metrics": true,
+      "vlm_assessment": "not_run_in_local_opencv_pass",
+      "human_review": "pending_visual_contact_sheet_inspection"
+    }
+  }
+}

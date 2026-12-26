@@ -174,6 +174,39 @@ def compile_12_layer_shot_prompt(
     }
 
 
+def compile_concise_ref2va_prompt(
+    *,
+    style: str,
+    shot_size: str,
+    camera_motion: str,
+    subject_anchor: str,
+    action_start: str,
+    action_process: str,
+    action_end: str,
+    scene_lighting: str,
+    has_character_ref: bool,
+) -> str:
+    """V12.1 精炼结构化动作提示词编译器（起始状态 -> 动作过程 -> 结束状态），避免臃肿形容词堆叠导致模型忽略核心动作。"""
+    ref_clause = (
+        "Keep exact face, hair, age, and wardrobe of the person in <Picture 1>, positioned in the composition of <Picture 2>."
+        if has_character_ref
+        else "Animate <Picture 1> directly with continuous physical realism."
+    )
+    style_tag = {
+        "handdrawn_anime": "2D hand-drawn cel animation, consistent ink outlines and painted watercolor background, no 3D CGI",
+        "natural_landscape": "35mm documentary nature cinematography, authentic physics of wind, water, and clouds, natural exposure",
+    }.get(style, "35mm naturalistic live-action cinema, authentic human skin and fabrics, motivated lighting")
+    parts = [
+        ref_clause,
+        f"{shot_size}, {camera_motion}.",
+        f"Subject: {subject_anchor}." if subject_anchor else "",
+        f"Start: {action_start}. Action: {action_process}. End: {action_end}.",
+        f"Lighting & space: {scene_lighting}.",
+        style_tag + ".",
+    ]
+    return " ".join(p.strip() for p in parts if p.strip())
+
+
 def plan_film_v12(
     *,
     title: str,
@@ -183,7 +216,9 @@ def plan_film_v12(
     reference_template_id: str | None = None,
     use_llm: bool = True,
 ) -> dict[str, Any]:
-    """执行完整 11 角色 AI 导演规划，动态决定镜头数量并记录真实 Skills 调用链。"""
+    """执行 V12.1 升级版 11 角色 AI 导演规划：全片状态机 + 逐镜6问 + 180°轴线 + 结构化动作提示词 + 声音声线锁定。"""
+    from storyvision.core.audio.sound_studio_v12 import lock_character_voices
+
     strategy = resolve_strategy(style)
     ref_tpl = _load_reference_template(reference_template_id)
     reg = get_skill_registry()
@@ -207,7 +242,7 @@ def plan_film_v12(
                 "landscape_brief": story_or_concept[:300],
             },
             stage=role_id,
-            use_llm=False,  # 结构化 Skill 契约校验 + 下一步统一由 LLM 深度剧本/分镜规划，避免 11 次串行等待超时
+            use_llm=False,
         )
         skill_chain.append({
             "role_id": role_id,
@@ -218,18 +253,27 @@ def plan_film_v12(
             "output_summary": {k: str(v)[:140] for k, v in rec.output.items()},
         })
 
-    # 2. 两阶段分治调用本地导演大模型（qwen4-35b-a3b），确保 11 角色真实参与全部决策且不超时
+    # 2. 两阶段分治调用本地导演大模型（qwen4-35b-a3b），强化全片故事状态与 6 问约束
     llm_plan = None
     llm_mode = "deterministic_structured"
     stage_decisions: dict[str, Any] = {}
     if use_llm:
         ref_note = f"\n参考模板规律：{json.dumps(ref_tpl.get('summary'), ensure_ascii=False)[:600]}" if ref_tpl else ""
-        # 阶段 A：编剧 + 导演 + 角色设计 + 美术指导 + 声音指导
+        style_ban = (
+            "禁止堆叠无剧情价值的建筑、车辆和街道空镜头，主角必须持续驱动故事。"
+            if strategy.strategy_id == "handdrawn_anime"
+            else "禁止连续堆叠无意义的人物面部特写，必须交替中景/全景/过肩正反打/道具互动推进叙事，遵守180度轴线与视线匹配。"
+            if strategy.strategy_id == "realistic_cinema"
+            else "聚焦高运动复杂度自然物理变化（海浪拍岸、溪流奔涌、云雾翻腾、草甸随风起伏），严禁人物入镜。"
+        )
         stage_a_prompt = (
-            f"为原创作品《{title}》完成前期影视规划（简明精炼纯JSON）：\n"
+            f"为原创作品《{title}》建立全片故事状态与影视资产圣经（精炼纯JSON）：\n"
             f"内容：{story_or_concept[:1200]}\n画风：{strategy.label_zh}，时长：{target_duration_s}秒。{ref_note}\n"
-            f"返回 JSON 键：theme_worldview, director_vision, script_beats(3-5条), "
-            f"characters(数组: asset_id, name, age_build, face_hair, wardrobe), "
+            f"硬性创作纪律：{style_ban}\n"
+            f"返回 JSON 键：theme_worldview, director_vision, "
+            f"film_state(含 story_background, character_relationships, character_motivations, dramatic_conflict, emotion_arc, prop_states, time_location_progression), "
+            f"script_beats(4-6条), "
+            f"characters(数组: asset_id, name, gender, age_build, face_hair, wardrobe), "
             f"scenes(数组: asset_id, name, spatial_layout, light_direction, color_palette, key_props), "
             f"sound_design(dialogue_notes, ambient_sfx, music_mood, silence_beats)。"
         )
@@ -240,15 +284,18 @@ def plan_film_v12(
         )
         stage_decisions["stage_a_creative_bible"] = {"mode": mode_a, "ok": stage_a is not None}
 
-        # 阶段 B：分镜 + 摄影指导 + 表演指导 + 提示词编译 + 剪辑指导（基于阶段 A 真实资产与剧本）
         if stage_a:
             plan_shot_n = min(target_shots, 12)
             stage_b_prompt = (
-                f"基于以下已确定的剧本、角色资产与场景资产，拆分 {plan_shot_n} 个连贯镜头（纯JSON）：\n"
-                f"剧本与资产：{json.dumps(stage_a, ensure_ascii=False)[:1800]}\n"
+                f"基于以下全片状态与资产圣经，拆分 {plan_shot_n} 个严格连贯的新镜头（纯JSON）：\n"
+                f"资产与状态：{json.dumps(stage_a, ensure_ascii=False)[:1800]}\n"
+                f"硬性纪律：{style_ban}\n"
+                f"每个镜头必须回答6问(why_needed, plot_advancement, character_action, emotion_shift, transition_from_prev, inherit_to_next)，"
+                f"并给出精炼英文动作三段(action_start_en, action_process_en, action_end_en)及中文台词/旁白(dialogue_zh, speaker_id, foley_recipe)。\n"
                 f"返回 JSON 键：editing_rhythm, shots(长度{plan_shot_n}数组，每项含 shot_id, duration_s, scene_id, character_ids, "
-                f"shot_size, lens_mm, camera_motion, lighting_color, action, expression, temporal_change, dialogue_or_audio, "
-                f"keyframe_prompt_en, video_motion_prompt_en)。提示词必须英文、电影级写实或对应画风，引用角色外貌与服装保持一致。"
+                f"shot_size, lens_mm, camera_motion, lighting_color, action_start_en, action_process_en, action_end_en, "
+                f"expression, dialogue_zh, speaker_id, foley_recipe, why_needed, plot_advancement, emotion_shift, transition_from_prev, inherit_to_next, "
+                f"keyframe_prompt_en)。"
             )
             stage_b, mode_b = _call_llm_json(
                 "你是电影分镜师、摄影指导、表演指导、提示词工程师与剪辑师。严格输出精炼纯 JSON。",
@@ -264,10 +311,11 @@ def plan_film_v12(
         else:
             llm_mode = mode_a
 
-    # 3. 校验并装配 12 层继承提示词 + 角色/场景资产库
+    # 3. 校验并装配 12 层继承提示词 + 全片状态机 + 角色/场景资产库 + 声线锁定
     if llm_plan and isinstance(llm_plan.get("shots"), list) and len(llm_plan["shots"]) >= 4:
         theme = str(llm_plan.get("theme_worldview") or f"Original cinematic story: {title}")
         vision = str(llm_plan.get("director_vision") or "Grounded emotional progression with coherent visual continuity")
+        film_state = llm_plan.get("film_state") or {}
         chars_raw = llm_plan.get("characters") or []
         scenes_raw = llm_plan.get("scenes") or []
         sound_design = llm_plan.get("sound_design") or {}
@@ -275,8 +323,17 @@ def plan_film_v12(
     else:
         theme = f"Original cinematic work '{title}': {story_or_concept[:160]}"
         vision = "Three-act visual progression: quiet atmospheric setup -> character/environment escalation -> resonant closure"
+        film_state = {
+            "story_background": story_or_concept[:200],
+            "character_relationships": "central protagonist navigating emotional turning point",
+            "character_motivations": "resolve unspoken tension and reach quiet closure",
+            "dramatic_conflict": "inner hesitation versus time passing",
+            "emotion_arc": "restraint -> recognition -> quiet release",
+            "prop_states": ["primary narrative prop retained consistently across shots"],
+            "time_location_progression": "continuous single-evening or seasonal progression",
+        }
         chars_raw = [] if strategy.strategy_id == "natural_landscape" else [{
-            "asset_id": "CHAR_01", "name": "主角", "age_build": "young adult, natural posture",
+            "asset_id": "CHAR_01", "name": "主角", "gender": "女", "age_build": "young adult, natural posture",
             "face_hair": "authentic facial features, natural dark hair", "wardrobe": "textured everyday coat",
         }]
         scenes_raw = [{
@@ -285,7 +342,7 @@ def plan_film_v12(
             "light_direction": "motivated natural side-key light", "color_palette": "filmic restrained palette",
             "key_props": ["primary narrative prop"],
         }]
-        sound_design = {"music_mood": "restrained cinematic score", "ambient_sfx": "authentic location ambience", "silence_beats": ["pre-climax pause"]}
+        sound_design = {"music_mood": "nostalgia", "ambient_sfx": "rain" if strategy.strategy_id == "realistic_cinema" else "wind", "silence_beats": ["pre-climax pause"]}
         per_dur = round(target_duration_s / target_shots, 2)
         beats = ["establishing atmosphere", "entering focal space", "subtle turning detail", "deepening tension", "emotional pivot", "quiet aftermath"]
         raw_shots = [
@@ -294,30 +351,44 @@ def plan_film_v12(
                 "duration_s": per_dur,
                 "scene_id": scenes_raw[0]["asset_id"],
                 "character_ids": [c["asset_id"] for c in chars_raw],
-                "shot_size": ["wide", "medium wide", "medium", "close-up"][(i - 1) % 4],
-                "lens_mm": ["28mm", "35mm", "50mm", "85mm"][(i - 1) % 4],
-                "camera_motion": ["slow dolly in", "calibrated pan", "steady tripod", "gentle tracking"][(i - 1) % 4],
+                "shot_size": ["wide", "medium wide", "medium", "over-the-shoulder"][(i - 1) % 4],
+                "lens_mm": ["28mm", "35mm", "50mm", "50mm"][(i - 1) % 4],
+                "camera_motion": ["slow dolly in", "calibrated lateral pan", "steady tripod", "gentle tracking"][(i - 1) % 4],
                 "lighting_color": "natural directional light with preserved shadows",
-                "action": f"{story_or_concept[:100]} - beat {i}/{target_shots}: {beats[(i - 1) % len(beats)]}",
+                "action_start_en": f"Subject begins {beats[(i - 1) % len(beats)]}",
+                "action_process_en": f"Moves naturally through the frame advancing beat {i}",
+                "action_end_en": "Settles into a motivated look toward the next spatial cue",
                 "expression": "subtle authentic emotion, natural eye line",
-                "temporal_change": f"continuous physical progression across {per_dur}s without abrupt jump",
-                "dialogue_or_audio": "ambient location sound",
+                "dialogue_zh": "",
+                "speaker_id": chars_raw[0]["asset_id"] if chars_raw else "NARRATOR",
+                "foley_recipe": "footsteps" if chars_raw else "wind",
+                "why_needed": f"Advance narrative beat {i} without redundant filler",
+                "plot_advancement": beats[(i - 1) % len(beats)],
+                "emotion_shift": "gradual deepening",
+                "transition_from_prev": "180-degree axis and eyeline preserved",
+                "inherit_to_next": "exact wardrobe, prop state, and light direction",
                 "keyframe_prompt_en": f"{strategy.positive_grammar}, {title}, shot {i}, {beats[(i - 1) % len(beats)]}",
-                "video_motion_prompt_en": f"Animate <Picture 1>: natural continuous motion, {beats[(i - 1) % len(beats)]}, {strategy.positive_grammar}",
             }
             for i in range(1, target_shots + 1)
         ]
 
     characters = [
-        CharacterAssetSpec(
-            asset_id=str(c.get("asset_id") or f"CHAR_{idx:02d}"),
-            name=str(c.get("name") or f"角色{idx}"),
-            age_build=str(c.get("age_build") or "natural proportions"),
-            face_hair=str(c.get("face_hair") or "authentic facial texture"),
-            wardrobe=str(c.get("wardrobe") or "consistent wardrobe"),
-        ).to_dict()
+        {
+            **CharacterAssetSpec(
+                asset_id=str(c.get("asset_id") or f"CHAR_{idx:02d}"),
+                name=str(c.get("name") or f"角色{idx}"),
+                age_build=str(c.get("age_build") or "natural proportions"),
+                face_hair=str(c.get("face_hair") or "authentic facial texture"),
+                wardrobe=str(c.get("wardrobe") or "consistent wardrobe"),
+            ).to_dict(),
+            "gender": str(c.get("gender") or ""),
+        }
         for idx, c in enumerate(chars_raw, 1)
     ]
+    voice_map = lock_character_voices(characters)
+    for ch in characters:
+        ch["locked_voice"] = voice_map.get(ch["asset_id"], voice_map["NARRATOR"])
+
     scenes = [
         SceneAssetSpec(
             asset_id=str(s.get("asset_id") or f"SCENE_{idx:02d}"),
@@ -335,13 +406,29 @@ def plan_film_v12(
     compiled_shots: list[dict[str, Any]] = []
     for idx, s in enumerate(raw_shots, 1):
         sid = str(s.get("shot_id") or f"S{idx:02d}")
-        c_ids = list(s.get("character_ids") or [])
+        c_ids = [cid for cid in list(s.get("character_ids") or []) if cid in char_by_id]
         c_text = "; ".join(
-            f"{char_by_id[cid]['name']} ({char_by_id[cid]['face_hair']}, {char_by_id[cid]['wardrobe']})"
-            for cid in c_ids if cid in char_by_id
+            f"{char_by_id[cid]['name']} ({char_by_id[cid]['age_build']}, {char_by_id[cid]['face_hair']}, {char_by_id[cid]['wardrobe']})"
+            for cid in c_ids
         )
         sc = scene_by_id.get(str(s.get("scene_id") or "")) or (scenes[0] if scenes else {})
         sc_text = f"{sc.get('name', '')}: {sc.get('spatial_layout', '')}" if sc else "coherent continuous environment"
+
+        act_start = str(s.get("action_start_en") or s.get("action") or "Subject enters poised in frame")
+        act_proc = str(s.get("action_process_en") or s.get("video_motion_prompt_en") or "Performs natural continuous movement")
+        act_end = str(s.get("action_end_en") or s.get("temporal_change") or "Completes gesture with motivated gaze")
+
+        concise_video_prompt = compile_concise_ref2va_prompt(
+            style=strategy.strategy_id,
+            shot_size=f"{s.get('shot_size', 'medium')} shot ({s.get('lens_mm', '35mm')})",
+            camera_motion=str(s.get("camera_motion") or "steady cinema camera"),
+            subject_anchor=c_text or sc_text,
+            action_start=act_start,
+            action_process=act_proc,
+            action_end=act_end,
+            scene_lighting=str(s.get("lighting_color") or sc.get("light_direction") or "motivated natural light"),
+            has_character_ref=bool(c_ids),
+        )
 
         compiled = compile_12_layer_shot_prompt(
             world_theme=theme,
@@ -351,10 +438,13 @@ def plan_film_v12(
             lighting_color=str(s.get("lighting_color") or sc.get("light_direction") or "natural film lighting"),
             composition=f"{s.get('shot_size', 'medium')} shot, {s.get('lens_mm', '35mm')} cinema lens",
             camera_motion=str(s.get("camera_motion") or "steady calibrated cinema camera"),
-            character_action=str(s.get("video_motion_prompt_en") or s.get("action") or ""),
+            character_action=f"{act_start} -> {act_proc} -> {act_end}",
             expression=str(s.get("expression") or "natural subtle expression"),
-            temporal_progression=str(s.get("temporal_change") or "smooth physical progression"),
-            keyframe_condition="Animate <Picture 1> preserving subject identity, wardrobe and scene geometry",
+            temporal_progression=f"{act_start} -> {act_end}",
+            keyframe_condition=(
+                "Lock character identity/wardrobe from <Picture 1> and staging from <Picture 2>"
+                if c_ids else "Animate <Picture 1> preserving natural physics and lighting"
+            ),
             negative_constraints=strategy.negative_grammar,
         )
         compiled_shots.append({
@@ -365,17 +455,28 @@ def plan_film_v12(
             "shot_size": str(s.get("shot_size") or "medium"),
             "lens_mm": str(s.get("lens_mm") or "35mm"),
             "camera_motion": str(s.get("camera_motion") or "steady"),
-            "dialogue_or_audio": str(s.get("dialogue_or_audio") or ""),
+            "dialogue_zh": str(s.get("dialogue_zh") or ""),
+            "speaker_id": str(s.get("speaker_id") or (c_ids[0] if c_ids else "NARRATOR")),
+            "foley_recipe": str(s.get("foley_recipe") or ""),
+            "dialogue_or_audio": str(s.get("dialogue_or_audio") or s.get("dialogue_zh") or ""),
+            "director_six_questions": {
+                "why_needed": str(s.get("why_needed") or "Advances visual narrative beat"),
+                "plot_advancement": str(s.get("plot_advancement") or act_proc[:120]),
+                "character_action": f"{act_start} -> {act_proc} -> {act_end}",
+                "emotion_shift": str(s.get("emotion_shift") or "sustained emotional progression"),
+                "transition_from_prev": str(s.get("transition_from_prev") or "180-degree axis and eyeline preserved"),
+                "inherit_to_next": str(s.get("inherit_to_next") or "wardrobe, prop state, and light direction"),
+            },
             "keyframe_prompt": str(s.get("keyframe_prompt_en") or compiled["compiled_positive"]),
-            "video_prompt": str(s.get("video_motion_prompt_en") or compiled["compiled_positive"]),
+            "video_prompt": concise_video_prompt,
             "negative_prompt": compiled["compiled_negative"],
             "prompt_12_layers": compiled["layers_12"],
-            "control_granularity": "shot_and_keyframe_condition_ref2va",
+            "control_granularity": "shot_and_multi_ref_condition_ref2va",
             "locks": {"character": True, "wardrobe": True, "style": True, "scene": True},
         })
 
     return {
-        "version": "V12.0",
+        "version": "V12.1",
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "title": title,
         "llm_mode": llm_mode,
@@ -386,7 +487,9 @@ def plan_film_v12(
         "skill_chain": skill_chain,
         "theme_worldview": theme,
         "director_vision": vision,
+        "film_state": film_state,
         "sound_design": sound_design,
+        "voice_map": voice_map,
         "asset_library": {
             "characters": characters,
             "scenes": scenes,

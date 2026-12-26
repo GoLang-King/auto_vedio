@@ -291,18 +291,22 @@ def music_bed(
 # 关键词 → 配方名。Shot.audio 是导演写的中文短语，这里做包含匹配。
 SFX_KEYWORDS: list[tuple[tuple[str, ...], str]] = [
     (("雷", "thunder", "雷鸣"), "thunder"),
-    (("雨", "rain", "雨声"), "rain"),
-    (("风", "wind", "风声"), "wind"),
-    (("脚步", "footstep", "走路", "踩"), "footsteps"),
+    (("火车", "列车", "慢车", "铁轨", "train", "rail"), "train"),
+    (("海浪", "浪涌", "海岸", "海堤", "海风", "ocean", "wave", "surf"), "ocean"),
+    (("鸟", "鸟鸣", "海鸥", "bird", "seagull", "chirp"), "birds"),
+    (("溪", "山涧", "瀑布", "creek", "stream", "waterfall"), "creek"),
+    (("雨", "rain", "雨声", "伞"), "rain"),
+    (("风", "wind", "风声", "草甸", "松林"), "wind"),
+    (("脚步", "footstep", "走路", "踩", "奔跑"), "footsteps"),
     (("门", "door", "开门", "关门", "吱呀"), "door"),
     (("心跳", "heartbeat"), "heartbeat"),
-    (("钟", "bell", "铃", "敲钟"), "bell"),
+    (("钟", "bell", "铃", "敲钟", "怀表"), "bell"),
     (("火", "柴", "candle", "烛", "燃烧"), "crackle"),
-    (("水", "河", "溪", "滴水", "海浪", "瀑布", "water", "surf"), "water"),
-    (("车", "引擎", "engine", "汽车", "摩托车"), "engine"),
+    (("水", "河", "滴水", "water"), "water"),
+    (("车", "引擎", "engine", "汽车", "摩托车", "地铁"), "engine"),
     (("玻璃", "碎", "glass", "break"), "glass"),
     (("喘", "呼吸", "breath"), "breath"),
-    (("翻书", "书页", "纸张", "纸船", "paper"), "paper"),
+    (("翻书", "书页", "纸张", "纸船", "风车", "paper"), "paper"),
     (("齿轮", "机械", "motor", "gear"), "gear"),
     (("远", "空", "ambience", "环境"), "room"),
     (("静", "silence"), "room"),
@@ -458,6 +462,64 @@ def sfx(recipe: str, duration: float, *, seed: int = 0) -> np.ndarray:
         grit /= max(1e-9, np.max(np.abs(grit)))
         out = (.68*buzz*flutter + .20*grit) * np.sin(np.linspace(0, np.pi, n))**.6
 
+    elif recipe == "ocean":
+        # 周期性海浪涌动 + 低频拍岸冲击 + 高频浪花嘶嘶声
+        surf_low = _smooth_noise(n, cutoff_hz=320.0, seed=seed)
+        surf_low /= np.max(np.abs(surf_low)) + 1e-9
+        foam_hi = _smooth_noise(n, cutoff_hz=5200.0, seed=seed + 3)
+        foam_hi /= np.max(np.abs(foam_hi)) + 1e-9
+        wave_env = 0.25 + 0.75 * (0.5 + 0.5 * np.sin(2 * np.pi * 0.14 * t - 0.8)) ** 1.8
+        foam_env = 0.15 + 0.85 * (0.5 + 0.5 * np.sin(2 * np.pi * 0.14 * t - 1.3)) ** 3.2
+        out = 0.68 * surf_low * wave_env + 0.34 * foam_hi * foam_env
+
+    elif recipe == "creek":
+        # 山涧溪流：双层中高频水花与自然流速起伏
+        mid = _smooth_noise(n, cutoff_hz=1800.0, seed=seed)
+        mid /= np.max(np.abs(mid)) + 1e-9
+        sparkle = _smooth_noise(n, cutoff_hz=6400.0, seed=seed + 5)
+        sparkle /= np.max(np.abs(sparkle)) + 1e-9
+        flow_mod = 0.72 + 0.28 * np.sin(2 * np.pi * 0.23 * t + 0.5)
+        out = (0.65 * mid + 0.35 * sparkle) * flow_mod
+
+    elif recipe == "birds":
+        # 林间自然鸟鸣（稀疏短促调频啾鸣 + 微弱林风衬底）
+        out = _smooth_noise(n, cutoff_hz=450.0, seed=seed) * 0.08
+        num_calls = max(2, int(dur * 0.65))
+        for _ in range(num_calls):
+            start_s = rng.uniform(0.2, max(0.3, dur - 0.5))
+            notes = int(rng.integers(2, 4))
+            base_f = rng.uniform(2200.0, 3800.0)
+            for ni in range(notes):
+                s0 = int((start_s + ni * 0.14) * SR)
+                ln = min(n - s0, int(rng.uniform(0.07, 0.11) * SR))
+                if s0 >= n or ln <= 20:
+                    continue
+                st = np.arange(ln) / SR
+                f_sweep = base_f * (1.0 + rng.uniform(-0.18, 0.24) * (st / max(1e-4, st[-1])))
+                phase = 2 * np.pi * np.cumsum(f_sweep) / SR
+                env = np.sin(np.linspace(0, np.pi, ln)) ** 1.5
+                out[s0:s0 + ln] += 0.42 * np.sin(phase) * env
+
+    elif recipe == "train":
+        # 绿皮慢车：车厢低频共鸣 + 铁轨接缝咔哒节律
+        rumble = _smooth_noise(n, cutoff_hz=180.0, seed=seed)
+        rumble /= np.max(np.abs(rumble)) + 1e-9
+        hum = 0.22 * np.sin(2 * np.pi * 54.0 * t) + 0.12 * np.sin(2 * np.pi * 108.0 * t)
+        clacks = np.zeros(n)
+        p = 0.2
+        while p < dur - 0.3:
+            for off in (0.0, 0.16):
+                s0 = int((p + off) * SR)
+                ln = min(n - s0, int(0.09 * SR))
+                if ln > 10:
+                    st = np.arange(ln) / SR
+                    clacks[s0:s0 + ln] += (
+                        0.65 * np.sin(2 * np.pi * 92 * st) * np.exp(-st * 28.0)
+                        + 0.35 * rng.standard_normal(ln) * np.exp(-st * 45.0)
+                    )
+            p += 1.35
+        out = 0.55 * rumble + 0.25 * hum + 0.45 * clacks
+
     elif recipe == "paper":
         base = _smooth_noise(n, cutoff_hz=6500.0, seed=seed)
         base /= np.max(np.abs(base)) + 1e-9
@@ -474,6 +536,6 @@ def sfx(recipe: str, duration: float, *, seed: int = 0) -> np.ndarray:
 
 
 def ambience_bed(kind: str, duration: float, *, seed: int = 0) -> np.ndarray:
-    """环境床：优先用拟音配方里的连续型（雨/风/水），否则房间底噪。"""
-    recipe = kind if kind in ("rain", "wind", "water", "room", "engine", "crackle") else "room"
+    """环境床：优先用拟音配方里的连续型（雨/风/水/海浪/溪流/火车/鸟鸣），否则房间底噪。"""
+    recipe = kind if kind in ("rain", "wind", "water", "room", "engine", "crackle", "ocean", "creek", "birds", "train") else "room"
     return sfx(recipe, duration, seed=seed)

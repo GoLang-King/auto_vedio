@@ -57,7 +57,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           <Clapperboard className="w-4 h-4 text-studio-accent shrink-0" />
           <span>StoryVision</span>
           <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-studio-elevated border border-studio-border text-studio-amber">
-            V12.0
+            V12.1
           </span>
         </div>
 

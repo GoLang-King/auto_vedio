@@ -365,7 +365,11 @@ class AudioDirector:
         last_gear_end = {}
         for t in timings:
             for rec in synth.classify_sfx(t.audio_text):
-                if rec in ("room", "water", "rain", "wind"):
+                # Continuous environmental beds are already represented by the
+                # ambience bus.  Keep them out of the action SFX list so adding
+                # richer recipes such as creek/ocean/train does not change the
+                # established editorial plan for a scene.
+                if rec in ("room", "water", "rain", "wind", "creek", "ocean", "train"):
                     continue
                 group = "gear" if rec == "gear" else (t.ambience_group or "default")
                 if rec == "gear" and t.start <= last_gear_end.get(group, -10.) + .55:

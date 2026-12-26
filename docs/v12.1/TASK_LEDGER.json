@@ -1,0 +1,79 @@
+{
+  "schema_version": 1,
+  "created_at": "2026-12-26T16:53:14+08:00",
+  "baseline_commit": "50f5a228ac8c286c4bda782932bf12d5250b2f8b",
+  "branch": "develop",
+  "master_policy": "unchanged",
+  "service": {
+    "formal_workbench": "http://127.0.0.1:8767",
+    "isolated_workbench": "http://127.0.0.1:8768",
+    "tela_health": {
+      "abi_version": 5,
+      "gpu": "RTX 4060 Laptop GPU",
+      "jobs_in_progress": 0,
+      "jobs_queued": 0,
+      "ok": true,
+      "preload_codecs": false,
+      "ready": true,
+      "renders": 46,
+      "residency": {
+        "aux_evictions": 3,
+        "aux_resident": false,
+        "aux_tier": "disk",
+        "degraded_reason": "host_ram_insufficient",
+        "has_aux_stages": true,
+        "heap_parks": 38,
+        "host_resident_bytes": 2731889664,
+        "preload_requested": false,
+        "spill_bytes": 6868917248
+      },
+      "status": "ok",
+      "version": "0.5.21",
+      "vram_free_mb": 1370,
+      "vram_total_mb": 7857
+    },
+    "tela_version": "0.5.21",
+    "loaded_checkpoint": "minimax-h3-ref2va-int4.safetensors",
+    "loaded_lora": "pika_h3_flex_ref2va_v1_bf16.safetensors:1.0:branch"
+  },
+  "models": {
+    "face_detection_yunet_2023mar.onnx": {
+      "path": "/home/user/.cache/storyvision/face_models/face_detection_yunet_2023mar.onnx",
+      "bytes": 232589,
+      "sha256": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"
+    },
+    "face_recognition_sface_2021dec.onnx": {
+      "path": "/home/user/.cache/storyvision/face_models/face_recognition_sface_2021dec.onnx",
+      "bytes": 38696353,
+      "sha256": "0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79"
+    }
+  },
+  "working_tree": "## develop...origin/develop\n M frontend/src/components/TimelineDock.tsx\n M frontend/src/components/TopBar.tsx\n M src/storyvision/api/v12.py\n M src/storyvision/core/audio/director.py\n M src/storyvision/core/audio/synth.py\n M src/storyvision/core/director/film_director_v12.py\n M src/storyvision/visual_quality/auto_review.py\n M tests/test_v12_suite.py\n?? docs/v12.1/\n?? outputs/\n?? scripts/run_v121_experiments.py\n?? src/storyvision/core/audio/sound_studio_v12.py\n?? src/storyvision/visual_quality/identity_sface.py\n?? tests/test_v121_quality_and_audio.py\n",
+  "completed": [
+    "Antigravity uncommitted files preserved and audited",
+    "V12.1 audio module and API smoke test executed",
+    "YuNet and SFace ONNX integrity verified",
+    "Ref2VA A1/A2/A3/B1 artifacts and manifests inventoried",
+    "V12.0 four-tier baseline report inventoried",
+    "Existing three-workbench real production evidence retained from prior round",
+    "Regression in creek SFX classification fixed with compatibility guard"
+  ],
+  "blocked_or_pending": [
+    "A3 requested steps=8 was not actually sent. Tela service profile forced steps=6. The report must not treat A3 as an 8-step comparison.",
+    "A1/A2/A3 experiment videos have audio=none by design. They are control-variable visual experiments, not final films.",
+    "Five 15-90 second V12.1 films have not all been generated and human-reviewed.",
+    "Visual acceptance remains separate from automated technical gates.",
+    "MuseTalk/LatentSync/voice cloning were not enabled. No unauthorized voice cloning performed.",
+    "8768 browser revalidation and 8767 deployment remain pending after code commit."
+  ],
+  "test_history": {
+    "before_fix": "441 passed, 1 failed, 5 warnings. Failure was existing editorial expectation for waterfall ambience.",
+    "after_fix": "targeted V12.1/audio and editorial regression passed. Full suite pending."
+  },
+  "evidence_paths": [
+    "docs/v12.1/ref2va_ablation_report.json",
+    "artifacts/v12.1/smoke_audio/sound_manifest.json",
+    "artifacts/v12.1/experiments",
+    "docs/v12.0/v120_baseline_4tier_audit.json"
+  ]
+}
