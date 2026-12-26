@@ -1,6 +1,6 @@
 import {useEffect, useState} from "react";
 import {req} from "../api/client";
-import {action, base, isCurrent} from "../api/workbench";
+import {action, Asset, base, isCurrent} from "../api/workbench";
 
 type Track = "dialogue" | "ambience" | "foley";
 interface SoundEvent {
@@ -13,13 +13,16 @@ interface SoundEvent {
   recipe: string;
   speaker_id: string;
   text: string;
+  rate_pct: number;
+  pitch_hz: number;
 }
 interface Clip {shot_id: string; take_id: string; in_s: number; out_s?: number}
 interface Props {
   projectId: string;
   clips: Clip[];
   characters: Array<{id: string; name: string}>;
-  musicId: string;
+  music: Asset[];
+  initialMusicId: string;
   saveEdit: () => Promise<unknown>;
   onAdopt: (assetId: string) => void;
   onStatus: (message: string) => void;
@@ -31,25 +34,41 @@ const recipes = {
 };
 const labels: Record<string, string> = {dialogue: "对白", ambience: "环境音", foley: "拟音", music: "配乐"};
 
-export function SoundTimeline({projectId, clips, characters, musicId, saveEdit, onAdopt, onStatus}: Props) {
+export function SoundTimeline({projectId, clips, characters, music, initialMusicId, saveEdit, onAdopt, onStatus}: Props) {
   const [events, setEvents] = useState<SoundEvent[]>([]);
   const [mood, setMood] = useState("warm");
+  const [sourceMusicId, setSourceMusicId] = useState(initialMusicId);
   const [style, setStyle] = useState("realistic_cinema");
   const [gains, setGains] = useState({dialogue_db: 0, ambience_db: -16, foley_db: -12, music_db: -14});
   const [production, setProduction] = useState<any>(null);
   const [tracks, setTracks] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const [voices, setVoices] = useState<Record<string, string>>({});
+  const [voiceChoices, setVoiceChoices] = useState<string[]>([]);
 
   async function refresh() {
     const data = await req<any>(`${base(projectId)}/sound`);
     if (!isCurrent(projectId)) return;
     setProduction(data.production);
+    setVoiceChoices(data.voice_choices || []);
+    setVoices(data.production?.sound_manifest.voice_map || {});
     setTracks(data.tracks || {});
     if (data.production) {
+      const manifest = data.production.sound_manifest;
+      const settings = data.production.production_settings || {
+        style: manifest.style, mood: manifest.music.mood, ...manifest.gains,
+        music_id: data.source_music_id || "",
+      };
+      setMood(settings.mood);
+      setStyle(settings.style);
+      setSourceMusicId(settings.music_id || "");
+      setGains({dialogue_db: settings.dialogue_db, ambience_db: settings.ambience_db,
+        foley_db: settings.foley_db, music_db: settings.music_db});
       setEvents(data.production.observed_plan.events.map((event: SoundEvent) => ({
         shot_id: event.shot_id, take_id: event.take_id, start_s: event.start_s, end_s: event.end_s,
         observation: event.observation, track: event.track, recipe: event.recipe,
         speaker_id: event.speaker_id, text: event.text,
+        rate_pct: event.rate_pct || 0, pitch_hz: event.pitch_hz || 0,
       })));
     }
   }
@@ -63,6 +82,10 @@ export function SoundTimeline({projectId, clips, characters, musicId, saveEdit, 
     });
   }, [projectId]);
 
+  useEffect(() => {
+    if (!production) setSourceMusicId(initialMusicId);
+  }, [initialMusicId, production]);
+
   function addEvent(track: Track) {
     const clip = clips.find(item => item.take_id);
     if (!clip) {
@@ -74,6 +97,7 @@ export function SoundTimeline({projectId, clips, characters, musicId, saveEdit, 
       end_s: clip.out_s ?? clip.in_s + 1, observation: "", track,
       recipe: track === "ambience" ? "room" : track === "foley" ? "paper" : "",
       speaker_id: track === "dialogue" ? characters[0]?.id || "NARRATOR" : "", text: "",
+      rate_pct: 0, pitch_hz: 0,
     }]);
   }
   function update(index: number, changes: Partial<SoundEvent>) {
@@ -83,7 +107,7 @@ export function SoundTimeline({projectId, clips, characters, musicId, saveEdit, 
     setBusy(true);
     try {
       await saveEdit();
-      const result = await action(projectId, "/sound", {events, mood, style, music_id: musicId, ...gains}, job => {
+      const result = await action(projectId, "/sound", {events, mood, style, music_id: sourceMusicId, voices: Object.fromEntries(Object.entries(voices).filter(([, voice]) => voice)), ...gains}, job => {
         if (isCurrent(projectId)) onStatus(`声音工程 ${job.status}，正在处理实际采用时间轴`);
       });
       if (isCurrent(projectId)) {
@@ -105,9 +129,17 @@ export function SoundTimeline({projectId, clips, characters, musicId, saveEdit, 
       <label>画面类型 <select aria-label="声音画面类型" className={field} value={style} onChange={event => setStyle(event.target.value)}>
         <option value="realistic_cinema">真人电影</option><option value="handdrawn_anime">二维动画</option><option value="natural_landscape">自然风景</option>
       </select></label>
+      <label>声音工程配乐 <select aria-label="声音工程配乐" className={field} value={sourceMusicId} onChange={event => setSourceMusicId(event.target.value)}>
+        <option value="">按情绪程序原创配乐</option>{music.map(asset => <option key={asset.id} value={asset.id}>{asset.name}</option>)}
+      </select></label>
       <label>配乐情绪 <select aria-label="配乐情绪" className={field} value={mood} onChange={event => setMood(event.target.value)}>
         <option value="warm">温暖明朗</option><option value="nostalgia">怀旧抒情</option><option value="lonely">克制孤独</option><option value="hope">希望开阔</option><option value="tense">悬疑紧张</option>
       </select></label>
+    </div>
+    <div className="flex flex-wrap gap-2">
+      {[{id: "NARRATOR", name: "旁白"}, ...characters].map(character => <label key={character.id}>{character.name}声线 <select aria-label={`${character.name}声线`} className={field} value={voices[character.id] || ""} onChange={event => setVoices({...voices, [character.id]: event.target.value})}>
+        <option value="">按角色描述自动分配</option>{voiceChoices.map(voice => <option key={voice} value={voice}>{voice}</option>)}
+      </select></label>)}
     </div>
     {events.map((event, index) => <div key={index} className="border border-studio-border rounded p-2 space-y-1" aria-label={`声音事件${index + 1}`}>
       <div className="flex flex-wrap gap-2 items-center">
@@ -126,6 +158,10 @@ export function SoundTimeline({projectId, clips, characters, musicId, saveEdit, 
         <button className={field} onClick={() => setEvents(events.filter((_, position) => position !== index))}>删除事件</button>
       </div>
       <input aria-label={`事件${index + 1}画面观察`} className={field + " w-full"} placeholder="描述实际可见的动作、场景或发声依据" value={event.observation} onChange={change => update(index, {observation: change.target.value})}/>
+      {event.track === "dialogue" && <div className="flex gap-2">
+        <label>语速变化 % <input aria-label={`事件${index + 1}语速变化`} type="number" min={-50} max={100} className={field + " w-20"} value={event.rate_pct} onChange={change => update(index, {rate_pct: Number(change.target.value)})}/></label>
+        <label>音高变化 Hz <input aria-label={`事件${index + 1}音高变化`} type="number" min={-50} max={50} className={field + " w-20"} value={event.pitch_hz} onChange={change => update(index, {pitch_hz: Number(change.target.value)})}/></label>
+      </div>}
       {event.track === "dialogue" && <input aria-label={`事件${index + 1}对白文本`} className={field + " w-full"} placeholder="实际对白或旁白文本" value={event.text} onChange={change => update(index, {text: change.target.value})}/>}
     </div>)}
     <div className="flex flex-wrap gap-2">
@@ -133,7 +169,6 @@ export function SoundTimeline({projectId, clips, characters, musicId, saveEdit, 
       <button className={field} data-testid="produce-project-sound" disabled={busy || !events.length} onClick={produce}>{busy ? "声音工程处理中…" : "生成、试听并采用混音"}</button>
     </div>
     {production && <div className="space-y-1">
-      <div>角色声线 {JSON.stringify(production.sound_manifest.voice_map)}</div>
       {Object.entries(tracks).filter(([track]) => track !== "subtitles").map(([track, url]) => <label key={track} className="block">{labels[track]}分轨<audio aria-label={`${labels[track]}分轨试听`} controls src={url} className="h-8 w-full"/></label>)}
       <label className="block">完整混音<audio aria-label="完整混音试听" controls src={production.mix_asset.url} className="h-8 w-full"/></label>
       <button className={field} onClick={() => onAdopt(production.mix_asset.id)}>采用此混音进入成片</button>

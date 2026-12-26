@@ -90,6 +90,7 @@ class ReviewVideoBody(BaseModel):
     video_path: str = Field(min_length=1, max_length=1000)
     reference_image: str | None = None
     character_portrait: str | None = None
+    character_portraits: dict[str, str] = Field(default_factory=dict, max_length=32)
     style: str = "realistic_cinema"
     require_audio: bool = False
     min_duration_s: float = Field(default=1.5, ge=0.5, le=600.0)
@@ -106,6 +107,7 @@ def api_v12_review_video(body: ReviewVideoBody) -> dict[str, Any]:
         vp,
         reference_image=ref,
         character_portrait=portrait,
+        character_portraits={role: Path(path) for role, path in body.character_portraits.items()},
         style=body.style,
         require_audio=body.require_audio,
         min_duration_s=body.min_duration_s,

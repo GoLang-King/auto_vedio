@@ -35,13 +35,19 @@ def test_reviewed_plan_fields_and_usage(monkeypatch, tmp_path):
         usage_out.update(model="test", prompt_tokens=100, completion_tokens=100, total_tokens=200)
         item = {key: "visible changes are specified across shadows and near objects. " * 3
                 for key in atelier.ShotDesign.model_fields}
+        item["motion"] = {"initial": "The paper boat rests on the window sill.",
+                          "event": "A hand grips the paper boat and lifts it.",
+                          "result": "The paper boat is held securely above the sill.",
+                          "camera": "Locked tripod.", "atmosphere": "A curtain sways gently."}
         return json.dumps({"shots": [{"shot_id": x["shot_id"], **item} for x in context["shots"]]})
     monkeypatch.setattr(atelier.llm, "_chat", chat)
     plan = atelier.make_plan(STORY, workdir=tmp_path, title="试拍", brief="开场悬念",
                              reference={"user_style_notes": "soft cool line"})
     assert len(counts) == 4
     assert len(plan["usage"]) == 4
-    assert "Performance:" in plan["bible"]["shots"][0]["image_prompt"]
+    assert "Opening state:" in plan["bible"]["shots"][0]["image_prompt"]
+    assert "Performance:" not in plan["bible"]["shots"][0]["image_prompt"]
+    assert "Grade:" not in plan["bible"]["shots"][0]["image_prompt"]
     assert "Continuity:" in plan["bible"]["shots"][0]["video_prompt"]
     bible = StoryBible.model_validate(plan["bible"])
     bible.shots[0].source_text = "虚假台词"

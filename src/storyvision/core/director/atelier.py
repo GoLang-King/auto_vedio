@@ -47,7 +47,7 @@ FIELDS = (
     "optics=shot scale, camera height, framing, focus plane and depth; "
     "render=medium, material response, surface texture and level of stylization; "
     "grade=concrete shadow/midtone/highlight colors, contrast, rolloff, saturation, grain; "
-    "image_prompt=ready-to-render first frame in English; "
+    "image_prompt=ready-to-render static opening frame in English, before the physical event or lighting transition; "
     "video_prompt=ready-to-render English, start, one physical event and visible endpoint, camera and environment, continuity; "
     "continuity=unchanging spatial, identity, lighting and prop rules; review=Chinese rationale."
 )
@@ -277,7 +277,9 @@ def make_plan(story: str, *, workdir: Path, title: str, brief: str,
                     "Make camera instructions compatible with the single planned move and with the physical action. "
                     "Do not introduce plot or copy identities from reference. Reference supplies visual language only. "
                     "Use verifiable details rather than adjective lists. Maintain original cast and layouts. "
-                    "Keep image prompt static; video prompt should not ask the renderer to paint text or cut. "
+                    "Keep image_prompt entirely in motion.initial, including opening lighting and prop ownership. "
+                    "Exclude event/result states and moving-camera instructions from image_prompt. "
+                    "Video prompt should not ask the renderer to paint text or cut. "
                     "Preserve character identity, costume and physical prop geometry across shots; "
                     "track a prop's position and state when a story beat changes it. "
                     "Honor the planned shot_size, camera_angle, camera_movement and duration for every "
@@ -309,7 +311,13 @@ def make_plan(story: str, *, workdir: Path, title: str, brief: str,
                         rows = {str(row["shot_id"]): row for row in rows}
                     if not isinstance(rows, dict) or not set(ids).issubset(rows):
                         raise ValueError(f"需要镜头 {ids}；实际收到 {list(rows) if isinstance(rows, dict) else type(rows).__name__}")
-                    return {k: ShotDesign.model_validate(rows[k]) for k in ids}
+                    parsed = {}
+                    for key in ids:
+                        motion = MotionSpec.model_validate(rows[key].get("motion"))
+                        if not all(value.strip() for value in (motion.initial, motion.event, motion.result)):
+                            raise ValueError(f"{key} needs nonempty initial, event and result motion fields")
+                        parsed[key] = ShotDesign.model_validate({**rows[key], "motion": motion})
+                    return parsed
                 except (ValueError, TypeError, KeyError) as exc:
                     if attempt:
                         raise RuntimeError(f"{stage} 输出不符合提示词结构：{exc}") from exc
@@ -339,12 +347,12 @@ def make_plan(story: str, *, workdir: Path, title: str, brief: str,
             reviewed = draft
         for shot in batch:
             row = reviewed[shot.shot_id]
+            # The reviewed image field describes the opening frame. The other
+            # design fields may contain later actions or lighting transitions.
             shot.image_prompt = "\n".join([
-                row.image_prompt, f"Subject: {row.subject}", f"Performance: {row.performance}",
-                f"Set: {row.set_design}", f"Lighting: {row.light}", f"Optics: {row.optics}",
-                f"Rendering: {row.render}", f"Grade: {row.grade}",
-                f"Framing contract: {shot.shot_size}; camera angle: {shot.camera_angle}; "
-                f"camera movement: {shot.camera_movement}; duration: {shot.duration:.1f}s.",
+                row.image_prompt,
+                f"Opening state: {row.motion.initial}",
+                f"Framing: {shot.shot_size}; camera angle: {shot.camera_angle}.",
                 reference_block,
             ])
             shot.video_prompt = (

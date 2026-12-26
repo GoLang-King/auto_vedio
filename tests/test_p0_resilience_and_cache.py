@@ -326,6 +326,10 @@ def test_loopback_llm_relay_recorded_as_unknown_not_zero(monkeypatch, tmp_path):
         usage_out.update(model="qwen4-35b-a3b", prompt_tokens=100, completion_tokens=50, total_tokens=150)
         item = {key: "concrete visible detail for shot design and continuity. " * 3
                 for key in atelier.ShotDesign.model_fields}
+        item["motion"] = {"initial": "The paper boat rests on the window sill.",
+                          "event": "A hand grips the paper boat and lifts it.",
+                          "result": "The paper boat is held securely above the sill.",
+                          "camera": "Locked tripod.", "atmosphere": "A curtain sways gently."}
         return json.dumps({"shots": [{"shot_id": x["shot_id"], **item} for x in ctx["shots"]]})
 
     monkeypatch.setattr(atelier.llm, "_chat", fake_chat)

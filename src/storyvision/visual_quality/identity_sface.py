@@ -56,26 +56,31 @@ class SFaceIdentityEvaluator:
         self._score_threshold = score_threshold
         self._recognizer = cv2.FaceRecognizerSF.create(str(SFACE_PATH), "")
 
-    def extract_primary_face(self, bgr: np.ndarray) -> FaceEmbeddingResult:
+    def extract_faces(self, bgr: np.ndarray) -> list[FaceEmbeddingResult]:
         h, w = bgr.shape[:2]
         detector = cv2.FaceDetectorYN.create(
             str(YUNET_PATH), "", (w, h), self._score_threshold, 0.3, 5000
         )
         _, faces = detector.detect(bgr)
-        if faces is None or len(faces) == 0:
+        if faces is None:
+            return []
+        results = []
+        for face in sorted(faces, key=lambda face: face[2] * face[3] * face[-1], reverse=True):
+            aligned = self._recognizer.alignCrop(bgr, face)
+            results.append(FaceEmbeddingResult(
+                detected=True,
+                face_count=len(faces),
+                confidence=round(float(face[-1]), 4),
+                bbox=[round(float(value), 1) for value in face[:4]],
+                embedding=self._recognizer.feature(aligned),
+            ))
+        return results
+
+    def extract_primary_face(self, bgr: np.ndarray) -> FaceEmbeddingResult:
+        faces = self.extract_faces(bgr)
+        if not faces:
             return FaceEmbeddingResult(False, 0, 0.0, None, None)
-        # 选面积*置信度最大的主脸
-        best_idx = int(np.argmax([f[2] * f[3] * f[-1] for f in faces]))
-        best = faces[best_idx]
-        aligned = self._recognizer.alignCrop(bgr, best)
-        feat = self._recognizer.feature(aligned)
-        return FaceEmbeddingResult(
-            detected=True,
-            face_count=int(len(faces)),
-            confidence=round(float(best[-1]), 4),
-            bbox=[round(float(x), 1) for x in best[:4]],
-            embedding=feat,
-        )
+        return faces[0]
 
     def cosine_similarity(self, feat_a: np.ndarray, feat_b: np.ndarray) -> float:
         return round(
@@ -105,6 +110,10 @@ def evaluate_video_character_identity(
         if ref_img is not None:
             r = ev.extract_primary_face(ref_img)
             ref_emb = r.embedding
+
+    if reference_portrait is not None and ref_emb is None:
+        return {"available": True, "method": "opencv_yunet_sface_128d", "ref_detected": False,
+                "passed": None, "reason": "reference_face_unavailable"}
 
     cap = cv2.VideoCapture(str(video_path))
     total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
@@ -164,6 +173,96 @@ def evaluate_video_character_identity(
         "drift_timestamps_s": drift_ts,
         "passed": bool(med_ref >= threshold and len(drift_ts) <= max(1, len(frame_feats) // 4)),
     }
+
+
+def assign_character_faces(similarities: np.ndarray) -> dict[int, int]:
+    """Assign each visible face to at most one expected character."""
+    from scipy.optimize import linear_sum_assignment
+
+    if not similarities.size:
+        return {}
+    roles, faces = linear_sum_assignment(-similarities)
+    return dict(zip(roles.tolist(), faces.tolist()))
+
+
+def evaluate_video_character_identities(
+    video_path: Path,
+    reference_portraits: dict[str, Path],
+    *,
+    sample_count: int = 16,
+    threshold: float = SFACE_SAME_PERSON_THRESHOLD,
+    start_s: float = 0.,
+    end_s: float | None = None,
+) -> dict[str, Any]:
+    """Evaluate all expected roles with one-to-one per-frame face assignment."""
+    if not models_available():
+        return {"available": False, "passed": None, "reason": "ONNX models not present"}
+    if not reference_portraits:
+        return {"available": True, "passed": None, "reason": "no_reference_portraits"}
+    if start_s < 0 or (end_s is not None and end_s <= start_s):
+        raise ValueError("身份检测时间窗口无效")
+    evaluator = SFaceIdentityEvaluator()
+    references = {}
+    results = {}
+    for role, path in reference_portraits.items():
+        image = cv2.imread(str(path)) if Path(path).is_file() else None
+        face = evaluator.extract_primary_face(image) if image is not None else None
+        if face is None or not face.detected:
+            results[role] = {"passed": None, "ref_detected": False, "reason": "reference_face_unavailable"}
+        else:
+            references[role] = face.embedding
+            results[role] = {"ref_detected": True, "samples": []}
+    roles = list(references)
+    cap = cv2.VideoCapture(str(video_path))
+    total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+    fps = float(cap.get(cv2.CAP_PROP_FPS) or 24.)
+    first_frame = int(start_s * fps)
+    last_frame = min(total, int(end_s * fps)) if end_s is not None else total
+    step = max(1, (last_frame - first_frame) // max(1, sample_count))
+    index = first_frame
+    if first_frame:
+        cap.set(cv2.CAP_PROP_POS_FRAMES, first_frame)
+    sampled = 0
+    while index < last_frame:
+        ok, frame = cap.read()
+        if not ok:
+            break
+        if (index - first_frame) % step == 0:
+            sampled += 1
+            faces = evaluator.extract_faces(frame)
+            scores = np.array([[evaluator.cosine_similarity(references[role], face.embedding)
+                                for face in faces] for role in roles])
+            assignment = assign_character_faces(scores)
+            for role_index, role in enumerate(roles):
+                face_index = assignment.get(role_index)
+                results[role]["samples"].append({
+                    "seconds": round(index / fps, 3),
+                    "cosine": float(scores[role_index, face_index]) if face_index is not None else None,
+                    "bbox": faces[face_index].bbox if face_index is not None else None,
+                })
+        index += 1
+    cap.release()
+    for role in roles:
+        samples = results[role]["samples"]
+        visible = [sample["cosine"] for sample in samples if sample["cosine"] is not None]
+        drift = [sample["seconds"] for sample in samples
+                 if sample["cosine"] is not None and sample["cosine"] < threshold]
+        missing = len(samples) - len(visible)
+        enough_evidence = bool(visible) and missing <= max(1, sampled // 4)
+        results[role].update(
+            faces_detected_samples=len(visible), missing_samples=missing,
+            median_sim_to_ref=round(float(np.median(visible)), 4) if visible else None,
+            min_sim_to_ref=min(visible) if visible else None,
+            drift_timestamps_s=drift,
+            passed=(bool(np.median(visible) >= threshold and len(drift) <= max(1, len(visible) // 4))
+                    if enough_evidence else None),
+        )
+    outcomes = [result["passed"] for result in results.values()]
+    passed = False if False in outcomes else (None if None in outcomes else True)
+    return {"available": True, "method": "opencv_yunet_sface_one_to_one_assignment",
+            "threshold": threshold, "sampled_frames": sampled, "window_s": [start_s, end_s], "roles": results, "passed": passed,
+            "assignment": "maximum_sum_cosine_one_face_per_character_per_frame",
+            "limitations": "occlusion and unrecognised faces yield insufficient evidence; narrative and acting require visual review"}
 
 
 def evaluate_anime_style_consistency(

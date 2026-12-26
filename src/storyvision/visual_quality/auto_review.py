@@ -24,6 +24,7 @@ import numpy as np
 from storyvision.core.audio.sound_studio_v12 import probe_audio_metrics
 from storyvision.visual_quality.identity_sface import (
     evaluate_anime_style_consistency,
+    evaluate_video_character_identities,
     evaluate_video_character_identity,
 )
 
@@ -122,6 +123,7 @@ def review_generated_video(
     *,
     reference_image: Path | None = None,
     character_portrait: Path | None = None,
+    character_portraits: dict[str, Path] | None = None,
     style: str = "realistic_cinema",
     require_audio: bool = False,
     min_duration_s: float = 1.5,
@@ -203,6 +205,8 @@ def review_generated_video(
         identity_metrics = evaluate_anime_style_consistency(
             video_path, reference_sheet=character_portrait or reference_image
         )
+    elif character_portraits:
+        identity_metrics = evaluate_video_character_identities(video_path, character_portraits)
     else:
         identity_metrics = evaluate_video_character_identity(
             video_path, reference_portrait=character_portrait
@@ -255,6 +259,8 @@ def review_generated_video(
         t3_issues.append(f"与首帧/参考图结构匹配度偏低 ({ref_match})")
         defects.append({"tier": 3, "type": "ref_drift", "severity": "medium", "detail": t3_issues[-1]})
         patches.append("strictly preserve character identity, wardrobe, and scene layout from reference image")
+    if (character_portrait or character_portraits) and identity_metrics.get("passed") is None:
+        t3_issues.append("人物身份检测证据不足，需要重新采样或人工复核")
     if identity_metrics.get("passed") is False:
         t3_issues.append(f"人物/角色跨帧一致性未达阈值: {identity_metrics}")
         defects.append({"tier": 3, "type": "character_identity_drift", "severity": "high", "detail": t3_issues[-1]})

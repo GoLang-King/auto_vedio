@@ -15,6 +15,7 @@ from storyvision.core.audio.sound_studio_v12 import (
     produce_film_soundtrack,
 )
 from storyvision.core.resources import check_cancelled
+from storyvision.plugins.tts_edge import ZH_VOICES
 
 router = APIRouter(prefix="/api/workbench", tags=["workbench-sound"])
 
@@ -29,6 +30,8 @@ class ObservedSoundEvent(BaseModel):
     recipe: str = ""
     speaker_id: str = ""
     text: str = Field(default="", max_length=500)
+    rate_pct: int = Field(default=0, ge=-50, le=100)
+    pitch_hz: int = Field(default=0, ge=-50, le=50)
 
 
 class SoundProductionBody(BaseModel):
@@ -36,6 +39,7 @@ class SoundProductionBody(BaseModel):
     style: Literal["realistic_cinema", "handdrawn_anime", "natural_landscape"] = "realistic_cinema"
     mood: str = "warm"
     music_id: str = ""
+    voices: dict[str, str] = Field(default_factory=dict, max_length=100)
     dialogue_db: float = Field(default=0, ge=-60, le=12)
     ambience_db: float = Field(default=-16, ge=-60, le=12)
     foley_db: float = Field(default=-12, ge=-60, le=12)
@@ -102,8 +106,13 @@ def produce(pid: str, body: SoundProductionBody):
     state = workbench.get_prompt_engine().get_timeline(pid)["state"]
     characters = state["layers"].get("4_character_scene_bible", {}).get("characters", [])
     characters = [{**row, "character_id": row.get("id")} for row in characters]
-    dialogue = [DialogueLine(f"L{index+1}", row["shot_id"], row["speaker_id"], row["speaker_id"], row["text"],
-                             row["output_start_s"], row["duration_s"])
+    known_roles = {"NARRATOR", *(row["character_id"] for row in characters)}
+    if any(row["track"] == "dialogue" and row["speaker_id"] not in known_roles for row in plan["events"]):
+        raise ValueError("对白需要绑定当前项目中的角色或旁白")
+    speaker_names = {row["character_id"]: row.get("name", row["character_id"]) for row in characters}
+    dialogue = [DialogueLine(f"L{index+1}", row["shot_id"], row["speaker_id"], speaker_names.get(row["speaker_id"], row["speaker_id"]), row["text"],
+                             row["output_start_s"], row["duration_s"], is_narration=row["speaker_id"] == "NARRATOR",
+                             rate=f"{row['rate_pct']:+d}%", pitch=f"{row['pitch_hz']:+d}Hz")
                 for index, row in enumerate(plan["events"]) if row["track"] == "dialogue"]
     cues = lambda track: [{"recipe": row["recipe"], "start_s": row["output_start_s"], "duration_s": row["duration_s"]}
                           for row in plan["events"] if row["track"] == track]
@@ -118,6 +127,7 @@ def produce(pid: str, body: SoundProductionBody):
     manifest = produce_film_soundtrack(out_dir=out, total_duration_s=plan["total_duration_s"],
         style=body.style, mood=body.mood, ambience_recipe="room", characters=characters,
         dialogue_lines=dialogue, ambience_cues=cues("ambience"), foley_cues=cues("foley"), music_file=music,
+        voice_overrides=body.voices,
         gains=MixTrackGains(dialogue_db=body.dialogue_db, ambience_db=body.ambience_db,
                             foley_db=body.foley_db, music_db=body.music_db))
     check_cancelled()
@@ -130,7 +140,7 @@ def produce(pid: str, body: SoundProductionBody):
     for track, raw in {**manifest["stems"], "subtitles": manifest["subtitles_srt"]}.items():
         path = Path(raw)
         files[track] = {"file": str(path.relative_to(root)), "sha256": workbench.digest(path), "bytes": path.stat().st_size}
-    result = {"sound_files": files, "mix_asset": item, "sound_manifest": manifest, "observed_plan": plan,
+    result = {"production_settings": body.model_dump(), "sound_files": files, "mix_asset": item, "sound_manifest": manifest, "observed_plan": plan,
               "quality_acceptance": "pending_actual_listening_and_video_event_review"}
     workbench.save(out / "production-result.json", result)
     workbench.save(root / "sound-selection.json", {"asset_id": item["id"], "sha256": item["sha256"],
@@ -148,11 +158,15 @@ def read_sound(pid: str):
     root = workbench.project_dir(pid)
     selection = workbench.read(root / "sound-selection.json", {})
     if not selection:
-        return {"production": None}
+        return {"production": None, "voice_choices": sorted(set(ZH_VOICES.values()))}
     result = workbench.read(root / selection["production_result"])
     if not result:
         raise HTTPException(409, "声音工程记录缺失")
-    return {"production": result, "tracks": {
+    source = result["sound_manifest"].get("music", {}).get("source", "")
+    source_file = Path(source[5:]).name if source.startswith("user:") else ""
+    source_music_id = next((item["id"] for item in workbench.assets(pid) if item["file"] == source_file), "")
+    return {"production": result, "source_music_id": source_music_id,
+            "voice_choices": sorted(set(ZH_VOICES.values())), "tracks": {
         track: f"/api/workbench/{pid}/sound/stems/{track}" for track in result.get("sound_files", {})
     }}
 

@@ -749,7 +749,8 @@ def enqueue_export(pid: str, body: ExportBody):
     except KeyError as exc:
         raise HTTPException(409, "没有分镜，禁止导出") from exc
     if body.clips is None and (stored := read(root / "edit.json", {})).get("clips"):
-        body = ExportBody.model_validate({**body.model_dump(), **stored})
+        overrides = body.model_dump(include=body.model_fields_set, exclude={"clips"})
+        body = ExportBody.model_validate({**stored, **overrides})
     if body.clips is None:
         selected = read(root / "selection.json", {})
         edits = [ClipEdit(shot_id=s["shot_id"], take_id=selected.get(s["shot_id"]+":video", ""), out_s=s["duration_s"])
@@ -768,6 +769,7 @@ def enqueue_export(pid: str, body: ExportBody):
         if not src.is_file() or digest(src) != take["quality"]["sha256"]:
             raise HTTPException(409, "采用镜头文件缺失或完整性已改变")
         clips.append((edit, take, src))
+    saved_settings = body.model_dump()
     if body.sound_mix_id:
         sound = read(root / "sound-selection.json", {})
         if body.sound_mix_id not in {"selected", sound.get("asset_id")} or not sound.get("asset_id"):
@@ -779,10 +781,11 @@ def enqueue_export(pid: str, body: ExportBody):
             raise HTTPException(409, "声音工程对应的采用镜头或入出点已变化，需要重新对齐声音事件")
         if body.music_id and body.music_id != sound["asset_id"]:
             raise HTTPException(409, "请在声音工程中调整配乐后重新混音")
+        saved_settings["music_id"] = ""
         body = body.model_copy(update={"music_id": sound["asset_id"], "music_gain": 1., "original_gain": 0.,
                                       "music_in_s": 0., "music_out_s": None, "music_start_s": 0.,
                                       "fade_in_s": 0., "fade_out_s": 0.})
-    save(root / "edit.json", body.model_dump())
+    save(root / "edit.json", saved_settings)
     return new_job(pid, "export", export_clips, pid, body, clips)
 
 
@@ -864,7 +867,10 @@ def visual_asset(pid: str, body: VisualAssetBody):
     # empty location reference free of another shot's foreground subject.
     style_bible = bible.get("style") or {}
     style = ("\n".join(str(style_bible.get(key) or "") for key in ("texture", "palette"))
-             if isinstance(style_bible, dict) else str(style_bible))
+             if isinstance(style_bible, dict) else str(style_bible).split(";", 1)[0])
+    look = bible.get("look") or {}
+    if isinstance(look, dict) and look.get("palette"):
+        style += "\nColour palette: " + str(look["palette"])
     width, height = {"character": (480,864), "scene": (864,480), "prop": (640,640)}[body.kind]
     shot = {"shot_id": body.asset_id, "image_prompt": body.prompt + f"\nView: {body.view}. A single {body.kind} visual development reference image, preserve the director's visual medium and materials.\n{style}",
             "shot_prompt": body.prompt, "duration_s": 3, "model_params": {"engine": "ref2va", "seed": body.seed, "width": width, "height": height}}

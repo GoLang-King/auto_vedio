@@ -7,6 +7,7 @@ from storyvision.api import workbench_runtime as runtime
 @pytest.mark.parametrize("style", [
     {"texture": "35mm photographic texture", "palette": "cool stone and warm light"},
     "35mm photographic texture, cool stone and warm light",
+    "35mm photographic texture; readable faces, natural skin and cloth",
 ])
 def test_scene_asset_prompt_does_not_inherit_foreground_shot_subject(monkeypatch, style):
     class Engine:
@@ -25,3 +26,4 @@ def test_scene_asset_prompt_does_not_inherit_foreground_shot_subject(monkeypatch
     assert "Empty wet alley" in prompt
     assert "35mm photographic texture" in prompt
     assert "UNRELATED_ACTOR_AND_PINWHEEL" not in prompt
+    assert "readable faces" not in prompt

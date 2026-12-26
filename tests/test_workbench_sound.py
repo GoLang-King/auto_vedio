@@ -78,3 +78,40 @@ def test_sound_stems_reject_modified_or_outside_files(tmp_path, monkeypatch):
     with pytest.raises(HTTPException) as rejected:
         workbench_sound.sound_stem("project", "dialogue")
     assert rejected.value.status_code == 409
+
+
+@pytest.fixture
+def export_project(selected_video, monkeypatch):
+    from types import SimpleNamespace
+
+    root = selected_video.parent
+    history = workbench.read(root / "takes.json")
+    history[0].update(provider="tela_http")
+    history[0]["quality"].update(decode="PASS", duration_s=5.)
+    workbench.save(root / "takes.json", history)
+    monkeypatch.setattr(workbench, "get_prompt_engine", lambda: SimpleNamespace(
+        get_timeline=lambda pid: {"state": {"shots": [{"shot_id": "S1", "duration_s": 3.}]}}))
+    submitted = []
+    monkeypatch.setattr(workbench, "new_job", lambda *args: submitted.append(args) or {"status": "queued"})
+    return root, submitted
+
+
+def test_export_keeps_full_mix_out_of_saved_background_music(export_project):
+    root, submitted = export_project
+    clips = workbench.read(root / "edit.json")["clips"]
+    workbench.save(root / "sound-selection.json", {"asset_id": "mix1", "edit_clips": clips})
+    workbench.enqueue_export("sound_project", workbench.ExportBody(clips=clips, sound_mix_id="selected"))
+    assert submitted[0][4].music_id == "mix1"
+    assert submitted[0][4].original_gain == 0
+    saved = workbench.read(root / "edit.json")
+    assert saved["music_id"] == ""
+    assert saved["sound_mix_id"] == "selected"
+
+
+def test_explicit_export_settings_override_saved_defaults(export_project):
+    root, submitted = export_project
+    saved = workbench.read(root / "edit.json")
+    workbench.save(root / "edit.json", {**saved, "profile": "preview"})
+    workbench.enqueue_export("sound_project", workbench.ExportBody(profile="1080p"))
+    assert submitted[0][4].profile == "1080p"
+    assert len(submitted[0][4].clips) == 1

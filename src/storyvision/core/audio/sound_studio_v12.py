@@ -53,6 +53,8 @@ class DialogueLine:
     voice_hint: str = ""
     emotion: str = "neutral"
     is_narration: bool = False
+    rate: str = "+0%"
+    pitch: str = "+0Hz"
 
 
 @dataclass
@@ -238,6 +240,7 @@ def produce_film_soundtrack(
     ambience_cues: list[dict[str, Any]] | None = None,
     gains: MixTrackGains | None = None,
     seed: int = 121,
+    voice_overrides: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """生成完整四轨声音工程：对白/旁白 TTS + SRT 字幕 + 环境音 + 拟音 + 配乐 + 自动避让混音。"""
     out_dir = Path(out_dir)
@@ -246,6 +249,10 @@ def produce_film_soundtrack(
     n_total = max(SR, int(round(total_duration_s * SR)))
 
     voice_map = lock_character_voices(characters)
+    for role, voice in (voice_overrides or {}).items():
+        if role not in voice_map or not re.fullmatch(r"[a-z]{2,3}-[A-Z]{2}-(?:[A-Za-z]+-)*[A-Za-z]+Neural", voice):
+            raise ValueError("声音覆盖需要当前角色和有效的预设音色 ID")
+        voice_map[role] = voice
     tts = EdgeTTSBackend()
 
     dialogue_bus = np.zeros((n_total, 2), dtype=np.float64)
@@ -263,10 +270,11 @@ def produce_film_soundtrack(
             ZH_VOICES["narrator"] if line.is_narration else pick_voice(line.voice_hint, line.gender_hint)
         )
         mp3_path = tts_dir / f"{line.line_id}_{line.speaker_id}.mp3"
-        res = tts.synthesize(line.text, mp3_path, voice=voice)
+        line_tts = tts if (line.rate, line.pitch) == ("+0%", "+0Hz") else EdgeTTSBackend(rate=line.rate, pitch=line.pitch)
+        res = line_tts.synthesize(line.text, mp3_path, voice=voice)
         if not res.get("path"):
             # 二次重试（网络瞬时波动）
-            res = tts.synthesize(line.text, mp3_path, voice=voice)
+            res = line_tts.synthesize(line.text, mp3_path, voice=voice)
         if not res.get("path"):
             raise RuntimeError(f"对白 {line.line_id} 合成失败，未导出缺失对白的混音：{res.get('error', 'tts_failed')}")
 
@@ -294,6 +302,8 @@ def produce_film_soundtrack(
             "speaker_id": line.speaker_id,
             "speaker_name": line.speaker_name,
             "voice": voice,
+            "rate": line.rate,
+            "pitch": line.pitch,
             "text": line.text,
             "start_s": round(line.start_s, 3),
             "end_s": round(end_s, 3),

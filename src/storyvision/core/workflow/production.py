@@ -176,6 +176,7 @@ def _dependency(project_id: str, step: WorkflowStep) -> str:
     elif step.action == "edit_sources":
         inputs["sources"] = {aid: workbench.digest(workbench.asset(project_id, aid)[1]) for aid in step.body.asset_ids}
     elif step.action == "sound":
+        inputs["characters"] = workbench.get_prompt_engine().get_timeline(project_id)["state"]["layers"].get("4_character_scene_bible", {}).get("characters", [])
         inputs["edit"] = workbench.read_edit(project_id).get("clips")
         inputs["selected_sources"] = {row["take_id"]: workbench.digest(workbench.project_dir(project_id) / row["file"])
                                       for row in workbench.takes(project_id)
