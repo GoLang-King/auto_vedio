@@ -1,0 +1,746 @@
+{
+  "version": "V12.1",
+  "updated_at": "2026-12-26T13:01:13Z",
+  "films": {
+    "v121_urban_drama": {
+      "film_id": "v121_urban_drama",
+      "title": "晚班地铁的伞",
+      "style": "realistic_cinema",
+      "master_1080p": "/home/user/projects/pyproject/auto_vedio/artifacts/v12.1/production/v121_urban_drama_1080p.mp4",
+      "unique_clips": 21,
+      "ffprobe": {
+        "programs": [],
+        "streams": [
+          {
+            "codec_name": "h264",
+            "width": 1920,
+            "height": 1080,
+            "pix_fmt": "yuv420p",
+            "color_space": "bt709",
+            "color_transfer": "bt709",
+            "color_primaries": "bt709",
+            "r_frame_rate": "24/1",
+            "avg_frame_rate": "24/1",
+            "nb_frames": "1533"
+          }
+        ],
+        "format": {
+          "duration": "63.875000",
+          "size": "80187884",
+          "bit_rate": "10043100"
+        }
+      },
+      "review": {
+        "video_path": "/home/user/projects/pyproject/auto_vedio/artifacts/v12.1/production/v121_urban_drama_1080p.mp4",
+        "passed": false,
+        "passed_meaning": "automated_gate_only_not_reference_parity",
+        "decode_errors": 0,
+        "duration_s": 63.875,
+        "width": 1920,
+        "height": 1080,
+        "fps": 24.0,
+        "frame_count": 1533,
+        "black_frame_ratio": 0.0,
+        "frozen_frame_ratio": 0.0,
+        "mean_sharpness": 1706.1,
+        "temporal_flicker": 6.988,
+        "mean_motion_flow": 6.088,
+        "ref_structural_match": null,
+        "defects": [
+          {
+            "tier": 3,
+            "type": "character_identity_drift",
+            "severity": "high",
+            "detail": "人物/角色跨帧一致性未达阈值: {'available': True, 'method': 'opencv_yunet_sface_128d', 'threshold': 0.363, 'faces_detected_samples': 10, 'ref_detected': False, 'median_sim_to_ref': 0.1936, 'min_sim_to_ref': -0.0143, 'median_intra_video_sim': 0.1615, 'drift_timestamps_s': [7.92, 11.88, 19.79, 23.75, 27.71, 39.58, 47.5, 51.46, 55.42], 'passed': False}"
+          }
+        ],
+        "suggested_prompt_patch": "lock exact facial identity, hair, age, and wardrobe from Picture 1 reference sheet",
+        "scores_10": {
+          "technical_integrity": 9.5,
+          "visual_sharpness": 9.5,
+          "motion_continuity": 8.1,
+          "character_scene_consistency": 6.2,
+          "audio_mix_completeness": 9.0
+        },
+        "tiers": {
+          "tier1_technical_integrity": {
+            "passed": true,
+            "issues": [],
+            "decode_errors": 0,
+            "resolution": "1920x1080",
+            "duration_s": 63.875,
+            "has_non_silent_audio": true
+          },
+          "tier2_visual_and_motion": {
+            "passed": true,
+            "issues": [],
+            "mean_sharpness": 1706.1,
+            "temporal_flicker": 6.988,
+            "mean_motion_flow": 6.088,
+            "abnormal_bw_timestamps_s": []
+          },
+          "tier3_character_and_scene_continuity": {
+            "passed": false,
+            "issues": [
+              "人物/角色跨帧一致性未达阈值: {'available': True, 'method': 'opencv_yunet_sface_128d', 'threshold': 0.363, 'faces_detected_samples': 10, 'ref_detected': False, 'median_sim_to_ref': 0.1936, 'min_sim_to_ref': -0.0143, 'median_intra_video_sim': 0.1615, 'drift_timestamps_s': [7.92, 11.88, 19.79, 23.75, 27.71, 39.58, 47.5, 51.46, 55.42], 'passed': False}"
+            ],
+            "ref_structural_match": null,
+            "identity_metrics": {
+              "available": true,
+              "method": "opencv_yunet_sface_128d",
+              "threshold": 0.363,
+              "faces_detected_samples": 10,
+              "ref_detected": false,
+              "median_sim_to_ref": 0.1936,
+              "min_sim_to_ref": -0.0143,
+              "median_intra_video_sim": 0.1615,
+              "drift_timestamps_s": [
+                7.92,
+                11.88,
+                19.79,
+                23.75,
+                27.71,
+                39.58,
+                47.5,
+                51.46,
+                55.42
+              ],
+              "passed": false
+            }
+          },
+          "tier4_narrative_acting_and_audio": {
+            "automated_audio_passed": true,
+            "human_visual_review_required": true,
+            "issues": [],
+            "note": "剧情连贯性、表演自然度与参考片主观观感差距必须结合人工抽帧复核确认，不得仅凭自动指标宣称达标。"
+          }
+        },
+        "audio_metrics": {
+          "has_audio": true,
+          "codec_name": "aac",
+          "sample_rate": 48000,
+          "channels": 2,
+          "duration_s": 63.872,
+          "mean_volume_db": -27.3,
+          "max_volume_db": -2.9,
+          "non_silent": true
+        },
+        "identity_metrics": {
+          "available": true,
+          "method": "opencv_yunet_sface_128d",
+          "threshold": 0.363,
+          "faces_detected_samples": 10,
+          "ref_detected": false,
+          "median_sim_to_ref": 0.1936,
+          "min_sim_to_ref": -0.0143,
+          "median_intra_video_sim": 0.1615,
+          "drift_timestamps_s": [
+            7.92,
+            11.88,
+            19.79,
+            23.75,
+            27.71,
+            39.58,
+            47.5,
+            51.46,
+            55.42
+          ],
+          "passed": false
+        },
+        "review_provenance": {
+          "automated_metrics": true,
+          "vlm_assessment": "not_run_in_local_opencv_pass",
+          "human_review": "pending_visual_contact_sheet_inspection"
+        }
+      },
+      "audio_manifest": "/home/user/projects/pyproject/auto_vedio/artifacts/v12.1/production/v121_urban_drama/audio/sound_manifest.json",
+      "audio_metrics": {
+        "has_audio": true,
+        "codec_name": "aac",
+        "sample_rate": 48000,
+        "channels": 2,
+        "duration_s": 63.872,
+        "mean_volume_db": -27.3,
+        "max_volume_db": -2.9,
+        "non_silent": true
+      },
+      "shot_reviews_passed": 14,
+      "shot_reviews_total": 21
+    },
+    "v121_handdrawn_anime": {
+      "film_id": "v121_handdrawn_anime",
+      "title": "纸风车与夏日海堤",
+      "style": "handdrawn_anime",
+      "master_1080p": "/home/user/projects/pyproject/auto_vedio/artifacts/v12.1/production/v121_handdrawn_anime_1080p.mp4",
+      "unique_clips": 16,
+      "ffprobe": {
+        "programs": [],
+        "streams": [
+          {
+            "codec_name": "h264",
+            "width": 1920,
+            "height": 1080,
+            "pix_fmt": "yuv420p",
+            "color_space": "bt709",
+            "color_transfer": "bt709",
+            "color_primaries": "bt709",
+            "r_frame_rate": "24/1",
+            "avg_frame_rate": "24/1",
+            "nb_frames": "1168"
+          }
+        ],
+        "format": {
+          "duration": "48.666667",
+          "size": "78993106",
+          "bit_rate": "12985168"
+        }
+      },
+      "review": {
+        "video_path": "/home/user/projects/pyproject/auto_vedio/artifacts/v12.1/production/v121_handdrawn_anime_1080p.mp4",
+        "passed": true,
+        "passed_meaning": "automated_gate_only_not_reference_parity",
+        "decode_errors": 0,
+        "duration_s": 48.667,
+        "width": 1920,
+        "height": 1080,
+        "fps": 24.0,
+        "frame_count": 1168,
+        "black_frame_ratio": 0.0,
+        "frozen_frame_ratio": 0.0,
+        "mean_sharpness": 4312.4,
+        "temporal_flicker": 9.329,
+        "mean_motion_flow": 5.168,
+        "ref_structural_match": null,
+        "defects": [],
+        "suggested_prompt_patch": "",
+        "scores_10": {
+          "technical_integrity": 9.5,
+          "visual_sharpness": 9.5,
+          "motion_continuity": 7.5,
+          "character_scene_consistency": 9.0,
+          "audio_mix_completeness": 9.0
+        },
+        "tiers": {
+          "tier1_technical_integrity": {
+            "passed": true,
+            "issues": [],
+            "decode_errors": 0,
+            "resolution": "1920x1080",
+            "duration_s": 48.667,
+            "has_non_silent_audio": true
+          },
+          "tier2_visual_and_motion": {
+            "passed": true,
+            "issues": [],
+            "mean_sharpness": 4312.4,
+            "temporal_flicker": 9.329,
+            "mean_motion_flow": 5.168,
+            "abnormal_bw_timestamps_s": []
+          },
+          "tier3_character_and_scene_continuity": {
+            "passed": true,
+            "issues": [],
+            "ref_structural_match": null,
+            "identity_metrics": {
+              "available": true,
+              "method": "opencv_yunet_sface_128d",
+              "threshold": 0.363,
+              "faces_detected_samples": 2,
+              "ref_detected": false,
+              "median_sim_to_ref": 0.6747,
+              "min_sim_to_ref": 0.3495,
+              "median_intra_video_sim": 0.3495,
+              "drift_timestamps_s": [
+                12.17
+              ],
+              "passed": true
+            }
+          },
+          "tier4_narrative_acting_and_audio": {
+            "automated_audio_passed": true,
+            "human_visual_review_required": true,
+            "issues": [],
+            "note": "剧情连贯性、表演自然度与参考片主观观感差距必须结合人工抽帧复核确认，不得仅凭自动指标宣称达标。"
+          }
+        },
+        "audio_metrics": {
+          "has_audio": true,
+          "codec_name": "aac",
+          "sample_rate": 48000,
+          "channels": 2,
+          "duration_s": 48.661,
+          "mean_volume_db": -30.1,
+          "max_volume_db": -3.1,
+          "non_silent": true
+        },
+        "identity_metrics": {
+          "available": true,
+          "method": "opencv_yunet_sface_128d",
+          "threshold": 0.363,
+          "faces_detected_samples": 2,
+          "ref_detected": false,
+          "median_sim_to_ref": 0.6747,
+          "min_sim_to_ref": 0.3495,
+          "median_intra_video_sim": 0.3495,
+          "drift_timestamps_s": [
+            12.17
+          ],
+          "passed": true
+        },
+        "review_provenance": {
+          "automated_metrics": true,
+          "vlm_assessment": "not_run_in_local_opencv_pass",
+          "human_review": "pending_visual_contact_sheet_inspection"
+        }
+      },
+      "audio_manifest": "/home/user/projects/pyproject/auto_vedio/artifacts/v12.1/production/v121_handdrawn_anime/audio/sound_manifest.json",
+      "audio_metrics": {
+        "has_audio": true,
+        "codec_name": "aac",
+        "sample_rate": 48000,
+        "channels": 2,
+        "duration_s": 48.661,
+        "mean_volume_db": -30.1,
+        "max_volume_db": -3.1,
+        "non_silent": true
+      },
+      "shot_reviews_passed": 14,
+      "shot_reviews_total": 16
+    },
+    "v121_arthouse_film": {
+      "film_id": "v121_arthouse_film",
+      "title": "冬日慢车",
+      "style": "realistic_cinema",
+      "master_1080p": "/home/user/projects/pyproject/auto_vedio/artifacts/v12.1/production/v121_arthouse_film_1080p.mp4",
+      "unique_clips": 31,
+      "ffprobe": {
+        "programs": [],
+        "streams": [
+          {
+            "codec_name": "h264",
+            "width": 1920,
+            "height": 1080,
+            "pix_fmt": "yuv420p",
+            "color_space": "bt709",
+            "color_transfer": "bt709",
+            "color_primaries": "bt709",
+            "r_frame_rate": "24/1",
+            "avg_frame_rate": "24/1",
+            "nb_frames": "2263"
+          }
+        ],
+        "format": {
+          "duration": "94.291667",
+          "size": "94649006",
+          "bit_rate": "8030317"
+        }
+      },
+      "review": {
+        "video_path": "/home/user/projects/pyproject/auto_vedio/artifacts/v12.1/production/v121_arthouse_film_1080p.mp4",
+        "passed": false,
+        "passed_meaning": "automated_gate_only_not_reference_parity",
+        "decode_errors": 0,
+        "duration_s": 94.292,
+        "width": 1920,
+        "height": 1080,
+        "fps": 24.0,
+        "frame_count": 2263,
+        "black_frame_ratio": 0.0,
+        "frozen_frame_ratio": 0.0,
+        "mean_sharpness": 1646.0,
+        "temporal_flicker": 17.344,
+        "mean_motion_flow": 6.393,
+        "ref_structural_match": null,
+        "defects": [
+          {
+            "tier": 2,
+            "type": "temporal_flicker",
+            "severity": "medium",
+            "detail": "帧间亮度闪烁 17.344 偏高"
+          },
+          {
+            "tier": 3,
+            "type": "character_identity_drift",
+            "severity": "high",
+            "detail": "人物/角色跨帧一致性未达阈值: {'available': True, 'method': 'opencv_yunet_sface_128d', 'threshold': 0.363, 'faces_detected_samples': 9, 'ref_detected': False, 'median_sim_to_ref': 0.1164, 'min_sim_to_ref': 0.0011, 'median_intra_video_sim': 0.1615, 'drift_timestamps_s': [11.75, 17.62, 23.5, 41.12, 47.0, 52.88, 70.5, 88.12], 'passed': False}"
+          }
+        ],
+        "suggested_prompt_patch": "temporally stable lighting, locked exposure, zero flicker, lock exact facial identity, hair, age, and wardrobe from Picture 1 reference sheet",
+        "scores_10": {
+          "technical_integrity": 9.5,
+          "visual_sharpness": 9.5,
+          "motion_continuity": 5.5,
+          "character_scene_consistency": 5.7,
+          "audio_mix_completeness": 9.0
+        },
+        "tiers": {
+          "tier1_technical_integrity": {
+            "passed": true,
+            "issues": [],
+            "decode_errors": 0,
+            "resolution": "1920x1080",
+            "duration_s": 94.292,
+            "has_non_silent_audio": true
+          },
+          "tier2_visual_and_motion": {
+            "passed": false,
+            "issues": [
+              "帧间亮度闪烁 17.344 偏高"
+            ],
+            "mean_sharpness": 1646.0,
+            "temporal_flicker": 17.344,
+            "mean_motion_flow": 6.393,
+            "abnormal_bw_timestamps_s": []
+          },
+          "tier3_character_and_scene_continuity": {
+            "passed": false,
+            "issues": [
+              "人物/角色跨帧一致性未达阈值: {'available': True, 'method': 'opencv_yunet_sface_128d', 'threshold': 0.363, 'faces_detected_samples': 9, 'ref_detected': False, 'median_sim_to_ref': 0.1164, 'min_sim_to_ref': 0.0011, 'median_intra_video_sim': 0.1615, 'drift_timestamps_s': [11.75, 17.62, 23.5, 41.12, 47.0, 52.88, 70.5, 88.12], 'passed': False}"
+            ],
+            "ref_structural_match": null,
+            "identity_metrics": {
+              "available": true,
+              "method": "opencv_yunet_sface_128d",
+              "threshold": 0.363,
+              "faces_detected_samples": 9,
+              "ref_detected": false,
+              "median_sim_to_ref": 0.1164,
+              "min_sim_to_ref": 0.0011,
+              "median_intra_video_sim": 0.1615,
+              "drift_timestamps_s": [
+                11.75,
+                17.62,
+                23.5,
+                41.12,
+                47.0,
+                52.88,
+                70.5,
+                88.12
+              ],
+              "passed": false
+            }
+          },
+          "tier4_narrative_acting_and_audio": {
+            "automated_audio_passed": true,
+            "human_visual_review_required": true,
+            "issues": [],
+            "note": "剧情连贯性、表演自然度与参考片主观观感差距必须结合人工抽帧复核确认，不得仅凭自动指标宣称达标。"
+          }
+        },
+        "audio_metrics": {
+          "has_audio": true,
+          "codec_name": "aac",
+          "sample_rate": 48000,
+          "channels": 2,
+          "duration_s": 94.272,
+          "mean_volume_db": -30.4,
+          "max_volume_db": -2.9,
+          "non_silent": true
+        },
+        "identity_metrics": {
+          "available": true,
+          "method": "opencv_yunet_sface_128d",
+          "threshold": 0.363,
+          "faces_detected_samples": 9,
+          "ref_detected": false,
+          "median_sim_to_ref": 0.1164,
+          "min_sim_to_ref": 0.0011,
+          "median_intra_video_sim": 0.1615,
+          "drift_timestamps_s": [
+            11.75,
+            17.62,
+            23.5,
+            41.12,
+            47.0,
+            52.88,
+            70.5,
+            88.12
+          ],
+          "passed": false
+        },
+        "review_provenance": {
+          "automated_metrics": true,
+          "vlm_assessment": "not_run_in_local_opencv_pass",
+          "human_review": "pending_visual_contact_sheet_inspection"
+        }
+      },
+      "audio_manifest": "/home/user/projects/pyproject/auto_vedio/artifacts/v12.1/production/v121_arthouse_film/audio/sound_manifest.json",
+      "audio_metrics": {
+        "has_audio": true,
+        "codec_name": "aac",
+        "sample_rate": 48000,
+        "channels": 2,
+        "duration_s": 94.272,
+        "mean_volume_db": -30.4,
+        "max_volume_db": -2.9,
+        "non_silent": true
+      },
+      "shot_reviews_passed": 14,
+      "shot_reviews_total": 31
+    },
+    "v121_natural_landscape": {
+      "film_id": "v121_natural_landscape",
+      "title": "山海四时",
+      "style": "natural_landscape",
+      "master_1080p": "/home/user/projects/pyproject/auto_vedio/artifacts/v12.1/production/v121_natural_landscape_1080p.mp4",
+      "unique_clips": 20,
+      "ffprobe": {
+        "programs": [],
+        "streams": [
+          {
+            "codec_name": "h264",
+            "width": 1920,
+            "height": 1080,
+            "pix_fmt": "yuv420p",
+            "color_space": "bt709",
+            "color_transfer": "bt709",
+            "color_primaries": "bt709",
+            "r_frame_rate": "24/1",
+            "avg_frame_rate": "24/1",
+            "nb_frames": "1460"
+          }
+        ],
+        "format": {
+          "duration": "60.833333",
+          "size": "70200721",
+          "bit_rate": "9231875"
+        }
+      },
+      "review": {
+        "video_path": "/home/user/projects/pyproject/auto_vedio/artifacts/v12.1/production/v121_natural_landscape_1080p.mp4",
+        "passed": true,
+        "passed_meaning": "automated_gate_only_not_reference_parity",
+        "decode_errors": 0,
+        "duration_s": 60.833,
+        "width": 1920,
+        "height": 1080,
+        "fps": 24.0,
+        "frame_count": 1460,
+        "black_frame_ratio": 0.0,
+        "frozen_frame_ratio": 0.0,
+        "mean_sharpness": 432.6,
+        "temporal_flicker": 16.299,
+        "mean_motion_flow": 7.094,
+        "ref_structural_match": null,
+        "defects": [
+          {
+            "tier": 2,
+            "type": "temporal_flicker",
+            "severity": "medium",
+            "detail": "帧间亮度闪烁 16.299 偏高"
+          }
+        ],
+        "suggested_prompt_patch": "temporally stable lighting, locked exposure, zero flicker",
+        "scores_10": {
+          "technical_integrity": 9.5,
+          "visual_sharpness": 9.5,
+          "motion_continuity": 5.7,
+          "character_scene_consistency": 9.5,
+          "audio_mix_completeness": 9.0
+        },
+        "tiers": {
+          "tier1_technical_integrity": {
+            "passed": true,
+            "issues": [],
+            "decode_errors": 0,
+            "resolution": "1920x1080",
+            "duration_s": 60.833,
+            "has_non_silent_audio": true
+          },
+          "tier2_visual_and_motion": {
+            "passed": false,
+            "issues": [
+              "帧间亮度闪烁 16.299 偏高"
+            ],
+            "mean_sharpness": 432.6,
+            "temporal_flicker": 16.299,
+            "mean_motion_flow": 7.094,
+            "abnormal_bw_timestamps_s": []
+          },
+          "tier3_character_and_scene_continuity": {
+            "passed": true,
+            "issues": [],
+            "ref_structural_match": null,
+            "identity_metrics": {
+              "available": true,
+              "method": "opencv_yunet_sface_128d",
+              "threshold": 0.363,
+              "faces_detected_samples": 1,
+              "ref_detected": false,
+              "median_sim_to_ref": 1.0,
+              "min_sim_to_ref": 1.0,
+              "median_intra_video_sim": 1.0,
+              "drift_timestamps_s": [],
+              "passed": true
+            }
+          },
+          "tier4_narrative_acting_and_audio": {
+            "automated_audio_passed": true,
+            "human_visual_review_required": true,
+            "issues": [],
+            "note": "剧情连贯性、表演自然度与参考片主观观感差距必须结合人工抽帧复核确认，不得仅凭自动指标宣称达标。"
+          }
+        },
+        "audio_metrics": {
+          "has_audio": true,
+          "codec_name": "aac",
+          "sample_rate": 48000,
+          "channels": 2,
+          "duration_s": 60.821,
+          "mean_volume_db": -32.0,
+          "max_volume_db": -16.2,
+          "non_silent": true
+        },
+        "identity_metrics": {
+          "available": true,
+          "method": "opencv_yunet_sface_128d",
+          "threshold": 0.363,
+          "faces_detected_samples": 1,
+          "ref_detected": false,
+          "median_sim_to_ref": 1.0,
+          "min_sim_to_ref": 1.0,
+          "median_intra_video_sim": 1.0,
+          "drift_timestamps_s": [],
+          "passed": true
+        },
+        "review_provenance": {
+          "automated_metrics": true,
+          "vlm_assessment": "not_run_in_local_opencv_pass",
+          "human_review": "pending_visual_contact_sheet_inspection"
+        }
+      },
+      "audio_manifest": "/home/user/projects/pyproject/auto_vedio/artifacts/v12.1/production/v121_natural_landscape/audio/sound_manifest.json",
+      "audio_metrics": {
+        "has_audio": true,
+        "codec_name": "aac",
+        "sample_rate": 48000,
+        "channels": 2,
+        "duration_s": 60.821,
+        "mean_volume_db": -32.0,
+        "max_volume_db": -16.2,
+        "non_silent": true
+      },
+      "shot_reviews_passed": 20,
+      "shot_reviews_total": 20,
+      "master_4k": {
+        "path": "/home/user/projects/pyproject/auto_vedio/artifacts/v12.1/production/v121_landscape_15s_4k_3840x2160.mp4",
+        "ffprobe": {
+          "programs": [],
+          "streams": [
+            {
+              "codec_name": "h264",
+              "width": 3840,
+              "height": 2160,
+              "pix_fmt": "yuv420p",
+              "color_space": "bt709",
+              "color_transfer": "bt709",
+              "color_primaries": "bt709",
+              "r_frame_rate": "24/1",
+              "avg_frame_rate": "24/1",
+              "nb_frames": "365"
+            }
+          ],
+          "format": {
+            "duration": "15.208333",
+            "size": "100840650",
+            "bit_rate": "53044945"
+          }
+        },
+        "review": {
+          "video_path": "/home/user/projects/pyproject/auto_vedio/artifacts/v12.1/production/v121_landscape_15s_4k_3840x2160.mp4",
+          "passed": true,
+          "passed_meaning": "automated_gate_only_not_reference_parity",
+          "decode_errors": 0,
+          "duration_s": 15.208,
+          "width": 3840,
+          "height": 2160,
+          "fps": 24.0,
+          "frame_count": 365,
+          "black_frame_ratio": 0.0,
+          "frozen_frame_ratio": 0.0,
+          "mean_sharpness": 1019.2,
+          "temporal_flicker": 5.199,
+          "mean_motion_flow": 3.017,
+          "ref_structural_match": null,
+          "defects": [],
+          "suggested_prompt_patch": "",
+          "scores_10": {
+            "technical_integrity": 9.5,
+            "visual_sharpness": 9.5,
+            "motion_continuity": 8.5,
+            "character_scene_consistency": 9.5,
+            "audio_mix_completeness": 9.0
+          },
+          "tiers": {
+            "tier1_technical_integrity": {
+              "passed": true,
+              "issues": [],
+              "decode_errors": 0,
+              "resolution": "3840x2160",
+              "duration_s": 15.208,
+              "has_non_silent_audio": true
+            },
+            "tier2_visual_and_motion": {
+              "passed": true,
+              "issues": [],
+              "mean_sharpness": 1019.2,
+              "temporal_flicker": 5.199,
+              "mean_motion_flow": 3.017,
+              "abnormal_bw_timestamps_s": []
+            },
+            "tier3_character_and_scene_continuity": {
+              "passed": true,
+              "issues": [],
+              "ref_structural_match": null,
+              "identity_metrics": {
+                "available": true,
+                "method": "opencv_yunet_sface_128d",
+                "threshold": 0.363,
+                "faces_detected_samples": 1,
+                "ref_detected": false,
+                "median_sim_to_ref": 1.0,
+                "min_sim_to_ref": 1.0,
+                "median_intra_video_sim": 1.0,
+                "drift_timestamps_s": [],
+                "passed": true
+              }
+            },
+            "tier4_narrative_acting_and_audio": {
+              "automated_audio_passed": true,
+              "human_visual_review_required": true,
+              "issues": [],
+              "note": "剧情连贯性、表演自然度与参考片主观观感差距必须结合人工抽帧复核确认，不得仅凭自动指标宣称达标。"
+            }
+          },
+          "audio_metrics": {
+            "has_audio": true,
+            "codec_name": "aac",
+            "sample_rate": 48000,
+            "channels": 2,
+            "duration_s": 15.189,
+            "mean_volume_db": -32.2,
+            "max_volume_db": -18.1,
+            "non_silent": true
+          },
+          "identity_metrics": {
+            "available": true,
+            "method": "opencv_yunet_sface_128d",
+            "threshold": 0.363,
+            "faces_detected_samples": 1,
+            "ref_detected": false,
+            "median_sim_to_ref": 1.0,
+            "min_sim_to_ref": 1.0,
+            "median_intra_video_sim": 1.0,
+            "drift_timestamps_s": [],
+            "passed": true
+          },
+          "review_provenance": {
+            "automated_metrics": true,
+            "vlm_assessment": "not_run_in_local_opencv_pass",
+            "human_review": "pending_visual_contact_sheet_inspection"
+          }
+        }
+      }
+    }
+  }
+}

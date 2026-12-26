@@ -1,0 +1,102 @@
+{
+  "health": {
+    "abi_version": 5,
+    "gpu": "RTX 4060 Laptop GPU",
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "ok": true,
+    "preload_codecs": false,
+    "ready": true,
+    "renders": 0,
+    "residency": {
+      "aux_evictions": 0,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "preload_disabled",
+      "has_aux_stages": true,
+      "heap_parks": 0,
+      "host_resident_bytes": 2769638400,
+      "preload_requested": false,
+      "spill_bytes": 241916928
+    },
+    "status": "ok",
+    "version": "0.5.21",
+    "vram_free_mb": 1244,
+    "vram_total_mb": 7857
+  },
+  "profile": {
+    "cmdline": "/home/user/.local/bin/tela serve --listen 127.0.0.1:8765 --device 0 --models /home/user/.tela/models --checkpoint minimax-h3-ref2va-int4.safetensors --lora pika_h3_flex_ref2va_v1_bf16.safetensors:1.0:branch --quant dit=w4a8 --quant text=w4a8 --quant vae-video-dec=int8 --vram-budget 7gb --preload-codecs off --steps 8 --spark on"
+  },
+  "reference": {
+    "path": "artifacts/v12.1/experiments/char_zhouping_portrait.png",
+    "sha256": "b9e2e05c6fb5d72d0efd6cc5ea836e614a12a9bc917cd6705b6cf5bebf2d56cb"
+  },
+  "request": {
+    "prompt": "Keep exact face hair age wardrobe from Picture 1. Zhou Ping sits by a frosted train window, wipes a brass pocket watch, then looks toward snowy plains. Start seated, action wipes watch and raises gaze, end holds reflective gaze.",
+    "width": 480,
+    "height": 480,
+    "frames": 5,
+    "seed": 812101,
+    "audio": "none",
+    "cfg": 1.0,
+    "steps": 8,
+    "options": [
+      "spark=on"
+    ],
+    "refs": [
+      {
+        "sha256": "b9e2e05c6fb5d72d0efd6cc5ea836e614a12a9bc917cd6705b6cf5bebf2d56cb"
+      }
+    ]
+  },
+  "started_at": 1798276467.8967419,
+  "submitted": {
+    "completed_at": null,
+    "created_at": 1798276467,
+    "elapsed_s": 0.0,
+    "error": null,
+    "expires_at": null,
+    "frames": 5,
+    "id": "vid_00000009_318799d1",
+    "model": "minimax-h3-ref2va-int4.safetensors",
+    "object": "video",
+    "progress": 0,
+    "remixed_from_video_id": null,
+    "seconds": "0.21",
+    "size": "480x480",
+    "status": "queued"
+  },
+  "job": {
+    "completed_at": 1798276488,
+    "created_at": 1798276467,
+    "elapsed_s": 21.015,
+    "error": null,
+    "expires_at": 1798280088,
+    "frames": 5,
+    "height": 480,
+    "id": "vid_00000009_318799d1",
+    "model": "minimax-h3-ref2va-int4.safetensors",
+    "object": "video",
+    "progress": 100,
+    "remixed_from_video_id": null,
+    "seconds": "0.21",
+    "size": "480x480",
+    "status": "completed",
+    "tela": {
+      "cache_hit": false,
+      "decode_ms": 789.342348,
+      "dit_ms": 13799.02192,
+      "encode_ms": 5470.100403,
+      "io_ms": 207.121023,
+      "wall_ms": 21014.767792
+    },
+    "width": 480
+  },
+  "waited_s": 21.367088180035353,
+  "output": {
+    "path": "artifacts/v12.1/experiments/controlled_steps/steps8-controlled.mp4",
+    "bytes": 44808,
+    "sha256": "b796f72f0186383093f6fa8a8a80402b747cdb0367f2a0c0664508610dd6c8f9"
+  },
+  "finished_at": 1798276489.3255556
+}

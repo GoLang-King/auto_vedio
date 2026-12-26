@@ -1,0 +1,300 @@
+{
+  "service_health": {
+    "abi_version": 5,
+    "gpu": "RTX 4060 Laptop GPU",
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "ok": true,
+    "preload_codecs": false,
+    "ready": true,
+    "renders": 0,
+    "residency": {
+      "aux_evictions": 0,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "preload_disabled",
+      "has_aux_stages": true,
+      "heap_parks": 0,
+      "host_resident_bytes": 2769638400,
+      "preload_requested": false,
+      "spill_bytes": 241916928
+    },
+    "status": "ok",
+    "version": "0.5.21",
+    "vram_free_mb": 1244,
+    "vram_total_mb": 7857
+  },
+  "seed": 20261226,
+  "reference": {
+    "path": "artifacts/v12.1/production/v121_natural_landscape/keyframes/S01.png",
+    "sha256": "616c933d6a324df9047567764db39b1a7ccc74b5b0755f1b75ebae0fc0fe3b07"
+  },
+  "shots": {
+    "before": {
+      "request": {
+        "prompt": "Animate Picture 1: calm misty blue dawn over quiet alpine peaks, gentle slow cloud drift, soft overcast light, steady tripod.",
+        "seed": 20261226,
+        "steps": 6,
+        "frames": 73,
+        "width": 864,
+        "height": 480,
+        "reference_sha256": "616c933d6a324df9047567764db39b1a7ccc74b5b0755f1b75ebae0fc0fe3b07"
+      },
+      "submitted": {
+        "completed_at": null,
+        "created_at": 1798290646,
+        "elapsed_s": 0.0,
+        "error": null,
+        "expires_at": null,
+        "frames": 73,
+        "id": "vid_00000013_83262864",
+        "model": "minimax-h3-ref2va-int4.safetensors",
+        "object": "video",
+        "progress": 0,
+        "remixed_from_video_id": null,
+        "seconds": "3",
+        "size": "864x480",
+        "status": "queued"
+      },
+      "job": {
+        "completed_at": 1798290717,
+        "created_at": 1798290646,
+        "elapsed_s": 71.022,
+        "error": null,
+        "expires_at": 1798294317,
+        "frames": 73,
+        "height": 480,
+        "id": "vid_00000013_83262864",
+        "model": "minimax-h3-ref2va-int4.safetensors",
+        "object": "video",
+        "progress": 100,
+        "remixed_from_video_id": null,
+        "seconds": "3",
+        "size": "864x480",
+        "status": "completed",
+        "tela": {
+          "cache_hit": false,
+          "decode_ms": 5351.169415,
+          "dit_ms": 59126.305287,
+          "encode_ms": 5398.001904,
+          "io_ms": 392.115359,
+          "wall_ms": 71022.071386
+        },
+        "width": 864
+      },
+      "output": {
+        "path": "artifacts/v12.1/production/same_seed_prompt_ab/ab_before.mp4",
+        "bytes": 509277,
+        "sha256": "9a41661da4ada4097fe45efb7b5c248b01c3ffd8cb85621a7409da2274c337a6"
+      },
+      "waited_s": 72.04331597802229,
+      "review": {
+        "video_path": "artifacts/v12.1/production/same_seed_prompt_ab/ab_before.mp4",
+        "passed": true,
+        "passed_meaning": "automated_gate_only_not_reference_parity",
+        "decode_errors": 0,
+        "duration_s": 3.042,
+        "width": 864,
+        "height": 480,
+        "fps": 24.0,
+        "frame_count": 73,
+        "black_frame_ratio": 0.0,
+        "frozen_frame_ratio": 0.0,
+        "mean_sharpness": 272.4,
+        "temporal_flicker": 0.152,
+        "mean_motion_flow": 0.15,
+        "ref_structural_match": 0.9533,
+        "defects": [],
+        "suggested_prompt_patch": "",
+        "scores_10": {
+          "technical_integrity": 9.5,
+          "visual_sharpness": 8.4,
+          "motion_continuity": 8.8,
+          "character_scene_consistency": 9.5,
+          "audio_mix_completeness": 0.0
+        },
+        "tiers": {
+          "tier1_technical_integrity": {
+            "passed": true,
+            "issues": [],
+            "decode_errors": 0,
+            "resolution": "864x480",
+            "duration_s": 3.042,
+            "has_non_silent_audio": false
+          },
+          "tier2_visual_and_motion": {
+            "passed": true,
+            "issues": [],
+            "mean_sharpness": 272.4,
+            "temporal_flicker": 0.152,
+            "mean_motion_flow": 0.15,
+            "abnormal_bw_timestamps_s": []
+          },
+          "tier3_character_and_scene_continuity": {
+            "passed": true,
+            "issues": [],
+            "ref_structural_match": 0.9533,
+            "identity_metrics": {
+              "method": "skipped_natural_landscape",
+              "passed": true
+            }
+          },
+          "tier4_narrative_acting_and_audio": {
+            "automated_audio_passed": null,
+            "human_visual_review_required": true,
+            "issues": [],
+            "note": "剧情连贯性、表演自然度与参考片主观观感差距必须结合人工抽帧复核确认，不得仅凭自动指标宣称达标。"
+          }
+        },
+        "audio_metrics": {
+          "has_audio": false,
+          "non_silent": false,
+          "mean_volume_db": -91.0,
+          "max_volume_db": -91.0
+        },
+        "identity_metrics": {
+          "method": "skipped_natural_landscape",
+          "passed": true
+        },
+        "review_provenance": {
+          "automated_metrics": true,
+          "vlm_assessment": "not_run_in_local_opencv_pass",
+          "human_review": "pending_visual_contact_sheet_inspection"
+        }
+      }
+    },
+    "after": {
+      "request": {
+        "prompt": "Animate Picture 1: dramatic warm golden sunrise breaking through rapidly parting alpine clouds, crisp sunlit ridges, slow forward aerial dolly.",
+        "seed": 20261226,
+        "steps": 6,
+        "frames": 73,
+        "width": 864,
+        "height": 480,
+        "reference_sha256": "616c933d6a324df9047567764db39b1a7ccc74b5b0755f1b75ebae0fc0fe3b07"
+      },
+      "submitted": {
+        "completed_at": null,
+        "created_at": 1798290718,
+        "elapsed_s": 0.0,
+        "error": null,
+        "expires_at": null,
+        "frames": 73,
+        "id": "vid_00000089_6e59a260",
+        "model": "minimax-h3-ref2va-int4.safetensors",
+        "object": "video",
+        "progress": 0,
+        "remixed_from_video_id": null,
+        "seconds": "3",
+        "size": "864x480",
+        "status": "queued"
+      },
+      "job": {
+        "completed_at": 1798290789,
+        "created_at": 1798290718,
+        "elapsed_s": 70.286,
+        "error": null,
+        "expires_at": 1798294389,
+        "frames": 73,
+        "height": 480,
+        "id": "vid_00000089_6e59a260",
+        "model": "minimax-h3-ref2va-int4.safetensors",
+        "object": "video",
+        "progress": 100,
+        "remixed_from_video_id": null,
+        "seconds": "3",
+        "size": "864x480",
+        "status": "completed",
+        "tela": {
+          "cache_hit": false,
+          "decode_ms": 5365.541698,
+          "dit_ms": 59843.95708,
+          "encode_ms": 3961.883225,
+          "io_ms": 405.727752,
+          "wall_ms": 70285.519375
+        },
+        "width": 864
+      },
+      "output": {
+        "path": "artifacts/v12.1/production/same_seed_prompt_ab/ab_after.mp4",
+        "bytes": 1080287,
+        "sha256": "4297ab012f308343a10b332394ebb3315ce30cc43145835ee98020a447c31058"
+      },
+      "waited_s": 70.98975581699051,
+      "review": {
+        "video_path": "artifacts/v12.1/production/same_seed_prompt_ab/ab_after.mp4",
+        "passed": true,
+        "passed_meaning": "automated_gate_only_not_reference_parity",
+        "decode_errors": 0,
+        "duration_s": 3.042,
+        "width": 864,
+        "height": 480,
+        "fps": 24.0,
+        "frame_count": 73,
+        "black_frame_ratio": 0.0,
+        "frozen_frame_ratio": 0.0,
+        "mean_sharpness": 356.0,
+        "temporal_flicker": 1.041,
+        "mean_motion_flow": 0.494,
+        "ref_structural_match": 0.9659,
+        "defects": [],
+        "suggested_prompt_patch": "",
+        "scores_10": {
+          "technical_integrity": 9.5,
+          "visual_sharpness": 9.4,
+          "motion_continuity": 8.8,
+          "character_scene_consistency": 9.5,
+          "audio_mix_completeness": 0.0
+        },
+        "tiers": {
+          "tier1_technical_integrity": {
+            "passed": true,
+            "issues": [],
+            "decode_errors": 0,
+            "resolution": "864x480",
+            "duration_s": 3.042,
+            "has_non_silent_audio": false
+          },
+          "tier2_visual_and_motion": {
+            "passed": true,
+            "issues": [],
+            "mean_sharpness": 356.0,
+            "temporal_flicker": 1.041,
+            "mean_motion_flow": 0.494,
+            "abnormal_bw_timestamps_s": []
+          },
+          "tier3_character_and_scene_continuity": {
+            "passed": true,
+            "issues": [],
+            "ref_structural_match": 0.9659,
+            "identity_metrics": {
+              "method": "skipped_natural_landscape",
+              "passed": true
+            }
+          },
+          "tier4_narrative_acting_and_audio": {
+            "automated_audio_passed": null,
+            "human_visual_review_required": true,
+            "issues": [],
+            "note": "剧情连贯性、表演自然度与参考片主观观感差距必须结合人工抽帧复核确认，不得仅凭自动指标宣称达标。"
+          }
+        },
+        "audio_metrics": {
+          "has_audio": false,
+          "non_silent": false,
+          "mean_volume_db": -91.0,
+          "max_volume_db": -91.0
+        },
+        "identity_metrics": {
+          "method": "skipped_natural_landscape",
+          "passed": true
+        },
+        "review_provenance": {
+          "automated_metrics": true,
+          "vlm_assessment": "not_run_in_local_opencv_pass",
+          "human_review": "pending_visual_contact_sheet_inspection"
+        }
+      }
+    }
+  }
+}

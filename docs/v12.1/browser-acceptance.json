@@ -1,0 +1,32 @@
+{
+  "started_at": 1798277355.0320363,
+  "browser": "Playwright Python + Google Chrome",
+  "base": "http://127.0.0.1:8768",
+  "workbenches": [
+    {
+      "route": "/",
+      "heading": "小说生成视频",
+      "query": "mountain landscape",
+      "heading_visible": true,
+      "search_query_visible": true,
+      "body_excerpt": "StoryVision\nV12.1\n小说生成视频\nAI 自动剪辑\n素材生成视频\n快速预览档\n1080p 高清生产档\n1440p 超高清档\n2160p 4K 增强档\n重新开始\n生产素材\n视觉参考\n配乐\n历史项目\n图片素材\n视频素材\n Openverse\n Wikimedia\n搜索\n上传本地授权素材\n 我已核对来源，具备下载和项目使用权\n画风\n人物外观\n场景\n道具\n光照\n关键帧\n直接剪辑素材\n各来源查询记录\nMountains landscape 1\n\nopenverse_images · Joeri van Veen · 时长未知 1024×737\n\n授权 by-nc-nd\n\n预览 / 试听\n来源网页\n下载并采用\nKlondike Highway - Alaska Mountain Landscape\n\nopenverse_images · blmiers2 · 时长未知 1024×633\n\n授权 by-nc-sa\n\n预览 / 试听\n来源网页\n下载并采用\nAlaska mountain landscape\n\nopenverse_images · blmiers2 · 时长未知 1024×633\n\n授权 by-nc-sa\n\n预览 / 试听\n来源网页\n下载并采用\nDenali - Mountain Landscape from Alaska\n\nopenverse_images · blmiers2 · 时长未知 1024×683\n\n授权 by-nc-sa\n\n预览 / 试听\n来源网页\n下载并采用\nMountain landscape\n\nopenverse_images · Ian BC North · 时长未知 1024×768\n\n授权 by-nc\n\n预览 / 试听\n来源网页\n下载并采用\nMountain Landscape\n\nopenverse_images · VincentD'Amico · 时长未知 1024×677\n\n授权 by\n\n预览 / 试听\n来源网页\n下载并采用\nCleveland Mountain Landscape\n\nopenverse_images · Lenny K Photography · 时长未知 1024×683\n\n授权 by\n\n预览 / 试听\n来源网页\n下载并采用\nMountain Landscape\n\nopenverse_images · Lenny K Photography · 时长未知 1024×682\n\n授权 by\n\n预览 / 试听\n来源网页\n下载并采用\n当前项目素材库\n小说生成视频\n打开原版完整功能入口\n\n小说全文 → 导演分析 → 人物与场景 → 定妆与关键帧 → 视频 → 成片\n\n目标时长（秒） \n真人电影\n悬疑文艺\n二维动画\n自然纪实\n三维渲染画风（二维输出）\n生成画面比例 \n16∶9 横屏\n9∶16 竖屏\n1∶1"
+    },
+    {
+      "route": "/materials",
+      "heading": "AI 自动剪辑",
+      "query": "waterfall",
+      "heading_visible": true,
+      "search_query_visible": true,
+      "body_excerpt": "StoryVision\nV12.1\n小说生成视频\nAI 自动剪辑\n素材生成视频\n快速预览档\n1080p 高清生产档\n1440p 超高清档\n2160p 4K 增强档\n重新开始\n生产素材\n视觉参考\n配乐\n历史项目\n图片素材\n视频素材\n Openverse\n Wikimedia\n搜索\n上传本地授权素材\n 我已核对来源，具备下载和项目使用权\n画风\n人物外观\n场景\n道具\n光照\n关键帧\n直接剪辑素材\n各来源查询记录\nwaterfall\n\nopenverse_images · Kiwi Tom · 时长未知 1024×678\n\n授权 by\n\n预览 / 试听\n来源网页\n下载并采用\nwaterfall\n\nopenverse_images · cluczkow · 时长未知 685×1024\n\n授权 by\n\n预览 / 试听\n来源网页\n下载并采用\nWaterfall\n\nopenverse_images · C. Roose · 时长未知 1024×683\n\n授权 by-nc\n\n预览 / 试听\n来源网页\n下载并采用\nwaterfall\n\nopenverse_images · Sean MacEntee · 时长未知 500×167\n\n授权 by\n\n预览 / 试听\n来源网页\n下载并采用\nwaterfall\n\nopenverse_images · 3sth3r · 时长未知 768×1024\n\n授权 by-nc-sa\n\n预览 / 试听\n来源网页\n下载并采用\nWaterfall\n\nopenverse_images · Björn S... · 时长未知 683×1024\n\n授权 by-sa\n\n预览 / 试听\n来源网页\n下载并采用\nWaterfall\n\nopenverse_images · PMillera4 · 时长未知 1024×683\n\n授权 by-nc-nd\n\n预览 / 试听\n来源网页\n下载并采用\nWaterfall\n\nopenverse_images · Thomas Strosse · 时长未知 680×1024\n\n授权 by-sa\n\n预览 / 试听\n来源网页\n下载并采用\n当前项目素材库\nAI 自动剪辑\n打开原版完整功能入口\n\n搜索或上传 → 预览并采用剪辑素材 → 片段时间轴 → 配乐 → 导出\n\n分析完整镜头与字幕候选片段\n生成画面比例 \n16∶9 横屏\n9∶16 竖屏\n1∶1 方形\n将已采用素材编排至剪辑时间轴\n视频监视器 · 1080p · 生成分辨率与交付分辨率分别记录\n\n尚无采用视频。真实推理完成或选择授权剪辑素材后可预览。\n\n时间轴\nF0 · 0.00s · 24fps\n保存时间轴\n配乐与导出设置\n合成完整成片\n\n镜头文本原生生效范围为整镜。帧规划和时间区间会编入整镜文本条件，无法保证精确到指定帧。重做关键帧后需重做视频才进入成片。\n\n尚无正式时间轴。先完成导演分"
+    },
+    {
+      "route": "/production",
+      "heading": "素材生成视频",
+      "query": "cinematic piano",
+      "heading_visible": true,
+      "search_query_visible": false,
+      "body_excerpt": "StoryVision\nV12.1\n小说生成视频\nAI 自动剪辑\n素材生成视频\n快速预览档\n1080p 高清生产档\n1440p 超高清档\n2160p 4K 增强档\n重新开始\n生产素材\n视觉参考\n配乐\n历史项目\n图片素材\n视频素材\n Openverse\n Wikimedia\n搜索\n上传本地授权素材\n 我已核对来源，具备下载和项目使用权\n画风\n人物外观\n场景\n道具\n光照\n关键帧\n直接剪辑素材\n各来源查询记录\nPiano Cinema 1\n\nopenverse_images · Pawel Maryanov · 时长未知 1024×576\n\n授权 by\n\n预览 / 试听\n来源网页\n下载并采用\nlondon\n\nopenverse_images · Roberto.Trombetta · 时长未知 500×333\n\n授权 by-nc\n\n预览 / 试听\n来源网页\n下载并采用\njean nouvel, danish radio concert hall, 2002-2009\n\nopenverse_images · seier+seier · 时长未知 1024×745\n\n授权 by\n\n预览 / 试听\n来源网页\n下载并采用\nvis-à-vis\n\nopenverse_images · fusion-of-horizons · 时长未知 1024×223\n\n授权 by\n\n预览 / 试听\n来源网页\n下载并采用\nColorado - Estes Park: The Stanley Hotel\n\nopenverse_images · wallyg · 时长未知 1024×684\n\n授权 by-nc-nd\n\n预览 / 试听\n来源网页\n下载并采用\nColorado - Estes Park: The Stanley Hotel - Lobby\n\nopenverse_images · wallyg · 时长未知 1024×683\n\n授权 by-nc-nd\n\n预览 / 试听\n来源网页\n下载并采用\nThe Bar in Dumb and Dumber, Stanley Hotel, Estates Park, Colorado in 2001\n\nopenverse_images · Ken Lund · 时长未知 1024×682\n\n授权 by-sa\n\n预览 / 试听\n来源网页\n下载并采用\nColorado - Estes Park: The Stanley Hotel\n\nopenverse_images · wallyg · 时长未知 1024×683\n\n授权 by-nc-nd\n\n预览 / 试听\n来源网页\n下载并采用\n当前项目素材库\n素材生成视频\n打开原版完整功能入口\n\n生产素材与视觉参考 → 选择继承维度 → 导演分镜 → 视觉资产与关键帧 → 多参考视频\n\n目标时长（秒） \n真人电影\n悬"
+    }
+  ],
+  "finished_at": 1798277372.7055624
+}

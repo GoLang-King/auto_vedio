@@ -1,0 +1,76 @@
+{
+  "health": {
+    "abi_version": 5,
+    "gpu": "RTX 4060 Laptop GPU",
+    "jobs_in_progress": 0,
+    "jobs_queued": 0,
+    "ok": true,
+    "preload_codecs": false,
+    "ready": true,
+    "renders": 1,
+    "residency": {
+      "aux_evictions": 0,
+      "aux_resident": false,
+      "aux_tier": "disk",
+      "degraded_reason": "host_ram_insufficient",
+      "has_aux_stages": true,
+      "heap_parks": 1,
+      "host_resident_bytes": 3683996672,
+      "preload_requested": false,
+      "spill_bytes": 241916928
+    },
+    "status": "ok",
+    "version": "0.5.21",
+    "vram_free_mb": 1524,
+    "vram_total_mb": 7857
+  },
+  "request_steps": 6,
+  "submitted": {
+    "completed_at": null,
+    "created_at": 1798276575,
+    "elapsed_s": 0.0,
+    "error": null,
+    "expires_at": null,
+    "frames": 5,
+    "id": "vid_00000034_7df53d6b",
+    "model": "minimax-h3-ref2va-int4.safetensors",
+    "object": "video",
+    "progress": 0,
+    "remixed_from_video_id": null,
+    "seconds": "0.21",
+    "size": "480x480",
+    "status": "queued"
+  },
+  "job": {
+    "completed_at": 1798276588,
+    "created_at": 1798276575,
+    "elapsed_s": 12.939,
+    "error": null,
+    "expires_at": 1798280188,
+    "frames": 5,
+    "height": 480,
+    "id": "vid_00000034_7df53d6b",
+    "model": "minimax-h3-ref2va-int4.safetensors",
+    "object": "video",
+    "progress": 100,
+    "remixed_from_video_id": null,
+    "seconds": "0.21",
+    "size": "480x480",
+    "status": "completed",
+    "tela": {
+      "cache_hit": true,
+      "decode_ms": 817.062913,
+      "dit_ms": 11737.10336,
+      "encode_ms": 8.089286,
+      "io_ms": 115.775274,
+      "wall_ms": 12938.7661
+    },
+    "width": 480
+  },
+  "waited_s": 13.240960504044779,
+  "output": {
+    "path": "artifacts/v12.1/experiments/controlled_steps/steps6-controlled.mp4",
+    "bytes": 50126,
+    "sha256": "88619b01c39f89d84a7c33674b0d1ae8b36895e3cb744527d8dc6bb1cd76901f"
+  }
+}

@@ -1,0 +1,1630 @@
+{
+  "created_at": "2026-12-26T13:14:00Z",
+  "films": {
+    "urban": {
+      "v121": {
+        "path": "/home/user/projects/pyproject/auto_vedio/artifacts/v12.1/production/v121_urban_drama_1080p.mp4",
+        "sha256": "2ecc2c2c7c311baf590fb771b5cde883e4ffc6bc1a3db486c9560a10e93e8083",
+        "probe": {
+          "streams": [
+            {
+              "index": 0,
+              "codec_name": "h264",
+              "codec_long_name": "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
+              "profile": "High",
+              "codec_type": "video",
+              "codec_tag_string": "avc1",
+              "codec_tag": "0x31637661",
+              "width": 1920,
+              "height": 1080,
+              "coded_width": 1920,
+              "coded_height": 1080,
+              "closed_captions": 0,
+              "film_grain": 0,
+              "has_b_frames": 2,
+              "pix_fmt": "yuv420p",
+              "level": 40,
+              "color_range": "tv",
+              "color_space": "bt709",
+              "color_transfer": "bt709",
+              "color_primaries": "bt709",
+              "chroma_location": "left",
+              "field_order": "progressive",
+              "refs": 1,
+              "is_avc": "true",
+              "nal_length_size": "4",
+              "id": "0x1",
+              "r_frame_rate": "24/1",
+              "avg_frame_rate": "24/1",
+              "time_base": "1/12288",
+              "start_pts": 0,
+              "start_time": "0.000000",
+              "duration_ts": 784896,
+              "duration": "63.875000",
+              "bit_rate": "9844813",
+              "bits_per_raw_sample": "8",
+              "nb_frames": "1533",
+              "extradata_size": 50,
+              "disposition": {
+                "default": 1,
+                "dub": 0,
+                "original": 0,
+                "comment": 0,
+                "lyrics": 0,
+                "karaoke": 0,
+                "forced": 0,
+                "hearing_impaired": 0,
+                "visual_impaired": 0,
+                "clean_effects": 0,
+                "attached_pic": 0,
+                "timed_thumbnails": 0,
+                "non_diegetic": 0,
+                "captions": 0,
+                "descriptions": 0,
+                "metadata": 0,
+                "dependent": 0,
+                "still_image": 0
+              },
+              "tags": {
+                "language": "und",
+                "handler_name": "VideoHandler",
+                "vendor_id": "[0][0][0][0]",
+                "encoder": "Lavc60.31.102 libx264"
+              }
+            },
+            {
+              "index": 1,
+              "codec_name": "aac",
+              "codec_long_name": "AAC (Advanced Audio Coding)",
+              "profile": "LC",
+              "codec_type": "audio",
+              "codec_tag_string": "mp4a",
+              "codec_tag": "0x6134706d",
+              "sample_fmt": "fltp",
+              "sample_rate": "48000",
+              "channels": 2,
+              "channel_layout": "stereo",
+              "bits_per_sample": 0,
+              "initial_padding": 0,
+              "id": "0x2",
+              "r_frame_rate": "0/0",
+              "avg_frame_rate": "0/0",
+              "time_base": "1/48000",
+              "start_pts": 0,
+              "start_time": "0.000000",
+              "duration_ts": 3065856,
+              "duration": "63.872000",
+              "bit_rate": "192487",
+              "nb_frames": "2995",
+              "extradata_size": 5,
+              "disposition": {
+                "default": 1,
+                "dub": 0,
+                "original": 0,
+                "comment": 0,
+                "lyrics": 0,
+                "karaoke": 0,
+                "forced": 0,
+                "hearing_impaired": 0,
+                "visual_impaired": 0,
+                "clean_effects": 0,
+                "attached_pic": 0,
+                "timed_thumbnails": 0,
+                "non_diegetic": 0,
+                "captions": 0,
+                "descriptions": 0,
+                "metadata": 0,
+                "dependent": 0,
+                "still_image": 0
+              },
+              "tags": {
+                "language": "und",
+                "handler_name": "SoundHandler",
+                "vendor_id": "[0][0][0][0]"
+              }
+            }
+          ],
+          "format": {
+            "duration": "63.875000",
+            "size": "80187884"
+          }
+        },
+        "audio": {
+          "has_audio": true,
+          "codec_name": "aac",
+          "sample_rate": 48000,
+          "channels": 2,
+          "duration_s": 63.872,
+          "mean_volume_db": -27.3,
+          "max_volume_db": -2.9,
+          "non_silent": true
+        },
+        "review": {
+          "video_path": "artifacts/v12.1/production/v121_urban_drama_1080p.mp4",
+          "passed": false,
+          "passed_meaning": "automated_gate_only_not_reference_parity",
+          "decode_errors": 0,
+          "duration_s": 63.875,
+          "width": 1920,
+          "height": 1080,
+          "fps": 24.0,
+          "frame_count": 1533,
+          "black_frame_ratio": 0.0,
+          "frozen_frame_ratio": 0.0,
+          "mean_sharpness": 1706.1,
+          "temporal_flicker": 6.988,
+          "mean_motion_flow": 6.088,
+          "ref_structural_match": null,
+          "defects": [
+            {
+              "tier": 3,
+              "type": "character_identity_drift",
+              "severity": "high",
+              "detail": "人物/角色跨帧一致性未达阈值: {'available': True, 'method': 'opencv_yunet_sface_128d', 'threshold': 0.363, 'faces_detected_samples': 10, 'ref_detected': False, 'median_sim_to_ref': 0.1936, 'min_sim_to_ref': -0.0143, 'median_intra_video_sim': 0.1615, 'drift_timestamps_s': [7.92, 11.88, 19.79, 23.75, 27.71, 39.58, 47.5, 51.46, 55.42], 'passed': False}"
+            }
+          ],
+          "suggested_prompt_patch": "lock exact facial identity, hair, age, and wardrobe from Picture 1 reference sheet",
+          "scores_10": {
+            "technical_integrity": 9.5,
+            "visual_sharpness": 9.5,
+            "motion_continuity": 8.1,
+            "character_scene_consistency": 6.2,
+            "audio_mix_completeness": 9.0
+          },
+          "tiers": {
+            "tier1_technical_integrity": {
+              "passed": true,
+              "issues": [],
+              "decode_errors": 0,
+              "resolution": "1920x1080",
+              "duration_s": 63.875,
+              "has_non_silent_audio": true
+            },
+            "tier2_visual_and_motion": {
+              "passed": true,
+              "issues": [],
+              "mean_sharpness": 1706.1,
+              "temporal_flicker": 6.988,
+              "mean_motion_flow": 6.088,
+              "abnormal_bw_timestamps_s": []
+            },
+            "tier3_character_and_scene_continuity": {
+              "passed": false,
+              "issues": [
+                "人物/角色跨帧一致性未达阈值: {'available': True, 'method': 'opencv_yunet_sface_128d', 'threshold': 0.363, 'faces_detected_samples': 10, 'ref_detected': False, 'median_sim_to_ref': 0.1936, 'min_sim_to_ref': -0.0143, 'median_intra_video_sim': 0.1615, 'drift_timestamps_s': [7.92, 11.88, 19.79, 23.75, 27.71, 39.58, 47.5, 51.46, 55.42], 'passed': False}"
+              ],
+              "ref_structural_match": null,
+              "identity_metrics": {
+                "available": true,
+                "method": "opencv_yunet_sface_128d",
+                "threshold": 0.363,
+                "faces_detected_samples": 10,
+                "ref_detected": false,
+                "median_sim_to_ref": 0.1936,
+                "min_sim_to_ref": -0.0143,
+                "median_intra_video_sim": 0.1615,
+                "drift_timestamps_s": [
+                  7.92,
+                  11.88,
+                  19.79,
+                  23.75,
+                  27.71,
+                  39.58,
+                  47.5,
+                  51.46,
+                  55.42
+                ],
+                "passed": false
+              }
+            },
+            "tier4_narrative_acting_and_audio": {
+              "automated_audio_passed": true,
+              "human_visual_review_required": true,
+              "issues": [],
+              "note": "剧情连贯性、表演自然度与参考片主观观感差距必须结合人工抽帧复核确认，不得仅凭自动指标宣称达标。"
+            }
+          },
+          "audio_metrics": {
+            "has_audio": true,
+            "codec_name": "aac",
+            "sample_rate": 48000,
+            "channels": 2,
+            "duration_s": 63.872,
+            "mean_volume_db": -27.3,
+            "max_volume_db": -2.9,
+            "non_silent": true
+          },
+          "identity_metrics": {
+            "available": true,
+            "method": "opencv_yunet_sface_128d",
+            "threshold": 0.363,
+            "faces_detected_samples": 10,
+            "ref_detected": false,
+            "median_sim_to_ref": 0.1936,
+            "min_sim_to_ref": -0.0143,
+            "median_intra_video_sim": 0.1615,
+            "drift_timestamps_s": [
+              7.92,
+              11.88,
+              19.79,
+              23.75,
+              27.71,
+              39.58,
+              47.5,
+              51.46,
+              55.42
+            ],
+            "passed": false
+          },
+          "review_provenance": {
+            "automated_metrics": true,
+            "vlm_assessment": "not_run_in_local_opencv_pass",
+            "human_review": "pending_visual_contact_sheet_inspection"
+          }
+        }
+      },
+      "v120": {
+        "path": "/home/user/projects/pyproject/auto_vedio/artifacts/v12.0/production/v12_urban_drama_1080p.mp4",
+        "sha256": "024af5187c635d16df0af4abab8695dc925e5643bfc4b20c62f33e185d0f5e2c",
+        "probe": {
+          "streams": [
+            {
+              "index": 0,
+              "codec_name": "h264",
+              "codec_long_name": "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
+              "profile": "High",
+              "codec_type": "video",
+              "codec_tag_string": "avc1",
+              "codec_tag": "0x31637661",
+              "width": 1920,
+              "height": 1080,
+              "coded_width": 1920,
+              "coded_height": 1080,
+              "closed_captions": 0,
+              "film_grain": 0,
+              "has_b_frames": 2,
+              "pix_fmt": "yuv420p",
+              "level": 40,
+              "color_range": "tv",
+              "color_space": "bt709",
+              "color_transfer": "bt709",
+              "color_primaries": "bt709",
+              "chroma_location": "left",
+              "field_order": "progressive",
+              "refs": 1,
+              "is_avc": "true",
+              "nal_length_size": "4",
+              "id": "0x1",
+              "r_frame_rate": "24/1",
+              "avg_frame_rate": "24/1",
+              "time_base": "1/12288",
+              "start_pts": 0,
+              "start_time": "0.000000",
+              "duration_ts": 784896,
+              "duration": "63.875000",
+              "bit_rate": "8950205",
+              "bits_per_raw_sample": "8",
+              "nb_frames": "1533",
+              "extradata_size": 50,
+              "disposition": {
+                "default": 1,
+                "dub": 0,
+                "original": 0,
+                "comment": 0,
+                "lyrics": 0,
+                "karaoke": 0,
+                "forced": 0,
+                "hearing_impaired": 0,
+                "visual_impaired": 0,
+                "clean_effects": 0,
+                "attached_pic": 0,
+                "timed_thumbnails": 0,
+                "non_diegetic": 0,
+                "captions": 0,
+                "descriptions": 0,
+                "metadata": 0,
+                "dependent": 0,
+                "still_image": 0
+              },
+              "tags": {
+                "language": "und",
+                "handler_name": "VideoHandler",
+                "vendor_id": "[0][0][0][0]",
+                "encoder": "Lavc60.31.102 libx264"
+              }
+            }
+          ],
+          "format": {
+            "duration": "63.875000",
+            "size": "71482145"
+          }
+        },
+        "audio": {
+          "has_audio": false,
+          "non_silent": false,
+          "mean_volume_db": -91.0,
+          "max_volume_db": -91.0
+        }
+      }
+    },
+    "anime": {
+      "v121": {
+        "path": "/home/user/projects/pyproject/auto_vedio/artifacts/v12.1/production/v121_handdrawn_anime_1080p.mp4",
+        "sha256": "188ca15a15cfed2bc4733fb331bf617067a5c3dfb2cd0905d9bc405b2fd7661c",
+        "probe": {
+          "streams": [
+            {
+              "index": 0,
+              "codec_name": "h264",
+              "codec_long_name": "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
+              "profile": "High",
+              "codec_type": "video",
+              "codec_tag_string": "avc1",
+              "codec_tag": "0x31637661",
+              "width": 1920,
+              "height": 1080,
+              "coded_width": 1920,
+              "coded_height": 1080,
+              "closed_captions": 0,
+              "film_grain": 0,
+              "has_b_frames": 2,
+              "pix_fmt": "yuv420p",
+              "level": 40,
+              "color_range": "tv",
+              "color_space": "bt709",
+              "color_transfer": "bt709",
+              "color_primaries": "bt709",
+              "chroma_location": "left",
+              "field_order": "progressive",
+              "refs": 1,
+              "is_avc": "true",
+              "nal_length_size": "4",
+              "id": "0x1",
+              "r_frame_rate": "24/1",
+              "avg_frame_rate": "24/1",
+              "time_base": "1/12288",
+              "start_pts": 0,
+              "start_time": "0.000000",
+              "duration_ts": 598016,
+              "duration": "48.666667",
+              "bit_rate": "12786512",
+              "bits_per_raw_sample": "8",
+              "nb_frames": "1168",
+              "extradata_size": 50,
+              "disposition": {
+                "default": 1,
+                "dub": 0,
+                "original": 0,
+                "comment": 0,
+                "lyrics": 0,
+                "karaoke": 0,
+                "forced": 0,
+                "hearing_impaired": 0,
+                "visual_impaired": 0,
+                "clean_effects": 0,
+                "attached_pic": 0,
+                "timed_thumbnails": 0,
+                "non_diegetic": 0,
+                "captions": 0,
+                "descriptions": 0,
+                "metadata": 0,
+                "dependent": 0,
+                "still_image": 0
+              },
+              "tags": {
+                "language": "und",
+                "handler_name": "VideoHandler",
+                "vendor_id": "[0][0][0][0]",
+                "encoder": "Lavc60.31.102 libx264"
+              }
+            },
+            {
+              "index": 1,
+              "codec_name": "aac",
+              "codec_long_name": "AAC (Advanced Audio Coding)",
+              "profile": "LC",
+              "codec_type": "audio",
+              "codec_tag_string": "mp4a",
+              "codec_tag": "0x6134706d",
+              "sample_fmt": "fltp",
+              "sample_rate": "48000",
+              "channels": 2,
+              "channel_layout": "stereo",
+              "bits_per_sample": 0,
+              "initial_padding": 0,
+              "id": "0x2",
+              "r_frame_rate": "0/0",
+              "avg_frame_rate": "0/0",
+              "time_base": "1/48000",
+              "start_pts": 0,
+              "start_time": "0.000000",
+              "duration_ts": 2335728,
+              "duration": "48.661000",
+              "bit_rate": "192795",
+              "nb_frames": "2282",
+              "extradata_size": 5,
+              "disposition": {
+                "default": 1,
+                "dub": 0,
+                "original": 0,
+                "comment": 0,
+                "lyrics": 0,
+                "karaoke": 0,
+                "forced": 0,
+                "hearing_impaired": 0,
+                "visual_impaired": 0,
+                "clean_effects": 0,
+                "attached_pic": 0,
+                "timed_thumbnails": 0,
+                "non_diegetic": 0,
+                "captions": 0,
+                "descriptions": 0,
+                "metadata": 0,
+                "dependent": 0,
+                "still_image": 0
+              },
+              "tags": {
+                "language": "und",
+                "handler_name": "SoundHandler",
+                "vendor_id": "[0][0][0][0]"
+              }
+            }
+          ],
+          "format": {
+            "duration": "48.666667",
+            "size": "78993106"
+          }
+        },
+        "audio": {
+          "has_audio": true,
+          "codec_name": "aac",
+          "sample_rate": 48000,
+          "channels": 2,
+          "duration_s": 48.661,
+          "mean_volume_db": -30.1,
+          "max_volume_db": -3.1,
+          "non_silent": true
+        },
+        "review": {
+          "video_path": "artifacts/v12.1/production/v121_handdrawn_anime_1080p.mp4",
+          "passed": true,
+          "passed_meaning": "automated_gate_only_not_reference_parity",
+          "decode_errors": 0,
+          "duration_s": 48.667,
+          "width": 1920,
+          "height": 1080,
+          "fps": 24.0,
+          "frame_count": 1168,
+          "black_frame_ratio": 0.0,
+          "frozen_frame_ratio": 0.0,
+          "mean_sharpness": 4312.4,
+          "temporal_flicker": 9.329,
+          "mean_motion_flow": 5.168,
+          "ref_structural_match": null,
+          "defects": [],
+          "suggested_prompt_patch": "",
+          "scores_10": {
+            "technical_integrity": 9.5,
+            "visual_sharpness": 9.5,
+            "motion_continuity": 7.5,
+            "character_scene_consistency": 7.7,
+            "audio_mix_completeness": 9.0
+          },
+          "tiers": {
+            "tier1_technical_integrity": {
+              "passed": true,
+              "issues": [],
+              "decode_errors": 0,
+              "resolution": "1920x1080",
+              "duration_s": 48.667,
+              "has_non_silent_audio": true
+            },
+            "tier2_visual_and_motion": {
+              "passed": true,
+              "issues": [],
+              "mean_sharpness": 4312.4,
+              "temporal_flicker": 9.329,
+              "mean_motion_flow": 5.168,
+              "abnormal_bw_timestamps_s": []
+            },
+            "tier3_character_and_scene_continuity": {
+              "passed": true,
+              "issues": [],
+              "ref_structural_match": null,
+              "identity_metrics": {
+                "method": "anime_palette_lineart_audit",
+                "median_palette_corr": 0.7165,
+                "mean_lineart_edge_density": 0.2465,
+                "ref_lineart_edge_density": null,
+                "abnormal_bw_timestamps_s": [],
+                "style_shift_timestamps_s": [],
+                "passed": true
+              }
+            },
+            "tier4_narrative_acting_and_audio": {
+              "automated_audio_passed": true,
+              "human_visual_review_required": true,
+              "issues": [],
+              "note": "剧情连贯性、表演自然度与参考片主观观感差距必须结合人工抽帧复核确认，不得仅凭自动指标宣称达标。"
+            }
+          },
+          "audio_metrics": {
+            "has_audio": true,
+            "codec_name": "aac",
+            "sample_rate": 48000,
+            "channels": 2,
+            "duration_s": 48.661,
+            "mean_volume_db": -30.1,
+            "max_volume_db": -3.1,
+            "non_silent": true
+          },
+          "identity_metrics": {
+            "method": "anime_palette_lineart_audit",
+            "median_palette_corr": 0.7165,
+            "mean_lineart_edge_density": 0.2465,
+            "ref_lineart_edge_density": null,
+            "abnormal_bw_timestamps_s": [],
+            "style_shift_timestamps_s": [],
+            "passed": true
+          },
+          "review_provenance": {
+            "automated_metrics": true,
+            "vlm_assessment": "not_run_in_local_opencv_pass",
+            "human_review": "pending_visual_contact_sheet_inspection"
+          }
+        }
+      },
+      "v120": {
+        "path": "/home/user/projects/pyproject/auto_vedio/artifacts/v12.0/production/v12_handdrawn_anime_1080p.mp4",
+        "sha256": "89a8146e1bb2ee84bc6d54e6add70aaf58b61694c2ce4b5200e685c65d587bee",
+        "probe": {
+          "streams": [
+            {
+              "index": 0,
+              "codec_name": "h264",
+              "codec_long_name": "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
+              "profile": "High",
+              "codec_type": "video",
+              "codec_tag_string": "avc1",
+              "codec_tag": "0x31637661",
+              "width": 1920,
+              "height": 1080,
+              "coded_width": 1920,
+              "coded_height": 1080,
+              "closed_captions": 0,
+              "film_grain": 0,
+              "has_b_frames": 2,
+              "pix_fmt": "yuv420p",
+              "level": 40,
+              "color_range": "tv",
+              "color_space": "bt709",
+              "color_transfer": "bt709",
+              "color_primaries": "bt709",
+              "chroma_location": "left",
+              "field_order": "progressive",
+              "refs": 1,
+              "is_avc": "true",
+              "nal_length_size": "4",
+              "id": "0x1",
+              "r_frame_rate": "24/1",
+              "avg_frame_rate": "24/1",
+              "time_base": "1/12288",
+              "start_pts": 0,
+              "start_time": "0.000000",
+              "duration_ts": 598016,
+              "duration": "48.666667",
+              "bit_rate": "16088173",
+              "bits_per_raw_sample": "8",
+              "nb_frames": "1168",
+              "extradata_size": 50,
+              "disposition": {
+                "default": 1,
+                "dub": 0,
+                "original": 0,
+                "comment": 0,
+                "lyrics": 0,
+                "karaoke": 0,
+                "forced": 0,
+                "hearing_impaired": 0,
+                "visual_impaired": 0,
+                "clean_effects": 0,
+                "attached_pic": 0,
+                "timed_thumbnails": 0,
+                "non_diegetic": 0,
+                "captions": 0,
+                "descriptions": 0,
+                "metadata": 0,
+                "dependent": 0,
+                "still_image": 0
+              },
+              "tags": {
+                "language": "und",
+                "handler_name": "VideoHandler",
+                "vendor_id": "[0][0][0][0]",
+                "encoder": "Lavc60.31.102 libx264"
+              }
+            }
+          ],
+          "format": {
+            "duration": "48.666667",
+            "size": "97885963"
+          }
+        },
+        "audio": {
+          "has_audio": false,
+          "non_silent": false,
+          "mean_volume_db": -91.0,
+          "max_volume_db": -91.0
+        }
+      }
+    },
+    "arthouse": {
+      "v121": {
+        "path": "/home/user/projects/pyproject/auto_vedio/artifacts/v12.1/production/v121_arthouse_film_1080p.mp4",
+        "sha256": "706107751f8326ba70fc3ecc2578346d9e13a2d81505065dfe5ee68f53b0fa12",
+        "probe": {
+          "streams": [
+            {
+              "index": 0,
+              "codec_name": "h264",
+              "codec_long_name": "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
+              "profile": "High",
+              "codec_type": "video",
+              "codec_tag_string": "avc1",
+              "codec_tag": "0x31637661",
+              "width": 1920,
+              "height": 1080,
+              "coded_width": 1920,
+              "coded_height": 1080,
+              "closed_captions": 0,
+              "film_grain": 0,
+              "has_b_frames": 2,
+              "pix_fmt": "yuv420p",
+              "level": 40,
+              "color_range": "tv",
+              "color_space": "bt709",
+              "color_transfer": "bt709",
+              "color_primaries": "bt709",
+              "chroma_location": "left",
+              "field_order": "progressive",
+              "refs": 1,
+              "is_avc": "true",
+              "nal_length_size": "4",
+              "id": "0x1",
+              "r_frame_rate": "24/1",
+              "avg_frame_rate": "24/1",
+              "time_base": "1/12288",
+              "start_pts": 0,
+              "start_time": "0.000000",
+              "duration_ts": 1158656,
+              "duration": "94.291667",
+              "bit_rate": "7827525",
+              "bits_per_raw_sample": "8",
+              "nb_frames": "2263",
+              "extradata_size": 50,
+              "disposition": {
+                "default": 1,
+                "dub": 0,
+                "original": 0,
+                "comment": 0,
+                "lyrics": 0,
+                "karaoke": 0,
+                "forced": 0,
+                "hearing_impaired": 0,
+                "visual_impaired": 0,
+                "clean_effects": 0,
+                "attached_pic": 0,
+                "timed_thumbnails": 0,
+                "non_diegetic": 0,
+                "captions": 0,
+                "descriptions": 0,
+                "metadata": 0,
+                "dependent": 0,
+                "still_image": 0
+              },
+              "tags": {
+                "language": "und",
+                "handler_name": "VideoHandler",
+                "vendor_id": "[0][0][0][0]",
+                "encoder": "Lavc60.31.102 libx264"
+              }
+            },
+            {
+              "index": 1,
+              "codec_name": "aac",
+              "codec_long_name": "AAC (Advanced Audio Coding)",
+              "profile": "LC",
+              "codec_type": "audio",
+              "codec_tag_string": "mp4a",
+              "codec_tag": "0x6134706d",
+              "sample_fmt": "fltp",
+              "sample_rate": "48000",
+              "channels": 2,
+              "channel_layout": "stereo",
+              "bits_per_sample": 0,
+              "initial_padding": 0,
+              "id": "0x2",
+              "r_frame_rate": "0/0",
+              "avg_frame_rate": "0/0",
+              "time_base": "1/48000",
+              "start_pts": 0,
+              "start_time": "0.000000",
+              "duration_ts": 4525056,
+              "duration": "94.272000",
+              "bit_rate": "197130",
+              "nb_frames": "4420",
+              "extradata_size": 5,
+              "disposition": {
+                "default": 1,
+                "dub": 0,
+                "original": 0,
+                "comment": 0,
+                "lyrics": 0,
+                "karaoke": 0,
+                "forced": 0,
+                "hearing_impaired": 0,
+                "visual_impaired": 0,
+                "clean_effects": 0,
+                "attached_pic": 0,
+                "timed_thumbnails": 0,
+                "non_diegetic": 0,
+                "captions": 0,
+                "descriptions": 0,
+                "metadata": 0,
+                "dependent": 0,
+                "still_image": 0
+              },
+              "tags": {
+                "language": "und",
+                "handler_name": "SoundHandler",
+                "vendor_id": "[0][0][0][0]"
+              }
+            }
+          ],
+          "format": {
+            "duration": "94.291667",
+            "size": "94649006"
+          }
+        },
+        "audio": {
+          "has_audio": true,
+          "codec_name": "aac",
+          "sample_rate": 48000,
+          "channels": 2,
+          "duration_s": 94.272,
+          "mean_volume_db": -30.4,
+          "max_volume_db": -2.9,
+          "non_silent": true
+        },
+        "review": {
+          "video_path": "artifacts/v12.1/production/v121_arthouse_film_1080p.mp4",
+          "passed": false,
+          "passed_meaning": "automated_gate_only_not_reference_parity",
+          "decode_errors": 0,
+          "duration_s": 94.292,
+          "width": 1920,
+          "height": 1080,
+          "fps": 24.0,
+          "frame_count": 2263,
+          "black_frame_ratio": 0.0,
+          "frozen_frame_ratio": 0.0,
+          "mean_sharpness": 1646.0,
+          "temporal_flicker": 17.344,
+          "mean_motion_flow": 6.393,
+          "ref_structural_match": null,
+          "defects": [
+            {
+              "tier": 2,
+              "type": "temporal_flicker",
+              "severity": "medium",
+              "detail": "帧间亮度闪烁 17.344 偏高"
+            },
+            {
+              "tier": 3,
+              "type": "character_identity_drift",
+              "severity": "high",
+              "detail": "人物/角色跨帧一致性未达阈值: {'available': True, 'method': 'opencv_yunet_sface_128d', 'threshold': 0.363, 'faces_detected_samples': 9, 'ref_detected': False, 'median_sim_to_ref': 0.1164, 'min_sim_to_ref': 0.0011, 'median_intra_video_sim': 0.1615, 'drift_timestamps_s': [11.75, 17.62, 23.5, 41.12, 47.0, 52.88, 70.5, 88.12], 'passed': False}"
+            }
+          ],
+          "suggested_prompt_patch": "temporally stable lighting, locked exposure, zero flicker, lock exact facial identity, hair, age, and wardrobe from Picture 1 reference sheet",
+          "scores_10": {
+            "technical_integrity": 9.5,
+            "visual_sharpness": 9.5,
+            "motion_continuity": 5.5,
+            "character_scene_consistency": 5.7,
+            "audio_mix_completeness": 9.0
+          },
+          "tiers": {
+            "tier1_technical_integrity": {
+              "passed": true,
+              "issues": [],
+              "decode_errors": 0,
+              "resolution": "1920x1080",
+              "duration_s": 94.292,
+              "has_non_silent_audio": true
+            },
+            "tier2_visual_and_motion": {
+              "passed": false,
+              "issues": [
+                "帧间亮度闪烁 17.344 偏高"
+              ],
+              "mean_sharpness": 1646.0,
+              "temporal_flicker": 17.344,
+              "mean_motion_flow": 6.393,
+              "abnormal_bw_timestamps_s": []
+            },
+            "tier3_character_and_scene_continuity": {
+              "passed": false,
+              "issues": [
+                "人物/角色跨帧一致性未达阈值: {'available': True, 'method': 'opencv_yunet_sface_128d', 'threshold': 0.363, 'faces_detected_samples': 9, 'ref_detected': False, 'median_sim_to_ref': 0.1164, 'min_sim_to_ref': 0.0011, 'median_intra_video_sim': 0.1615, 'drift_timestamps_s': [11.75, 17.62, 23.5, 41.12, 47.0, 52.88, 70.5, 88.12], 'passed': False}"
+              ],
+              "ref_structural_match": null,
+              "identity_metrics": {
+                "available": true,
+                "method": "opencv_yunet_sface_128d",
+                "threshold": 0.363,
+                "faces_detected_samples": 9,
+                "ref_detected": false,
+                "median_sim_to_ref": 0.1164,
+                "min_sim_to_ref": 0.0011,
+                "median_intra_video_sim": 0.1615,
+                "drift_timestamps_s": [
+                  11.75,
+                  17.62,
+                  23.5,
+                  41.12,
+                  47.0,
+                  52.88,
+                  70.5,
+                  88.12
+                ],
+                "passed": false
+              }
+            },
+            "tier4_narrative_acting_and_audio": {
+              "automated_audio_passed": true,
+              "human_visual_review_required": true,
+              "issues": [],
+              "note": "剧情连贯性、表演自然度与参考片主观观感差距必须结合人工抽帧复核确认，不得仅凭自动指标宣称达标。"
+            }
+          },
+          "audio_metrics": {
+            "has_audio": true,
+            "codec_name": "aac",
+            "sample_rate": 48000,
+            "channels": 2,
+            "duration_s": 94.272,
+            "mean_volume_db": -30.4,
+            "max_volume_db": -2.9,
+            "non_silent": true
+          },
+          "identity_metrics": {
+            "available": true,
+            "method": "opencv_yunet_sface_128d",
+            "threshold": 0.363,
+            "faces_detected_samples": 9,
+            "ref_detected": false,
+            "median_sim_to_ref": 0.1164,
+            "min_sim_to_ref": 0.0011,
+            "median_intra_video_sim": 0.1615,
+            "drift_timestamps_s": [
+              11.75,
+              17.62,
+              23.5,
+              41.12,
+              47.0,
+              52.88,
+              70.5,
+              88.12
+            ],
+            "passed": false
+          },
+          "review_provenance": {
+            "automated_metrics": true,
+            "vlm_assessment": "not_run_in_local_opencv_pass",
+            "human_review": "pending_visual_contact_sheet_inspection"
+          }
+        }
+      },
+      "v120": {
+        "path": "/home/user/projects/pyproject/auto_vedio/artifacts/v12.0/production/v12_arthouse_film_1080p.mp4",
+        "sha256": "e4a642c55bd299e113497596840fe2d0f5a2f9563b47023195bd22325cd2b73b",
+        "probe": {
+          "streams": [
+            {
+              "index": 0,
+              "codec_name": "h264",
+              "codec_long_name": "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
+              "profile": "High",
+              "codec_type": "video",
+              "codec_tag_string": "avc1",
+              "codec_tag": "0x31637661",
+              "width": 1920,
+              "height": 1080,
+              "coded_width": 1920,
+              "coded_height": 1080,
+              "closed_captions": 0,
+              "film_grain": 0,
+              "has_b_frames": 2,
+              "pix_fmt": "yuv420p",
+              "level": 40,
+              "color_range": "tv",
+              "color_space": "bt709",
+              "color_transfer": "bt709",
+              "color_primaries": "bt709",
+              "chroma_location": "left",
+              "field_order": "progressive",
+              "refs": 1,
+              "is_avc": "true",
+              "nal_length_size": "4",
+              "id": "0x1",
+              "r_frame_rate": "24/1",
+              "avg_frame_rate": "24/1",
+              "time_base": "1/12288",
+              "start_pts": 0,
+              "start_time": "0.000000",
+              "duration_ts": 1158656,
+              "duration": "94.291667",
+              "bit_rate": "7266024",
+              "bits_per_raw_sample": "8",
+              "nb_frames": "2263",
+              "extradata_size": 50,
+              "disposition": {
+                "default": 1,
+                "dub": 0,
+                "original": 0,
+                "comment": 0,
+                "lyrics": 0,
+                "karaoke": 0,
+                "forced": 0,
+                "hearing_impaired": 0,
+                "visual_impaired": 0,
+                "clean_effects": 0,
+                "attached_pic": 0,
+                "timed_thumbnails": 0,
+                "non_diegetic": 0,
+                "captions": 0,
+                "descriptions": 0,
+                "metadata": 0,
+                "dependent": 0,
+                "still_image": 0
+              },
+              "tags": {
+                "language": "und",
+                "handler_name": "VideoHandler",
+                "vendor_id": "[0][0][0][0]",
+                "encoder": "Lavc60.31.102 libx264"
+              }
+            }
+          ],
+          "format": {
+            "duration": "94.291667",
+            "size": "85670113"
+          }
+        },
+        "audio": {
+          "has_audio": false,
+          "non_silent": false,
+          "mean_volume_db": -91.0,
+          "max_volume_db": -91.0
+        }
+      }
+    },
+    "landscape": {
+      "v121": {
+        "path": "/home/user/projects/pyproject/auto_vedio/artifacts/v12.1/production/v121_natural_landscape_1080p.mp4",
+        "sha256": "8e3493a959d195ec9355695f4ea582eadd56090054d40e8daa687ed68194bbae",
+        "probe": {
+          "streams": [
+            {
+              "index": 0,
+              "codec_name": "h264",
+              "codec_long_name": "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
+              "profile": "High",
+              "codec_type": "video",
+              "codec_tag_string": "avc1",
+              "codec_tag": "0x31637661",
+              "width": 1920,
+              "height": 1080,
+              "coded_width": 1920,
+              "coded_height": 1080,
+              "closed_captions": 0,
+              "film_grain": 0,
+              "has_b_frames": 2,
+              "pix_fmt": "yuv420p",
+              "level": 40,
+              "color_range": "tv",
+              "color_space": "bt709",
+              "color_transfer": "bt709",
+              "color_primaries": "bt709",
+              "chroma_location": "left",
+              "field_order": "progressive",
+              "refs": 1,
+              "is_avc": "true",
+              "nal_length_size": "4",
+              "id": "0x1",
+              "r_frame_rate": "24/1",
+              "avg_frame_rate": "24/1",
+              "time_base": "1/12288",
+              "start_pts": 0,
+              "start_time": "0.000000",
+              "duration_ts": 747520,
+              "duration": "60.833333",
+              "bit_rate": "9033379",
+              "bits_per_raw_sample": "8",
+              "nb_frames": "1460",
+              "extradata_size": 50,
+              "disposition": {
+                "default": 1,
+                "dub": 0,
+                "original": 0,
+                "comment": 0,
+                "lyrics": 0,
+                "karaoke": 0,
+                "forced": 0,
+                "hearing_impaired": 0,
+                "visual_impaired": 0,
+                "clean_effects": 0,
+                "attached_pic": 0,
+                "timed_thumbnails": 0,
+                "non_diegetic": 0,
+                "captions": 0,
+                "descriptions": 0,
+                "metadata": 0,
+                "dependent": 0,
+                "still_image": 0
+              },
+              "tags": {
+                "language": "und",
+                "handler_name": "VideoHandler",
+                "vendor_id": "[0][0][0][0]",
+                "encoder": "Lavc60.31.102 libx264"
+              }
+            },
+            {
+              "index": 1,
+              "codec_name": "aac",
+              "codec_long_name": "AAC (Advanced Audio Coding)",
+              "profile": "LC",
+              "codec_type": "audio",
+              "codec_tag_string": "mp4a",
+              "codec_tag": "0x6134706d",
+              "sample_fmt": "fltp",
+              "sample_rate": "48000",
+              "channels": 2,
+              "channel_layout": "stereo",
+              "bits_per_sample": 0,
+              "initial_padding": 0,
+              "id": "0x2",
+              "r_frame_rate": "0/0",
+              "avg_frame_rate": "0/0",
+              "time_base": "1/48000",
+              "start_pts": 0,
+              "start_time": "0.000000",
+              "duration_ts": 2919408,
+              "duration": "60.821000",
+              "bit_rate": "192716",
+              "nb_frames": "2852",
+              "extradata_size": 5,
+              "disposition": {
+                "default": 1,
+                "dub": 0,
+                "original": 0,
+                "comment": 0,
+                "lyrics": 0,
+                "karaoke": 0,
+                "forced": 0,
+                "hearing_impaired": 0,
+                "visual_impaired": 0,
+                "clean_effects": 0,
+                "attached_pic": 0,
+                "timed_thumbnails": 0,
+                "non_diegetic": 0,
+                "captions": 0,
+                "descriptions": 0,
+                "metadata": 0,
+                "dependent": 0,
+                "still_image": 0
+              },
+              "tags": {
+                "language": "und",
+                "handler_name": "SoundHandler",
+                "vendor_id": "[0][0][0][0]"
+              }
+            }
+          ],
+          "format": {
+            "duration": "60.833333",
+            "size": "70200721"
+          }
+        },
+        "audio": {
+          "has_audio": true,
+          "codec_name": "aac",
+          "sample_rate": 48000,
+          "channels": 2,
+          "duration_s": 60.821,
+          "mean_volume_db": -32.0,
+          "max_volume_db": -16.2,
+          "non_silent": true
+        },
+        "review": {
+          "video_path": "artifacts/v12.1/production/v121_natural_landscape_1080p.mp4",
+          "passed": true,
+          "passed_meaning": "automated_gate_only_not_reference_parity",
+          "decode_errors": 0,
+          "duration_s": 60.833,
+          "width": 1920,
+          "height": 1080,
+          "fps": 24.0,
+          "frame_count": 1460,
+          "black_frame_ratio": 0.0,
+          "frozen_frame_ratio": 0.0,
+          "mean_sharpness": 432.6,
+          "temporal_flicker": 16.299,
+          "mean_motion_flow": 7.094,
+          "ref_structural_match": null,
+          "defects": [
+            {
+              "tier": 2,
+              "type": "temporal_flicker",
+              "severity": "medium",
+              "detail": "帧间亮度闪烁 16.299 偏高"
+            }
+          ],
+          "suggested_prompt_patch": "temporally stable lighting, locked exposure, zero flicker",
+          "scores_10": {
+            "technical_integrity": 9.5,
+            "visual_sharpness": 9.5,
+            "motion_continuity": 5.7,
+            "character_scene_consistency": 7.7,
+            "audio_mix_completeness": 9.0
+          },
+          "tiers": {
+            "tier1_technical_integrity": {
+              "passed": true,
+              "issues": [],
+              "decode_errors": 0,
+              "resolution": "1920x1080",
+              "duration_s": 60.833,
+              "has_non_silent_audio": true
+            },
+            "tier2_visual_and_motion": {
+              "passed": false,
+              "issues": [
+                "帧间亮度闪烁 16.299 偏高"
+              ],
+              "mean_sharpness": 432.6,
+              "temporal_flicker": 16.299,
+              "mean_motion_flow": 7.094,
+              "abnormal_bw_timestamps_s": []
+            },
+            "tier3_character_and_scene_continuity": {
+              "passed": true,
+              "issues": [],
+              "ref_structural_match": null,
+              "identity_metrics": {
+                "method": "skipped_natural_landscape",
+                "passed": true
+              }
+            },
+            "tier4_narrative_acting_and_audio": {
+              "automated_audio_passed": true,
+              "human_visual_review_required": true,
+              "issues": [],
+              "note": "剧情连贯性、表演自然度与参考片主观观感差距必须结合人工抽帧复核确认，不得仅凭自动指标宣称达标。"
+            }
+          },
+          "audio_metrics": {
+            "has_audio": true,
+            "codec_name": "aac",
+            "sample_rate": 48000,
+            "channels": 2,
+            "duration_s": 60.821,
+            "mean_volume_db": -32.0,
+            "max_volume_db": -16.2,
+            "non_silent": true
+          },
+          "identity_metrics": {
+            "method": "skipped_natural_landscape",
+            "passed": true
+          },
+          "review_provenance": {
+            "automated_metrics": true,
+            "vlm_assessment": "not_run_in_local_opencv_pass",
+            "human_review": "pending_visual_contact_sheet_inspection"
+          }
+        }
+      },
+      "v120": {
+        "path": "/home/user/projects/pyproject/auto_vedio/artifacts/v12.0/production/v12_natural_landscape_1080p.mp4",
+        "sha256": "6ea585164ad28db959612bd7d034951ebc59bcaa783f0545e281a2946746e6e6",
+        "probe": {
+          "streams": [
+            {
+              "index": 0,
+              "codec_name": "h264",
+              "codec_long_name": "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
+              "profile": "High",
+              "codec_type": "video",
+              "codec_tag_string": "avc1",
+              "codec_tag": "0x31637661",
+              "width": 1920,
+              "height": 1080,
+              "coded_width": 1920,
+              "coded_height": 1080,
+              "closed_captions": 0,
+              "film_grain": 0,
+              "has_b_frames": 2,
+              "pix_fmt": "yuv420p",
+              "level": 40,
+              "color_range": "tv",
+              "color_space": "bt709",
+              "color_transfer": "bt709",
+              "color_primaries": "bt709",
+              "chroma_location": "left",
+              "field_order": "progressive",
+              "refs": 1,
+              "is_avc": "true",
+              "nal_length_size": "4",
+              "id": "0x1",
+              "r_frame_rate": "24/1",
+              "avg_frame_rate": "24/1",
+              "time_base": "1/12288",
+              "start_pts": 0,
+              "start_time": "0.000000",
+              "duration_ts": 747520,
+              "duration": "60.833333",
+              "bit_rate": "8873544",
+              "bits_per_raw_sample": "8",
+              "nb_frames": "1460",
+              "extradata_size": 50,
+              "disposition": {
+                "default": 1,
+                "dub": 0,
+                "original": 0,
+                "comment": 0,
+                "lyrics": 0,
+                "karaoke": 0,
+                "forced": 0,
+                "hearing_impaired": 0,
+                "visual_impaired": 0,
+                "clean_effects": 0,
+                "attached_pic": 0,
+                "timed_thumbnails": 0,
+                "non_diegetic": 0,
+                "captions": 0,
+                "descriptions": 0,
+                "metadata": 0,
+                "dependent": 0,
+                "still_image": 0
+              },
+              "tags": {
+                "language": "und",
+                "handler_name": "VideoHandler",
+                "vendor_id": "[0][0][0][0]",
+                "encoder": "Lavc60.31.102 libx264"
+              }
+            }
+          ],
+          "format": {
+            "duration": "60.833333",
+            "size": "67495317"
+          }
+        },
+        "audio": {
+          "has_audio": false,
+          "non_silent": false,
+          "mean_volume_db": -91.0,
+          "max_volume_db": -91.0
+        }
+      }
+    },
+    "landscape_4k": {
+      "v121": {
+        "path": "/home/user/projects/pyproject/auto_vedio/artifacts/v12.1/production/v121_landscape_15s_4k_3840x2160.mp4",
+        "sha256": "2c36782dbb5ae015b82fe0ba5635329651d298941a9122fccba361bd57b972e6",
+        "probe": {
+          "streams": [
+            {
+              "index": 0,
+              "codec_name": "h264",
+              "codec_long_name": "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
+              "profile": "High",
+              "codec_type": "video",
+              "codec_tag_string": "avc1",
+              "codec_tag": "0x31637661",
+              "width": 3840,
+              "height": 2160,
+              "coded_width": 3840,
+              "coded_height": 2160,
+              "closed_captions": 0,
+              "film_grain": 0,
+              "has_b_frames": 2,
+              "sample_aspect_ratio": "1:1",
+              "display_aspect_ratio": "16:9",
+              "pix_fmt": "yuv420p",
+              "level": 51,
+              "color_range": "tv",
+              "color_space": "bt709",
+              "color_transfer": "bt709",
+              "color_primaries": "bt709",
+              "chroma_location": "left",
+              "field_order": "progressive",
+              "refs": 1,
+              "is_avc": "true",
+              "nal_length_size": "4",
+              "id": "0x1",
+              "r_frame_rate": "24/1",
+              "avg_frame_rate": "24/1",
+              "time_base": "1/12288",
+              "start_pts": 0,
+              "start_time": "0.000000",
+              "duration_ts": 186880,
+              "duration": "15.208333",
+              "bit_rate": "52846171",
+              "bits_per_raw_sample": "8",
+              "nb_frames": "365",
+              "extradata_size": 51,
+              "disposition": {
+                "default": 1,
+                "dub": 0,
+                "original": 0,
+                "comment": 0,
+                "lyrics": 0,
+                "karaoke": 0,
+                "forced": 0,
+                "hearing_impaired": 0,
+                "visual_impaired": 0,
+                "clean_effects": 0,
+                "attached_pic": 0,
+                "timed_thumbnails": 0,
+                "non_diegetic": 0,
+                "captions": 0,
+                "descriptions": 0,
+                "metadata": 0,
+                "dependent": 0,
+                "still_image": 0
+              },
+              "tags": {
+                "language": "und",
+                "handler_name": "VideoHandler",
+                "vendor_id": "[0][0][0][0]",
+                "encoder": "Lavc60.31.102 libx264"
+              }
+            },
+            {
+              "index": 1,
+              "codec_name": "aac",
+              "codec_long_name": "AAC (Advanced Audio Coding)",
+              "profile": "LC",
+              "codec_type": "audio",
+              "codec_tag_string": "mp4a",
+              "codec_tag": "0x6134706d",
+              "sample_fmt": "fltp",
+              "sample_rate": "48000",
+              "channels": 2,
+              "channel_layout": "stereo",
+              "bits_per_sample": 0,
+              "initial_padding": 0,
+              "id": "0x2",
+              "r_frame_rate": "0/0",
+              "avg_frame_rate": "0/0",
+              "time_base": "1/48000",
+              "start_pts": 0,
+              "start_time": "0.000000",
+              "duration_ts": 729072,
+              "duration": "15.189000",
+              "bit_rate": "192456",
+              "nb_frames": "713",
+              "extradata_size": 5,
+              "disposition": {
+                "default": 1,
+                "dub": 0,
+                "original": 0,
+                "comment": 0,
+                "lyrics": 0,
+                "karaoke": 0,
+                "forced": 0,
+                "hearing_impaired": 0,
+                "visual_impaired": 0,
+                "clean_effects": 0,
+                "attached_pic": 0,
+                "timed_thumbnails": 0,
+                "non_diegetic": 0,
+                "captions": 0,
+                "descriptions": 0,
+                "metadata": 0,
+                "dependent": 0,
+                "still_image": 0
+              },
+              "tags": {
+                "language": "und",
+                "handler_name": "SoundHandler",
+                "vendor_id": "[0][0][0][0]"
+              }
+            }
+          ],
+          "format": {
+            "duration": "15.208333",
+            "size": "100840650"
+          }
+        },
+        "audio": {
+          "has_audio": true,
+          "codec_name": "aac",
+          "sample_rate": 48000,
+          "channels": 2,
+          "duration_s": 15.189,
+          "mean_volume_db": -32.2,
+          "max_volume_db": -18.1,
+          "non_silent": true
+        },
+        "review": {
+          "video_path": "artifacts/v12.1/production/v121_landscape_15s_4k_3840x2160.mp4",
+          "passed": true,
+          "passed_meaning": "automated_gate_only_not_reference_parity",
+          "decode_errors": 0,
+          "duration_s": 15.208,
+          "width": 3840,
+          "height": 2160,
+          "fps": 24.0,
+          "frame_count": 365,
+          "black_frame_ratio": 0.0,
+          "frozen_frame_ratio": 0.0,
+          "mean_sharpness": 1019.2,
+          "temporal_flicker": 5.199,
+          "mean_motion_flow": 3.017,
+          "ref_structural_match": null,
+          "defects": [],
+          "suggested_prompt_patch": "",
+          "scores_10": {
+            "technical_integrity": 9.5,
+            "visual_sharpness": 9.5,
+            "motion_continuity": 8.5,
+            "character_scene_consistency": 7.7,
+            "audio_mix_completeness": 9.0
+          },
+          "tiers": {
+            "tier1_technical_integrity": {
+              "passed": true,
+              "issues": [],
+              "decode_errors": 0,
+              "resolution": "3840x2160",
+              "duration_s": 15.208,
+              "has_non_silent_audio": true
+            },
+            "tier2_visual_and_motion": {
+              "passed": true,
+              "issues": [],
+              "mean_sharpness": 1019.2,
+              "temporal_flicker": 5.199,
+              "mean_motion_flow": 3.017,
+              "abnormal_bw_timestamps_s": []
+            },
+            "tier3_character_and_scene_continuity": {
+              "passed": true,
+              "issues": [],
+              "ref_structural_match": null,
+              "identity_metrics": {
+                "method": "skipped_natural_landscape",
+                "passed": true
+              }
+            },
+            "tier4_narrative_acting_and_audio": {
+              "automated_audio_passed": true,
+              "human_visual_review_required": true,
+              "issues": [],
+              "note": "剧情连贯性、表演自然度与参考片主观观感差距必须结合人工抽帧复核确认，不得仅凭自动指标宣称达标。"
+            }
+          },
+          "audio_metrics": {
+            "has_audio": true,
+            "codec_name": "aac",
+            "sample_rate": 48000,
+            "channels": 2,
+            "duration_s": 15.189,
+            "mean_volume_db": -32.2,
+            "max_volume_db": -18.1,
+            "non_silent": true
+          },
+          "identity_metrics": {
+            "method": "skipped_natural_landscape",
+            "passed": true
+          },
+          "review_provenance": {
+            "automated_metrics": true,
+            "vlm_assessment": "not_run_in_local_opencv_pass",
+            "human_review": "pending_visual_contact_sheet_inspection"
+          }
+        }
+      },
+      "v120": {
+        "path": "/home/user/projects/pyproject/auto_vedio/artifacts/v12.0/production/v12_landscape_15s_4k_3840x2160.mp4",
+        "sha256": "fd6c10b72970dd0db4094045ca19e008c166f6a33805bd33232635638f251595",
+        "probe": {
+          "streams": [
+            {
+              "index": 0,
+              "codec_name": "h264",
+              "codec_long_name": "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
+              "profile": "High",
+              "codec_type": "video",
+              "codec_tag_string": "avc1",
+              "codec_tag": "0x31637661",
+              "width": 3840,
+              "height": 2160,
+              "coded_width": 3840,
+              "coded_height": 2160,
+              "closed_captions": 0,
+              "film_grain": 0,
+              "has_b_frames": 2,
+              "sample_aspect_ratio": "1:1",
+              "display_aspect_ratio": "16:9",
+              "pix_fmt": "yuv420p",
+              "level": 51,
+              "color_range": "tv",
+              "color_space": "bt709",
+              "color_transfer": "bt709",
+              "color_primaries": "bt709",
+              "chroma_location": "left",
+              "field_order": "progressive",
+              "refs": 1,
+              "is_avc": "true",
+              "nal_length_size": "4",
+              "id": "0x1",
+              "r_frame_rate": "24/1",
+              "avg_frame_rate": "24/1",
+              "time_base": "1/12288",
+              "start_pts": 0,
+              "start_time": "0.000000",
+              "duration_ts": 186880,
+              "duration": "15.208333",
+              "bit_rate": "50134780",
+              "bits_per_raw_sample": "8",
+              "nb_frames": "365",
+              "extradata_size": 51,
+              "disposition": {
+                "default": 1,
+                "dub": 0,
+                "original": 0,
+                "comment": 0,
+                "lyrics": 0,
+                "karaoke": 0,
+                "forced": 0,
+                "hearing_impaired": 0,
+                "visual_impaired": 0,
+                "clean_effects": 0,
+                "attached_pic": 0,
+                "timed_thumbnails": 0,
+                "non_diegetic": 0,
+                "captions": 0,
+                "descriptions": 0,
+                "metadata": 0,
+                "dependent": 0,
+                "still_image": 0
+              },
+              "tags": {
+                "language": "und",
+                "handler_name": "VideoHandler",
+                "vendor_id": "[0][0][0][0]",
+                "encoder": "Lavc60.31.102 libx264"
+              }
+            }
+          ],
+          "format": {
+            "duration": "15.208333",
+            "size": "95314457"
+          }
+        },
+        "audio": {
+          "has_audio": false,
+          "non_silent": false,
+          "mean_volume_db": -91.0,
+          "max_volume_db": -91.0
+        }
+      }
+    }
+  },
+  "ab_report": "artifacts/v12.1/production/same_seed_prompt_ab/ab_report.json"
+}
