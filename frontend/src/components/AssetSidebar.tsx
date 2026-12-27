@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState} from "react";
-import {req} from "../api/client";
+import {HttpError,req} from "../api/client";
 import {action,Asset,base,ensureProject,isCurrent} from "../api/workbench";
 import {useWorkbenchStore} from "../store/useWorkbenchStore";
 import type {PromptTimelineData} from "../types/studio";
@@ -19,6 +19,8 @@ export const AssetSidebar:React.FC<Props>=()=>{
  const [preview,setPreview]=useState<Card|null>(null),[attempts,setAttempts]=useState("");
  const [refs,setRefs]=useState<Card[]>([]),[dimensions,setDimensions]=useState(["camera"]),[report,setReport]=useState<Card|null>(null),[notes,setNotes]=useState("");
  const seq=useRef(0),abort=useRef<AbortController>();
+ const historySeq=useRef(0);
+ useEffect(()=>()=>{historySeq.current++;},[]);
  const type=tab==="reference"?"reference":tab==="music"?"music":kind;
  const refresh=async(pid:string)=>{
   const [a,r]=await Promise.all([req<Asset[]>(`${base(pid)}/assets`),req<{references:Card[]}>(`${base(pid)}/references`)]);
@@ -88,10 +90,21 @@ export const AssetSidebar:React.FC<Props>=()=>{
   await adoptReference(pid,result.reference_id);
  });
  const removeReference=(id:string)=>guarded(async pid=>{await req(`${base(pid)}/references`,{method:"PUT",body:JSON.stringify({references:refs.filter(r=>r.id!==id)})});});
- const openHistory=async(id:string)=>{try{const timeline=await req<PromptTimelineData>(`/api/prompts/${id}`);s.setActiveProjectId(id);s.setPromptTimeline(timeline);s.setSelectedShotId(timeline.state.shots[0]?.shot_id || "");s.setSelectedFrame(0);s.setField("previewUrl","");s.setField("statusBanner",`已打开 ${id}`);}catch(e){setError(String(e));}};
+ const openHistory=async(id:string,title:string)=>{
+  const ticket=++historySeq.current;
+  const stillCurrent=()=>ticket===historySeq.current && useWorkbenchStore.getState().activeWorkbench===s.activeWorkbench;
+  let timeline:PromptTimelineData|null=null;
+  try{timeline=await req<PromptTimelineData>(`/api/prompts/${encodeURIComponent(id)}`);}
+  catch(e){if(!(e instanceof HttpError && e.status===404)){if(stillCurrent())setError(String(e));return;}}
+  if(!stillCurrent())return;
+  s.setActiveProjectId(id);s.setPromptTimeline(timeline);s.setSelectedShotId(timeline?.state.shots[0]?.shot_id || "");
+  s.setSelectedFrame(0);s.setField("previewUrl","");s.setField("projectTitle",title);
+  if(s.activeWorkbench==="materials")s.setField("materialTopic",title);
+  setError("");s.setField("statusBanner",timeline?`已打开 ${id}`:`已打开 ${id} · 尚无时间轴，可继续采用素材`);
+ };
  return <aside className="w-80 shrink-0 border-r border-studio-border bg-studio-panel overflow-y-auto p-3 space-y-3">
   <div className="grid grid-cols-2 gap-1">{[["materials","生产素材"],["reference","视觉参考"],["music","配乐"],["history","历史项目"]].map(([v,l])=><button key={v} className={btn+(tab===v?" border-studio-accent text-studio-accent":"")} onClick={()=>changeTab(v)}>{l}</button>)}</div>
-  {tab==="history"?<div className="space-y-2">{history.length?history.map(h=><button key={h.project_id} className={css+" text-left"} onClick={()=>openHistory(h.project_id)}>{h.title || h.project_id}</button>):<p className="text-xs text-studio-muted">当前工作台尚无真实项目</p>}</div>:<>
+  {tab==="history"?<div className="space-y-2">{history.length?history.map(h=><button key={h.project_id} data-project-id={h.project_id} title={h.project_id} className={css+" text-left"} onClick={()=>openHistory(h.project_id,h.title || h.project_id)}>{h.title || h.project_id}</button>):<p className="text-xs text-studio-muted">当前工作台尚无真实项目</p>}{error && <p role="status">{error}</p>}</div>:<>
    {tab==="materials" && <select aria-label="素材类型" className={css} value={kind} onChange={e=>{setKind(e.target.value);setSources(options[e.target.value].map(o=>o[0]));}}><option value="image">图片素材</option><option value="video">视频素材</option></select>}
    <div className="flex flex-wrap gap-2 text-xs">{options[type]?.map(([v,l])=><label key={v}><input type="checkbox" checked={sources.includes(v)} onChange={e=>setSources(e.target.checked?[...sources,v]:sources.filter(x=>x!==v))}/> {l}</label>)}</div>
    <form onSubmit={search} className="flex gap-1"><input aria-label="素材搜索关键词" className={css} placeholder={type==="reference"?"关键词、视频链接或分享文案":"中文歌名、作者、关键词"} value={query} onChange={e=>setQuery(e.target.value)}/><button className={btn} disabled={searching}>{searching?"搜索中":"搜索"}</button></form>

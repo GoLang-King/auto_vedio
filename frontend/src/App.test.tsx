@@ -2,6 +2,8 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import App from "./App";
+import { AssetSidebar } from "./components/AssetSidebar";
+import { useWorkbenchStore } from "./store/useWorkbenchStore";
 
 const mockFetch = vi.fn();
 
@@ -86,6 +88,29 @@ describe("StoryVision V11.4 专业影视三工作台", () => {
     await waitFor(() => {
       expect((screen.getByTestId("novel-title-input") as HTMLInputElement).value).toBe("");
       expect(screen.getByTestId("status-banner").textContent).toContain("sess_novel_fresh999");
+    });
+  });
+
+  it("打开没有时间轴的历史剪辑项目并保留项目身份", async () => {
+    const original = mockFetch.getMockImplementation()!;
+    mockFetch.mockImplementation((url: string, init?: RequestInit) => {
+      if (url.includes("projects?workbench=materials")) {
+        return Promise.resolve(new Response(JSON.stringify([{project_id:"materials_existing",title:"待编排素材"}])));
+      }
+      if (url.endsWith("/api/prompts/materials_existing")) {
+        return Promise.resolve(new Response(JSON.stringify({detail:"尚无时间轴"}), {status:404}));
+      }
+      return original(url, init);
+    });
+    useWorkbenchStore.setState({activeWorkbench:"materials",activeProjectId:"",promptTimeline:null});
+    render(<AssetSidebar tasks={[]} onSelectHistoryTask={()=>{}}/>);
+    fireEvent.click(screen.getByRole("button",{name:"历史项目"}));
+    fireEvent.click(await screen.findByRole("button",{name:"待编排素材"}));
+    await waitFor(()=>{
+      const state=useWorkbenchStore.getState();
+      expect(state.activeProjectId).toBe("materials_existing");
+      expect(state.promptTimeline).toBeNull();
+      expect(state.materialTopic).toBe("待编排素材");
     });
   });
 });

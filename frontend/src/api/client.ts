@@ -7,6 +7,12 @@ import type {
   WorkbenchId,
 } from "../types/studio";
 
+export class HttpError extends Error {
+  constructor(public readonly status: number, message: string) {
+    super(message);
+  }
+}
+
 export async function req<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
     headers: { "Content-Type": "application/json", ...(init?.headers || {}) },
@@ -14,7 +20,7 @@ export async function req<T>(url: string, init?: RequestInit): Promise<T> {
   });
   if (!res.ok) {
     const text = await res.text().catch(() => "");
-    throw new Error(text || `HTTP ${res.status}`);
+    throw new HttpError(res.status, text || `HTTP ${res.status}`);
   }
   return (await res.json()) as T;
 }
