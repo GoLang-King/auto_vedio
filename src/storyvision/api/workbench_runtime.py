@@ -27,6 +27,7 @@ from pydantic import BaseModel, Field
 from typing import Literal
 
 from storyvision.prompts.engine import get_prompt_engine
+from storyvision.core.acceptance.shot_review import ShotReview
 from storyvision.core.resources import (
     cancellation_scope, check_cancelled, host_reserve_mib, wait_for_host_memory,
 )
@@ -155,16 +156,23 @@ def projects(workbench: str = "novel"):
 class ProjectBody(BaseModel):
     workbench: Literal["novel", "materials", "production"]
     title: str = Field(default="", max_length=100)
+    strict_shot_review: bool | None = None
 
 
 @router.put("/{pid}/project")
 def init_project(pid: str, body: ProjectBody):
     path = project_dir(pid) / "project.json"
-    old = read(path, {})
-    if old and old["workbench"] != body.workbench:
-        raise HTTPException(409, "项目已归属其他工作台")
-    data = {"project_id": pid, **body.model_dump(), "updated_at": time.time()}
-    save(path, data)
+    if body.workbench == "materials" and body.strict_shot_review:
+        raise HTTPException(422, "此审片模式仅适用于带原生推理记录的生成项目")
+    with _lock:
+        old = read(path, {})
+        if old and old["workbench"] != body.workbench:
+            raise HTTPException(409, "项目已归属其他工作台")
+        if old.get("strict_shot_review") and body.strict_shot_review is False:
+            raise HTTPException(409, "已启用镜头审片门禁，不能以关闭门禁代替复审")
+        data = {"project_id": pid, **body.model_dump(exclude={"strict_shot_review"}),
+                "strict_shot_review": bool(old.get("strict_shot_review") or body.strict_shot_review), "updated_at": time.time()}
+        save(path, data)
     return data
 
 
@@ -491,6 +499,79 @@ def list_takes(pid: str):
             "impacted": read(project_dir(pid) / "impacted.json", {})}
 
 
+def _review_take(pid: str, take_id: str) -> tuple[dict, Path, Path]:
+    if not re.fullmatch("[a-f0-9]{32}", take_id):
+        raise HTTPException(422, "镜头版本标识无效")
+    root = project_dir(pid).resolve()
+    take = next((t for t in takes(pid) if t["take_id"] == take_id and t["kind"] == "video"), None)
+    if not take:
+        raise HTTPException(404, "本项目没有此视频版本")
+    src = (root / take["file"]).resolve()
+    if not src.is_relative_to(root) or not src.is_file() or digest(src) != take.get("quality", {}).get("sha256"):
+        raise HTTPException(409, "镜头文件缺失或完整性已改变")
+    manifest = take.get("provider_meta", {}).get("prompt_manifest")
+    request = (root / (manifest or "")).resolve()
+    if take.get("provider") != "tela_http" or not request.is_relative_to(root) or not request.is_file():
+        raise HTTPException(409, "真实视频推理请求证据缺失")
+    try:
+        wire = read(request, {})
+    except (OSError, ValueError) as exc:
+        raise HTTPException(409, "推理请求记录不可读取") from exc
+    job = take.get("provider_meta", {}).get("job_id")
+    if (not isinstance(wire, dict) or wire.get("status") != "completed" or not job or wire.get("job_id") != job
+            or wire.get("output_file") != take["file"] or not wire.get("request")):
+        raise HTTPException(409, "推理请求与采用的原生视频无法核对")
+    return take, src, request
+
+
+@router.get("/{pid}/takes/{take_id}/review")
+def read_shot_review(pid: str, take_id: str):
+    take, src, request = _review_take(pid, take_id)
+    stored = read(project_dir(pid) / "shot_reviews" / f"{take_id}.json", {})
+    checksums = {"take_sha256": digest(src), "request_sha256": digest(request)}
+    if stored and any(stored.get(k) != v for k, v in checksums.items()):
+        stored = {"status": "stale"}
+    return {"shot_id": take["shot_id"], "take_id": take_id, **checksums,
+            "duration_s": take["quality"]["duration_s"], "review": stored or {"status": "pending"}}
+
+
+@router.post("/{pid}/takes/{take_id}/review")
+def record_shot_review(pid: str, take_id: str, body: ShotReview):
+    take, src, request = _review_take(pid, take_id)
+    if digest(src) != body.take_sha256 or digest(request) != body.request_sha256:
+        raise HTTPException(409, "审片输入对应的镜头版本或实际请求已变化")
+    if body.out_s > take["quality"]["duration_s"]:
+        raise HTTPException(422, "审片结束点超出原生视频")
+    if body.dimensions["identity"].outcome == "not_applicable":
+        state = get_prompt_engine().get_timeline(pid)["state"]
+        specs = state["layers"].get("4_character_scene_bible", {}).get("shots", [])
+        if any(s.get("shot_id") == take["shot_id"] and s.get("characters") for s in specs):
+            raise HTTPException(422, "已声明角色的镜头不得将身份标为不适用；无法核验时请标记未知")
+    root = project_dir(pid) / "shot_reviews"
+    receipt = {"schema": "shot-review-v1", "shot_id": take["shot_id"], "take_id": take_id,
+               **body.model_dump(), "status": body.status, "recorded_at": time.time()}
+    with _lock:
+        save(root / "history" / f"{take_id}-{uuid4().hex}.json", receipt)
+        save(root / f"{take_id}.json", receipt)
+    return receipt
+
+
+def _require_shot_reviews(pid: str, clips: list) -> list[dict]:
+    root = project_dir(pid)
+    if not read(root / "project.json", {}).get("strict_shot_review"):
+        return []
+    receipts = []
+    for edit, take, _ in clips:
+        receipt = read_shot_review(pid, take["take_id"])["review"]
+        stop = edit.out_s if edit.out_s is not None else take["quality"]["duration_s"]
+        if receipt.get("status") != "approved":
+            raise HTTPException(409, f"{edit.shot_id} 未通过影视审片：{receipt['status']}")
+        if not receipt["in_s"] <= edit.in_s < stop <= receipt["out_s"]:
+            raise HTTPException(409, f"{edit.shot_id} 的剪辑区间超出已通过审片的范围")
+        receipts.append(receipt)
+    return receipts
+
+
 def render(pid: str, sid: str, kind: str, shot: dict, version: int):
     from storyvision.core.backends.base import RenderRequest
     from storyvision.core.backends.image_base import ImageRequest
@@ -675,6 +756,7 @@ def save_edit(pid: str, body: ExportBody):
 
 def export_clips(pid, body, clips):
     root = project_dir(pid)
+    review_receipts = _require_shot_reviews(pid, clips)
     uid = uuid4().hex[:12]
     intermediate = []
     trace = []
@@ -774,11 +856,16 @@ def export_clips(pid, body, clips):
         raise ValueError("成片缺少已采用的完整混音")
     report = {"timeline": trace, "mix": mixlog, "quality": quality, "settings": body.model_dump(),
               "resolution_trace": {"sources": [x["native_size"] for x in trace], "normalized": [native_w,native_h], "output": [width,height], "method": "AI enhancement" if enhancement else "Lanczos resampling"}}
-    save(master.with_suffix(".quality.json"), report)
-    # The stable download path is updated only after all integrity checks pass.
-    check_cancelled()
-    shutil.copyfile(master, root / f"{pid}_master.mp4")
-    save(root / "master-selection.json", {"file": master.name, "sha256": quality["sha256"]})
+    # Serialize review changes and publication within the workbench process.
+    with _lock:
+        if _require_shot_reviews(pid, clips) != review_receipts:
+            raise ValueError("导出期间的审片记录已变化，请重新确认镜头")
+        if review_receipts:
+            report["shot_review_receipts"] = review_receipts
+        check_cancelled()
+        shutil.copyfile(master, root / f"{pid}_master.mp4")
+        save(master.with_suffix(".quality.json"), report)
+        save(root / "master-selection.json", {"file": master.name, "sha256": quality["sha256"]})
     return {"preview_url": f"/api/workbench/{pid}/media/{master.name}", "download_url": f"/api/workbench/{pid}/media/{master.name}",
             "file_size_bytes": master.stat().st_size, "quality": report}
 
@@ -811,6 +898,7 @@ def enqueue_export(pid: str, body: ExportBody):
         if not src.is_file() or digest(src) != take["quality"]["sha256"]:
             raise HTTPException(409, "采用镜头文件缺失或完整性已改变")
         clips.append((edit, take, src))
+    _require_shot_reviews(pid, clips)
     saved_settings = body.model_dump()
     if body.sound_mix_id:
         sound = read(root / "sound-selection.json", {})

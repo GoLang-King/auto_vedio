@@ -140,6 +140,17 @@ def _dependency(project_id: str, step: WorkflowStep) -> str:
             inputs["style_bible"] = bible.get("style")
         else:
             inputs["timeline"] = timeline["state"]
+            root = workbench.project_dir(project_id)
+            if workbench.read(root / "project.json", {}).get("strict_shot_review"):
+                clips = ([row.model_dump() for row in step.body.clips] if step.body.clips is not None
+                         else workbench.read_edit(project_id).get("clips") or None)
+                if clips is None:
+                    selected = workbench.read(root / "selection.json", {})
+                    ids = [selected.get(shot["shot_id"] + ":video") for shot in timeline["state"]["shots"]]
+                else:
+                    ids = [row["take_id"] for row in clips]
+                inputs["edit_clips"] = clips
+                inputs["shot_reviews"] = [workbench.read_shot_review(project_id, ident) for ident in ids if ident]
         relevant_targets = {"project"}
         if step.action == "render":
             sid = step.body.shot_id
