@@ -1,0 +1,59 @@
+{
+  "project": "StoryVision",
+  "track": "V14.0-E Environment Realism & Scene Asset Generation",
+  "owner": "antigravity-v14-environment",
+  "branch": "feature/v14-environment-realism",
+  "base_sha": "e893ea3066a9bac38527a36372ebd3596cc56022",
+  "worktree_path": "/home/user/projects/pyproject/auto_vedio_environment",
+  "shared_core_files_modified": 0,
+  "formal_8767_service_touched": false,
+  "gpu_lock_path": "/home/user/.cache/storyvision/gpu-inference.lock",
+  "new_modules": [
+    "skills/environment-art-direction/SKILL.md",
+    "src/storyvision/environment/__init__.py",
+    "src/storyvision/environment/models.py",
+    "src/storyvision/environment/art_direction.py",
+    "src/storyvision/environment/dof_policy.py",
+    "src/storyvision/environment/prompt_compiler.py",
+    "src/storyvision/environment/scene_pipeline.py",
+    "src/storyvision/environment/quality_gate.py",
+    "src/storyvision/environment/adapters.py",
+    "scripts/run_v14e_environment_ab.py",
+    "tests/environment/test_environment_realism.py"
+  ],
+  "documentation_deliverables": [
+    "docs/v14-environment/ROOT_CAUSE_REPORT.md",
+    "docs/v14-environment/ENVIRONMENT_SKILL_REPORT.md",
+    "docs/v14-environment/SCENE_ASSET_PIPELINE.md",
+    "docs/v14-environment/DEPTH_OF_FIELD_REPORT.md",
+    "docs/v14-environment/ENVIRONMENT_AB_REPORT.md",
+    "docs/v14-environment/MODEL_ENVIRONMENT_BENCHMARK.md",
+    "docs/v14-environment/ENVIRONMENT_QUALITY_GATE.md",
+    "docs/v14-environment/CODEX_INTEGRATION_CONTRACT.md",
+    "docs/v14-environment/FINAL_ACCEPTANCE.md",
+    "docs/v14-environment/FINAL_DELIVERY.json"
+  ],
+  "experiment_evidence": {
+    "results_json": "artifacts/v14-environment/v14e_experiment_results.json",
+    "image_crops_comparison": "artifacts/v14-environment/ab_image_crops_comparison.jpg",
+    "video_crops_comparison": "artifacts/v14-environment/ab_video_crops_comparison.jpg",
+    "six_scenes_dir": "artifacts/v14-environment/six_scenes",
+    "videos_dir": "artifacts/v14-environment/videos",
+    "key_metrics": {
+      "img_A_baseline_bg_fg": 0.514,
+      "img_C_dof_only_bg_fg": 0.903,
+      "img_D_empty_scene_bg_fg": 1.265,
+      "img_G_sd15_passed": false,
+      "vid_A_baseline_score": 89.6,
+      "vid_A_baseline_passed": false,
+      "vid_E_dualref_isolated_score": 99.8,
+      "vid_E_dualref_isolated_bg_fg": 1.167,
+      "vid_E_dualref_isolated_temp_cont": 0.996,
+      "vid_I_combined_864x480_score": 97.7,
+      "vid_H_combined_1024x576_score": 97.3
+    }
+  },
+  "dependencies_added": [],
+  "test_command": "PYTHONPATH=src .venv/bin/pytest -q tests/environment/test_environment_realism.py",
+  "rollback_strategy": "Revert merge commit on integration branch or remove the 5 isolated paths (src/storyvision/environment/, skills/environment-art-direction/, tests/environment/, docs/v14-environment/, scripts/run_v14e_environment_ab.py)."
+}
