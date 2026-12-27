@@ -518,10 +518,26 @@ def render(pid: str, sid: str, kind: str, shot: dict, version: int):
         refs = list(dict.fromkeys(refs))
     except KeyError:
         pass
+    first_frame = None
+    conditioning_mode = params.get("conditioning_mode", "first_frame")
+    if kind == "video":
+        if conditioning_mode not in ("first_frame", "reference_only"):
+            raise ValueError("视频条件模式需要 first_frame 或 reference_only")
+        selected = read(root / "selection.json", {})
+        first = next((take for take in takes(pid) if take["take_id"] == selected.get(sid + ":keyframe")), None)
+        if first:
+            frame_path = root / first["file"]
+            if conditioning_mode == "reference_only":
+                refs = list(dict.fromkeys([frame_path, *refs]))
+            else:
+                first_frame = frame_path
     ident = uuid4().hex
     request_manifest = {"kind": kind, "shot_id": sid, "prompt_version": version, "compiled_request": compiled,
                         "image_prompt": shot.get("image_prompt"), "references": [{"path": str(p), "sha256": digest(p)} for p in refs],
                         "checkpoint_requested": REF2VA_CHECKPOINT, "created_at": time.time(), "status": "prepared"}
+    if kind == "video":
+        request_manifest["conditioning"] = {"mode": conditioning_mode,
+            "first_frame": {"path": str(first_frame), "sha256": digest(first_frame)} if first_frame else None}
     save(root / (ident + ".request.json"), request_manifest)
     with acquire_gpu_lock(owner=f"workbench:{pid}:{sid}", timeout_s=3600):
         check_cancelled()
@@ -538,11 +554,9 @@ def render(pid: str, sid: str, kind: str, shot: dict, version: int):
                 quality = {"decode": "PASS", "width": im.width, "height": im.height, "sha256": digest(out), "visual_acceptance": "PENDING"}
         else:
             backend = TelaBackend(checkpoint=REF2VA_CHECKPOINT, dwd_adapter="", steps=6)
-            selected = read(root / "selection.json", {})
-            first = next((t for t in takes(pid) if t["take_id"] == selected.get(sid + ":keyframe")), None)
             card = ShotCard(shot_id=sid, plot_basis=shot.get("director_note", ""), framing=shot.get("shot_size", ""),
                             action=compiled["positive_prompt"], duration_s=shot["duration_s"])
-            result = backend.render(RenderRequest(shot=card, first_frame=(root / first["file"]) if first else None,
+            result = backend.render(RenderRequest(shot=card, first_frame=first_frame,
                 aspect="9:16" if params.get("height", 480) > params.get("width", 864) else "16:9", duration_s=shot["duration_s"], extra={"engine": "ref2va", "out_dir": str(root),
                 "ref_paths": [str(p) for p in refs], "custom_wh": (params.get("width", 864), params.get("height", 480)),
                 "seed": params.get("seed", -1), "negative_prompt": compiled["negative_prompt"], "audio_mode": "generate"}))
@@ -550,6 +564,7 @@ def render(pid: str, sid: str, kind: str, shot: dict, version: int):
                 raise ValueError(result.error or "视频推理没有返回产物")
             out = result.output
             quality = validate_video(out, shot["duration_s"] - .1)
+            result.meta["conditioning_mode"] = conditioning_mode
     check_cancelled()
     item = {"take_id": ident, "shot_id": sid, "kind": kind, "file": out.name, "prompt_version": version,
             "request": ident + ".request.json", "quality": quality, "provider": "tela_http", "provider_meta": result.meta,
@@ -663,6 +678,7 @@ def export_clips(pid, body, clips):
     uid = uuid4().hex[:12]
     intermediate = []
     trace = []
+    direct_mix = bool(body.sound_mix_id)
     native_w, native_h = {"16:9": (864, 480), "9:16": (480, 864), "1:1": (640, 640)}[body.aspect]
     width, height = {"preview": (native_w, native_h), "1080p": (1920,1080), "1440p": (2560,1440), "2160p_enhanced": (3840,2160)}[body.profile]
     if body.profile != "preview":
@@ -675,15 +691,18 @@ def export_clips(pid, body, clips):
         if start >= stop or stop > meta["duration_s"] + .05:
             raise ValueError(f"{edit.shot_id} 入出点超出所采用视频")
         out = root / f"edit_{uid}_{index}.mp4"
-        audio_input = [] if meta["has_audio"] else ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
+        audio_input = [] if direct_mix or meta["has_audio"] else ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
+        audio_options = ["-an"] if direct_mix else [
+            "-map", "0:a:0" if meta["has_audio"] else "1:a:0",
+            "-af", f"aresample=48000,volume={body.original_gain}", "-c:a", "aac",
+        ]
         vf = f"scale={native_w}:{native_h}:force_original_aspect_ratio=decrease,pad={native_w}:{native_h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=24,format=yuv420p"
         if body.transition == "fade_black":
             fade = min(body.transition_s, (stop-start)/2)
             vf += f",fade=t=in:d={fade},fade=t=out:st={stop-start-fade}:d={fade}"
         command(["ffmpeg", "-v", "error", "-y", "-ss", str(start), "-i", str(src), *audio_input,
-                 "-t", str(stop-start), "-map", "0:v:0", "-map", "0:a:0" if meta["has_audio"] else "1:a:0",
-                 "-vf", vf,
-                 "-af", f"aresample=48000,volume={body.original_gain}", "-c:v", "libx264", "-crf", "17", "-preset", "fast", "-c:a", "aac", str(out)])
+                 "-t", str(stop-start), "-map", "0:v:0", *audio_options,
+                 "-vf", vf, "-c:v", "libx264", "-crf", "17", "-preset", "fast", str(out)])
         intermediate.append(out)
         trace.append({"shot_id": edit.shot_id, "take_id": take["take_id"], "source": src.name,
                       "source_sha256": meta["sha256"], "native_size": [meta["width"],meta["height"]], "in_s": start, "out_s": stop})
@@ -694,7 +713,27 @@ def export_clips(pid, body, clips):
     duration = sum(x["out_s"]-x["in_s"] for x in trace)
     mixed = joined
     mixlog = {"original_gain": body.original_gain, "music": None}
-    if body.music_id:
+    final_audio = ["-c:a", "aac"]
+    mix_input = []
+    if direct_mix:
+        music, music_path = asset(pid, body.music_id)
+        selected_sound = read(root / "sound-selection.json", {})
+        if (selected_sound.get("asset_id") != body.music_id or music.get("source") != "project_sound_mix"
+                or not music_path.is_file() or selected_sound.get("sha256") != music.get("sha256")
+                or digest(music_path) != music.get("sha256")):
+            raise ValueError("已采用的声音工程已变化或完整性校验失败")
+        stream = next((s for s in probe(music_path)["streams"] if s.get("codec_type") == "audio"), {})
+        if (stream.get("codec_name") != "aac" or stream.get("sample_rate") != "48000"
+                or stream.get("channels") != 2 or abs(float(stream.get("start_time") or 0)) > .001
+                or abs(float(stream.get("duration") or 0) - duration) > .05):
+            raise ValueError("完整混音的编码、起点或时长与成片不一致，请重新生成声音工程")
+        # The sound project already mixed, faded and encoded the final audio.
+        # Keep its packets intact instead of mixing them with silent source tracks.
+        mix_input = ["-i", str(music_path)]
+        final_audio = ["-map", "0:v:0", "-map", "1:a:0", "-c:a", "copy"]
+        mixlog.update(music={**music, "in_s": 0., "out_s": duration, "timeline_start_s": 0., "gain": 1.},
+                      method="project_mix_aac_stream_copy")
+    elif body.music_id:
         music, music_path = asset(pid, body.music_id)
         if music["kind"] != "music":
             raise ValueError("选择的素材不是配乐")
@@ -725,11 +764,14 @@ def export_clips(pid, body, clips):
         sub = root / f"subtitles_{uid}.srt"; sub.write_text(body.subtitles, "utf-8")
         vf += f",subtitles={sub}"
     master = root / f"{pid}_master_{uid}.mp4"
-    command(["ffmpeg", "-v", "error", "-y", "-i", str(source), "-vf", vf, "-c:v", "libx264", "-crf", "17", "-preset", "fast",
-             "-c:a", "aac", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-movflags", "+faststart", str(master)], timeout=1800)
+    command(["ffmpeg", "-v", "error", "-y", "-i", str(source), *mix_input, "-vf", vf,
+             "-c:v", "libx264", "-crf", "17", "-preset", "fast", *final_audio,
+             "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-movflags", "+faststart", str(master)], timeout=1800)
     quality = validate_video(master, duration-.1)
     if quality["width"] != width or quality["height"] != height or abs(quality["duration_s"]-duration) > .2:
         raise ValueError("成片分辨率或时长校验失败")
+    if direct_mix and not quality["has_audio"]:
+        raise ValueError("成片缺少已采用的完整混音")
     report = {"timeline": trace, "mix": mixlog, "quality": quality, "settings": body.model_dump(),
               "resolution_trace": {"sources": [x["native_size"] for x in trace], "normalized": [native_w,native_h], "output": [width,height], "method": "AI enhancement" if enhancement else "Lanczos resampling"}}
     save(master.with_suffix(".quality.json"), report)

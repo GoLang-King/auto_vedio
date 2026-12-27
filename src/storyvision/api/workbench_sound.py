@@ -99,6 +99,13 @@ class SoundDirector:
 
 def produce(pid: str, body: SoundProductionBody):
     plan = SoundDirector().plan(pid, body)
+    music = None
+    if body.music_id:
+        item, music = workbench.asset(pid, body.music_id)
+        if item["kind"] != "music" or item.get("source") == "project_sound_mix":
+            raise ValueError("请选用原始配乐，不能把已完成的声音工程作为配乐再次混音")
+        if workbench.digest(music) != item["sha256"]:
+            raise ValueError("所选授权配乐完整性已改变")
     root = workbench.project_dir(pid)
     out = root / ("sound_" + uuid4().hex)
     out.mkdir()
@@ -116,13 +123,6 @@ def produce(pid: str, body: SoundProductionBody):
                 for index, row in enumerate(plan["events"]) if row["track"] == "dialogue"]
     cues = lambda track: [{"recipe": row["recipe"], "start_s": row["output_start_s"], "duration_s": row["duration_s"]}
                           for row in plan["events"] if row["track"] == track]
-    music = None
-    if body.music_id:
-        item, music = workbench.asset(pid, body.music_id)
-        if item["kind"] != "music":
-            raise ValueError("配乐需要本项目上传或授权采用的音频")
-        if workbench.digest(music) != item["sha256"]:
-            raise ValueError("所选授权配乐完整性已改变")
     check_cancelled()
     manifest = produce_film_soundtrack(out_dir=out, total_duration_s=plan["total_duration_s"],
         style=body.style, mood=body.mood, ambience_recipe="room", characters=characters,

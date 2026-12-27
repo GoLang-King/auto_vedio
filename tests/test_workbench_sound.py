@@ -49,6 +49,15 @@ def test_sound_director_rejects_changed_source(selected_video):
         SoundDirector().plan("sound_project", SoundProductionBody(events=[event()]))
 
 
+def test_sound_director_rejects_previous_mix_as_music(selected_video, monkeypatch):
+    from storyvision.api.workbench_sound import produce
+
+    monkeypatch.setattr(workbench, "asset", lambda *args: ({"kind": "music", "source": "project_sound_mix"}, selected_video))
+    with pytest.raises(ValueError, match="不能把已完成的声音工程"):
+        produce("sound_project", SoundProductionBody(events=[event()], music_id="previous_mix"))
+    assert not list(selected_video.parent.glob("sound_*"))
+
+
 def test_director_voice_descriptions_resolve_to_tts_voice_ids():
     from storyvision.core.audio.sound_studio_v12 import lock_character_voices
     from storyvision.plugins.tts_edge import ZH_VOICES
@@ -115,3 +124,40 @@ def test_explicit_export_settings_override_saved_defaults(export_project):
     workbench.enqueue_export("sound_project", workbench.ExportBody(profile="1080p"))
     assert submitted[0][4].profile == "1080p"
     assert len(submitted[0][4].clips) == 1
+
+
+def test_export_copies_verified_complete_mix_packets(selected_video, monkeypatch):
+    root = selected_video.parent
+    music = root / "final-mix.m4a"
+    music.write_bytes(b"offline sound fixture")
+    item = {"id": "mix1", "source": "project_sound_mix", "sha256": workbench.digest(music)}
+    workbench.save(root / "sound-selection.json", {"asset_id": "mix1", "sha256": item["sha256"]})
+    monkeypatch.setattr(workbench, "asset", lambda *args: (item, music))
+    monkeypatch.setattr(workbench, "probe", lambda path: {"streams": [{
+        "codec_type": "audio", "codec_name": "aac", "sample_rate": "48000",
+        "channels": 2, "start_time": "0.000000", "duration": "3.000000",
+    }]})
+    monkeypatch.setattr(workbench, "validate_video", lambda path, *args: {
+        "duration_s": 5. if path == selected_video else 3., "has_audio": True,
+        "width": 864, "height": 480, "sha256": workbench.digest(path),
+    })
+    calls = []
+
+    def command(argv, **kwargs):
+        calls.append(argv)
+        from pathlib import Path
+        Path(argv[-1]).write_bytes(b"offline output fixture")
+
+    monkeypatch.setattr(workbench, "command", command)
+    body = workbench.ExportBody(profile="preview", music_id="mix1", sound_mix_id="selected", original_gain=0.)
+    edit = workbench.ClipEdit(shot_id="S1", take_id="selected", in_s=1., out_s=4.)
+    clips = [(edit, {"take_id": "selected"}, selected_video)]
+    result = workbench.export_clips("sound_project", body, clips)
+    assert "-an" in calls[0]
+    assert str(music) in calls[-1]
+    assert calls[-1][calls[-1].index("-c:a") + 1] == "copy"
+    assert result["quality"]["mix"]["method"] == "project_mix_aac_stream_copy"
+
+    music.write_bytes(b"modified offline sound fixture")
+    with pytest.raises(ValueError, match="完整性校验失败"):
+        workbench.export_clips("sound_project", body, clips)

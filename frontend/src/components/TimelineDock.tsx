@@ -30,7 +30,7 @@ export const TimelineDock:React.FC=()=>{
   }catch(e){if(isCurrent(pid))s.setField("statusBanner",`真实生成未完成 · ${String(e)}`);}finally{setBusy("");}
  };
  const choose=async(t:Take)=>{await req(`${base(pid)}/selection`,{method:"PUT",body:JSON.stringify({take_id:t.take_id})});if(isCurrent(pid)){await refresh();if(t.kind==="video")s.setField("previewUrl",t.url);}};
- const showOptions=async()=>{setOptions(!options);if(pid){const assets=await req<Asset[]>(`${base(pid)}/assets`);if(isCurrent(pid)){setMusic(assets.filter(a=>a.kind==="music"));const adopted=assets.find(a=>a.kind==="music" && a.bindings.length);if(adopted && !musicId)setMusicId(adopted.id);}}};
+ const showOptions=async()=>{setOptions(!options);if(pid){const assets=await req<Asset[]>(`${base(pid)}/assets`);if(isCurrent(pid)){const tracks=assets.filter(a=>a.kind==="music" && a.source!=="project_sound_mix");setMusic(tracks);const adopted=tracks.find(a=>a.bindings.length);if(adopted && !musicId)setMusicId(adopted.id);}}};
  const settings=()=>({clips:order.map(id=>({shot_id:id,take_id:selection[id+":video"] || "",in_s:trims[id]?.in_s || 0,out_s:trims[id]?.out_s || shots.find(x=>x.shot_id===id)?.duration_s})),profile:s.qualityTier,sound_mix_id:soundMixId,music_id:soundMixId?"":musicId,music_gain:gain,original_gain:original,music_in_s:musicIn,music_out_s:musicOut || null,music_start_s:musicStart,fade_in_s:fadeIn,fade_out_s:fadeOut,subtitles,aspect,enhancement,transition});
  const saveTimeline=async()=>{if(!pid)return;try{await req(`${base(pid)}/edit`,{method:"PUT",body:JSON.stringify(settings())});if(isCurrent(pid))s.setField("statusBanner","镜头顺序、入出点、转场与音轨设置已保存至当前项目");}catch(e){if(isCurrent(pid))s.setField("statusBanner",String(e));}};
  const exportMaster=async()=>{

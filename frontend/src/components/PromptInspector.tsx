@@ -26,6 +26,7 @@ export const PromptInspector: React.FC<PromptInspectorProps> = ({ skills }) => {
   const [diffText, setDiffText] = useState("");
   const [busy, setBusy] = useState(false);
   const [imagePrompt,setImagePrompt]=useState("");
+  const [conditioningMode, setConditioningMode] = useState("first_frame");
   const [intervalPrompt,setIntervalPrompt]=useState("");
   const [intervalStart,setIntervalStart]=useState(0),[intervalEnd,setIntervalEnd]=useState(1);
   const [actual,setActual]=useState<any>(null);
@@ -44,6 +45,10 @@ export const PromptInspector: React.FC<PromptInspectorProps> = ({ skills }) => {
     promptTimeline?.state.shots.find((s) => s.shot_id === selectedShotId) ||
     promptTimeline?.state.shots[0] ||
     null;
+
+  useEffect(() => {
+    setConditioningMode(String(activeShot?.model_params.conditioning_mode || "first_frame"));
+  }, [activeProjectId, selectedShotId, promptTimeline]);
 
   useEffect(() => {
     if (!activeProjectId || !promptTimeline) {
@@ -91,6 +96,7 @@ export const PromptInspector: React.FC<PromptInspectorProps> = ({ skills }) => {
     try {
       const updated = await api.editShot(activeProjectId, activeShot.shot_id, {
         shot_prompt: shotPrompt.trim(),
+        model_params: {...activeShot.model_params, conditioning_mode: conditioningMode},
       });
       if(isCurrent(activeProjectId)){setPromptTimeline(updated);
       setField("statusBanner", `已更新镜头 ${activeShot.shot_id} 提示词（版本 v${updated.cursor_version}）`);}
@@ -239,6 +245,13 @@ export const PromptInspector: React.FC<PromptInspectorProps> = ({ skills }) => {
                 <div className="p-2.5 rounded bg-studio-bg border border-studio-border space-y-2">
                   <label className="block">图片生成提示词<textarea aria-label="图片生成提示词" rows={3} value={imagePrompt} onChange={e=>setImagePrompt(e.target.value)} className="bg-studio-panel border border-studio-border w-full p-2"/></label>
                   <button disabled={busy} className="border border-studio-border rounded p-1" onClick={async()=>{try{const tl=await req<any>(`${base(activeProjectId)}/image-prompt`,{method:"POST",body:JSON.stringify({shot_id:activeShot.shot_id,image_prompt:imagePrompt})});if(isCurrent(activeProjectId))setPromptTimeline(tl);}catch(e){setField("statusBanner",String(e));}}}>保存图片提示词</button>
+                  <label className="block space-y-1">
+                    <span>视频参考条件</span>
+                    <select aria-label="视频参考条件" value={conditioningMode} onChange={event => setConditioningMode(event.target.value)} className="w-full bg-studio-panel border border-studio-border p-1">
+                      <option value="first_frame">采用关键帧作为首帧</option>
+                      <option value="reference_only">采用关键帧作为参考图</option>
+                    </select>
+                  </label>
                   <div className="font-mono text-[11px] text-studio-text">
                     镜头 {activeShot.shot_id} 模型提示词（{activeShot.duration_s}s）
                   </div>
