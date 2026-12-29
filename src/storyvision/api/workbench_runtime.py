@@ -27,6 +27,10 @@ from pydantic import BaseModel, Field
 from typing import Literal
 
 from storyvision.prompts.engine import get_prompt_engine
+from storyvision.core.acceptance.shot_review import ShotReview
+from storyvision.environment.production import (
+    SceneBinding, SceneType, evidence_path, scene_plate_prompt, scene_prompt_context, scene_spec,
+)
 from storyvision.core.resources import (
     cancellation_scope, check_cancelled, host_reserve_mib, wait_for_host_memory,
 )
@@ -155,16 +159,23 @@ def projects(workbench: str = "novel"):
 class ProjectBody(BaseModel):
     workbench: Literal["novel", "materials", "production"]
     title: str = Field(default="", max_length=100)
+    strict_shot_review: bool | None = None
 
 
 @router.put("/{pid}/project")
 def init_project(pid: str, body: ProjectBody):
     path = project_dir(pid) / "project.json"
-    old = read(path, {})
-    if old and old["workbench"] != body.workbench:
-        raise HTTPException(409, "项目已归属其他工作台")
-    data = {"project_id": pid, **body.model_dump(), "updated_at": time.time()}
-    save(path, data)
+    if body.workbench == "materials" and body.strict_shot_review:
+        raise HTTPException(422, "此审片模式仅适用于带原生推理记录的生成项目")
+    with _lock:
+        old = read(path, {})
+        if old and old["workbench"] != body.workbench:
+            raise HTTPException(409, "项目已归属其他工作台")
+        if old.get("strict_shot_review") and body.strict_shot_review is False:
+            raise HTTPException(409, "已启用镜头审片门禁，不能以关闭门禁代替复审")
+        data = {"project_id": pid, **body.model_dump(exclude={"strict_shot_review"}),
+                "strict_shot_review": bool(old.get("strict_shot_review") or body.strict_shot_review), "updated_at": time.time()}
+        save(path, data)
     return data
 
 
@@ -252,6 +263,7 @@ class DirectorBody(BaseModel):
     target_duration_s: float = Field(default=6, ge=3, le=1200)
     references: list[dict] = Field(default_factory=list, max_length=4)
     aspect: Literal["16:9", "9:16", "1:1"] = "16:9"
+    environment_scene_type: SceneType | None = None
 
 
 @router.post("/{pid}/director", status_code=202)
@@ -294,9 +306,22 @@ def director(pid: str, body: DirectorBody):
                 ref["user_style_notes"] += f"\nUser analysis notes ({rid}, selected dimensions {dimensions}): {notes}"
         if not ref["references"]:
             ref = None
+        scene_design = scene_spec(body.environment_scene_type, "design") if body.environment_scene_type else None
+        brief = body.brief
+        if scene_design:
+            if body.style in {"animation", "anime_2d"}:
+                raise ValueError("当前环境美术模板仅适用于真人/写实项目")
+            brief += ("\n环境美术 Skill 设计输入：采用此结构化地点模板，保留原作动作和叙事。"
+                      "本模式仅规划一个可复用场景；在每镜注明摄影机位置、相对走位、同一光源方向、道具状态。\n"
+                      + json.dumps(scene_design, ensure_ascii=False))
         result = make_plan(body.story, workdir=project_dir(pid), title=body.title,
-                           brief=body.brief, reference=ref, route=route_context(body.style),
+                           brief=brief, reference=ref, route=route_context(body.style),
                            target_duration_s=body.target_duration_s, design_props=True)
+        if scene_design:
+            scenes = result["bible"]["scenes"]
+            if len(scenes) != 1:
+                raise ValueError("环境美术单场景规划未按要求输出；不得自动将多场景套用为同一空间")
+            result["environment_skill_input"] = scene_design
         save(project_dir(pid) / "director-plan.json", result)
         timeline = get_prompt_engine().import_director_plan(pid, result, body.story, body.style, aspect=body.aspect)
         save(project_dir(pid) / "director-input.json", body.model_dump())
@@ -491,7 +516,223 @@ def list_takes(pid: str):
             "impacted": read(project_dir(pid) / "impacted.json", {})}
 
 
-def render(pid: str, sid: str, kind: str, shot: dict, version: int):
+def _scene_bindings(pid: str) -> dict:
+    return read(project_dir(pid) / "environment-scenes.json", {})
+
+
+def _environment_image(pid: str, ident: str, role: str, target: str) -> tuple[dict, Path]:
+    root = project_dir(pid)
+    image = next((item for item in assets(pid) if item["id"] == ident and item["kind"] == "image"), None)
+    if image:
+        expected = image.get("sha256")
+        provider = image["source"]
+        if not image.get("license"):
+            raise HTTPException(409, f"{target} 缺少素材授权记录")
+    else:
+        image = next((take for take in takes(pid) if take["take_id"] == ident and take["kind"] == "keyframe"
+                      and take["shot_id"] == target and take.get("provider") == "tela_http"), None)
+        if not image:
+            raise HTTPException(409, f"{target} 缺少本项目已登记的参考图")
+        expected = image.get("quality", {}).get("sha256")
+        provider = "tela_http"
+    try:
+        path = evidence_path(root, image["file"])
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    if not expected or digest(path) != expected:
+        raise HTTPException(409, f"{target} 的参考图完整性已改变")
+    return {"id": ident, "role": role, "target_id": target, "file": image["file"],
+            "sha256": expected, "source": provider}, path
+
+
+@router.get("/{pid}/environment-scenes")
+def list_environment_scenes(pid: str):
+    return _scene_bindings(pid)
+
+
+@router.put("/{pid}/environment-scenes/{scene_id}")
+def set_environment_scene(pid: str, scene_id: str, body: SceneBinding):
+    root = project_dir(pid)
+    with _lock:
+        project = read(root / "project.json", {})
+        if project.get("workbench") not in {"novel", "production"}:
+            raise HTTPException(409, "环境条件只用于已初始化的生成项目")
+        try:
+            bible = get_prompt_engine().get_timeline(pid)["state"]["layers"].get("4_character_scene_bible", {})
+        except KeyError as exc:
+            raise HTTPException(409, "请先完成导演分镜") from exc
+        scene = next((s for s in bible.get("scenes", []) if s["id"] == scene_id), None)
+        if not scene:
+            raise HTTPException(404, "本项目未声明该场景")
+        director_plan = read(root / "director-plan.json", {})
+        design = director_plan.get("environment_skill_input")
+        if design and design["scene_type"] != body.scene_type:
+            raise HTTPException(409, "场景类型和本项目的导演环境美术输入不一致")
+        plate, _ = _environment_image(pid, body.plate_id, "scene", scene_id)
+        ordered_ids = set([body.plate_id])
+        cast, props = {}, {}
+        for kind, provided, pool, output in (("character", body.portrait_ids, "characters", cast),
+                                              ("prop", body.prop_ids, "props", props)):
+            if not set(provided) <= {item["id"] for item in bible.get(pool, [])}:
+                raise HTTPException(422, "环境条件的角色或道具未在导演分镜声明")
+            for target, ident in provided.items():
+                if ident in ordered_ids:
+                    raise HTTPException(422, "同一张图不能同时用作不同参考槽")
+                output[target], _ = _environment_image(pid, ident, kind, target)
+                ordered_ids.add(ident)
+        bindings = _scene_bindings(pid)
+        row = {"environment": scene_spec(body.scene_type, scene_id), "continuity_anchor": body.continuity_anchor,
+               "plate": plate, "portraits": cast, "props": props, "director_scene": scene}
+        previous = bindings.get(scene_id, {})
+        if {k: v for k, v in previous.items() if k != "revision"} == row:
+            return previous
+        row["revision"] = uuid4().hex
+        project["strict_shot_review"] = True
+        save(root / "project.json", project)
+        bindings[scene_id] = row
+        save(root / "environment-scenes.json", bindings)
+    return row
+
+
+def _environment_for_shot(pid: str, bible: dict, sid: str) -> tuple[dict | None, list[dict], list[Path]]:
+    spec = next((row for row in bible.get("shots", []) if row["shot_id"] == sid), {})
+    scene_id = spec.get("scene_id")
+    row = _scene_bindings(pid).get(scene_id)
+    if row is None:
+        return None, [], []
+    scene = next((s for s in bible.get("scenes", []) if s["id"] == scene_id), None)
+    if scene != row["director_scene"]:
+        raise HTTPException(409, "导演场景发生变化，请重新确认场景母板")
+    # Required cast must never silently disappear or fall back to a different role.
+    cast = list(dict.fromkeys(spec.get("characters") or []))
+    if any(cid not in row["portraits"] for cid in cast):
+        raise HTTPException(409, "当前镜头有角色未绑定身份参考")
+    records = [row["plate"], *(row["portraits"][cid] for cid in cast)]
+    records.extend(row["props"][key] for key in dict.fromkeys(spec.get("props") or []) if key in row["props"])
+    if len(records) > 8:
+        raise HTTPException(422, "镜头参考图超过 V14 实验限制（8 张）；请明确减少参考")
+    paths = []
+    for rec in records:
+        current, path = _environment_image(pid, rec["id"], rec["role"], rec["target_id"])
+        if current != rec:
+            raise HTTPException(409, "参考记录改动后须重新确认场景母板")
+        paths.append(path)
+    return row, records, paths
+
+
+def _review_take(pid: str, take_id: str) -> tuple[dict, Path, Path]:
+    if not re.fullmatch("[a-f0-9]{32}", take_id):
+        raise HTTPException(422, "镜头版本标识无效")
+    root = project_dir(pid).resolve()
+    take = next((t for t in takes(pid) if t["take_id"] == take_id and t["kind"] == "video"), None)
+    if not take:
+        raise HTTPException(404, "本项目没有此视频版本")
+    src = (root / take["file"]).resolve()
+    if not src.is_relative_to(root) or not src.is_file() or digest(src) != take.get("quality", {}).get("sha256"):
+        raise HTTPException(409, "镜头文件缺失或完整性已改变")
+    manifest = take.get("provider_meta", {}).get("prompt_manifest")
+    request = (root / (manifest or "")).resolve()
+    if take.get("provider") != "tela_http" or not request.is_relative_to(root) or not request.is_file():
+        raise HTTPException(409, "真实视频推理请求证据缺失")
+    try:
+        wire = read(request, {})
+    except (OSError, ValueError) as exc:
+        raise HTTPException(409, "推理请求记录不可读取") from exc
+    job = take.get("provider_meta", {}).get("job_id")
+    if (not isinstance(wire, dict) or wire.get("status") != "completed" or not job or wire.get("job_id") != job
+            or wire.get("output_file") != take["file"] or not wire.get("request")):
+        raise HTTPException(409, "推理请求与采用的原生视频无法核对")
+    return take, src, request
+
+
+@router.get("/{pid}/takes/{take_id}/review")
+def read_shot_review(pid: str, take_id: str):
+    take, src, request = _review_take(pid, take_id)
+    root = project_dir(pid)
+    stored = read(root / "shot_reviews" / f"{take_id}.json", {})
+    environment = read(root / take["request"], {}).get("environment") if take.get("request") else None
+    if _scene_bindings(pid):
+        bible = get_prompt_engine().get_timeline(pid)["state"]["layers"].get("4_character_scene_bible", {})
+        row, _, _ = _environment_for_shot(pid, bible, take["shot_id"])
+        if ((row and not environment) or
+                (environment and (not row or row["revision"] != environment["scene_revision"]))):
+            stored = {"status": "stale"}
+    checksums = {"take_sha256": digest(src), "request_sha256": digest(request)}
+    if stored and any(stored.get(k) != v for k, v in checksums.items()):
+        stored = {"status": "stale"}
+    return {"shot_id": take["shot_id"], "take_id": take_id, **checksums,
+            "duration_s": take["quality"]["duration_s"], "environment": environment,
+            "review": stored or {"status": "pending"}}
+
+
+@router.post("/{pid}/takes/{take_id}/review")
+def record_shot_review(pid: str, take_id: str, body: ShotReview):
+    take, src, request = _review_take(pid, take_id)
+    if digest(src) != body.take_sha256 or digest(request) != body.request_sha256:
+        raise HTTPException(409, "审片输入对应的镜头版本或实际请求已变化")
+    if body.out_s > take["quality"]["duration_s"]:
+        raise HTTPException(422, "审片结束点超出原生视频")
+    if body.dimensions["identity"].outcome == "not_applicable":
+        state = get_prompt_engine().get_timeline(pid)["state"]
+        specs = state["layers"].get("4_character_scene_bible", {}).get("shots", [])
+        if any(s.get("shot_id") == take["shot_id"] and s.get("characters") for s in specs):
+            raise HTTPException(422, "已声明角色的镜头不得将身份标为不适用；无法核验时请标记未知")
+    evidence = read_shot_review(pid, take_id)
+    if evidence["review"]["status"] == "stale" and evidence.get("environment"):
+        old_revision = evidence["environment"]["scene_revision"]
+        scene = _scene_bindings(pid).get(evidence["environment"]["scene_id"], {})
+        if old_revision != scene.get("revision"):
+            raise HTTPException(409, "场景母板变更后需重拍，不能仅更新审片")
+    if evidence.get("environment") and body.environment is None:
+        raise HTTPException(422, "采用环境条件的镜头必须提交七项环境审片")
+    root = project_dir(pid) / "shot_reviews"
+    receipt = {"schema": "shot-review-v1", "shot_id": take["shot_id"], "take_id": take_id,
+               **body.model_dump(), "status": body.status, "recorded_at": time.time()}
+    with _lock:
+        save(root / "history" / f"{take_id}-{uuid4().hex}.json", receipt)
+        save(root / f"{take_id}.json", receipt)
+    return receipt
+
+
+def _require_shot_reviews(pid: str, clips: list) -> list[dict]:
+    root = project_dir(pid)
+    if not read(root / "project.json", {}).get("strict_shot_review"):
+        return []
+    receipts = []
+    for edit, take, _ in clips:
+        receipt = read_shot_review(pid, take["take_id"])["review"]
+        stop = edit.out_s if edit.out_s is not None else take["quality"]["duration_s"]
+        if receipt.get("status") != "approved":
+            raise HTTPException(409, f"{edit.shot_id} 未通过影视审片：{receipt['status']}")
+        if not receipt["in_s"] <= edit.in_s < stop <= receipt["out_s"]:
+            raise HTTPException(409, f"{edit.shot_id} 的剪辑区间超出已通过审片的范围")
+        receipts.append(receipt)
+    return receipts
+
+
+def environment_opening(pid: str, sid: str, ident: str, scene: dict) -> Path:
+    """Only an actual keyframe from this exact scene revision can pin frame zero."""
+    root = project_dir(pid)
+    take = next((t for t in takes(pid) if t["take_id"] == ident and
+                 t["shot_id"] == sid and t["kind"] == "keyframe"), None)
+    if (not take or take.get("provider") != "tela_http" or take.get("quality", {}).get("decode") != "PASS"
+            or not take.get("file") or not take.get("request")):
+        raise HTTPException(409, "仅允许采用本镜头已生成且有请求记录的环境关键帧")
+    try:
+        source = evidence_path(root, take["file"])
+        manifest = read(evidence_path(root, take["request"]), {})
+    except (OSError, ValueError) as exc:
+        raise HTTPException(409, "环境首帧或请求记录不可读取") from exc
+    environment = manifest.get("environment", {})
+    if (manifest.get("status") != "completed" or
+            environment.get("scene_revision") != scene["revision"] or
+            environment.get("scene_id") != scene["environment"]["scene_id"] or
+            digest(source) != take["quality"]["sha256"]):
+        raise HTTPException(409, "首帧属于不同场景版本、未完成或文件已改变")
+    return source
+
+
+def render(pid: str, sid: str, kind: str, shot: dict, version: int, environment_opening_take_id: str | None = None):
     from storyvision.core.backends.base import RenderRequest
     from storyvision.core.backends.image_base import ImageRequest
     from storyvision.core.shot_manager.shot import ShotCard
@@ -499,7 +740,9 @@ def render(pid: str, sid: str, kind: str, shot: dict, version: int):
     from storyvision.plugins.vision_tela import TelaImageBackend
     from storyvision.visual_quality.gpu_lock import acquire_gpu_lock
     root = project_dir(pid)
-    compiled = get_prompt_engine().compile_shot_request(shot).to_dict()
+    compiler = get_prompt_engine()
+    compiled = compiler.compile_shot_request(shot).to_dict()
+    scene, slots, env_paths = None, [], []
     params = compiled["model_params"]
     if params.get("engine", "ref2va") != "ref2va":
         raise ValueError("当前工作台连接 Ref2VA 服务，所选旧引擎尚未就绪。不会静默切换模型。")
@@ -509,6 +752,7 @@ def render(pid: str, sid: str, kind: str, shot: dict, version: int):
         state = get_prompt_engine().get_timeline(pid)["state"]
         bible = state["layers"].get("4_character_scene_bible", {})
         spec = next((s for s in bible.get("shots", []) if s["shot_id"] == sid), {})
+        scene, slots, env_paths = _environment_for_shot(pid, bible, sid)
         selected = read(root / "selection.json", {})
         for target in spec.get("characters", []) + spec.get("props", []) + [spec.get("scene_id", "")]:
             refs.extend(references_for(pid, target))
@@ -518,9 +762,24 @@ def render(pid: str, sid: str, kind: str, shot: dict, version: int):
         refs = list(dict.fromkeys(refs))
     except KeyError:
         pass
+    declared_environment = read(root / "director-plan.json", {}).get("environment_skill_input")
+    if kind == "video" and declared_environment and not scene:
+        raise HTTPException(409, "导演要求环境条件，请先为镜头场景确认母板及身份参考")
+    if scene:
+        env_context = scene_prompt_context(scene, shot, slots)
+        compiled = compiler.compile_shot_request(shot, environment=env_context).to_dict()
+        refs = env_paths
     first_frame = None
     conditioning_mode = params.get("conditioning_mode", "first_frame")
-    if kind == "video":
+    if environment_opening_take_id and (kind != "video" or not scene):
+        raise HTTPException(422, "场景首帧只能用于有 Scene Bible 条件的视频镜头")
+    if kind == "video" and scene:
+        if environment_opening_take_id:
+            first_frame = environment_opening(pid, sid, environment_opening_take_id, scene)
+            conditioning_mode = "environment_with_grounded_opening"
+        else:
+            conditioning_mode = "environment_reference_only"
+    elif kind == "video":
         if conditioning_mode not in ("first_frame", "reference_only"):
             raise ValueError("视频条件模式需要 first_frame 或 reference_only")
         selected = read(root / "selection.json", {})
@@ -531,20 +790,33 @@ def render(pid: str, sid: str, kind: str, shot: dict, version: int):
                 refs = list(dict.fromkeys([frame_path, *refs]))
             else:
                 first_frame = frame_path
+    if shot.get("environment_empty_plate"):
+        refs = []
     ident = uuid4().hex
     request_manifest = {"kind": kind, "shot_id": sid, "prompt_version": version, "compiled_request": compiled,
                         "image_prompt": shot.get("image_prompt"), "references": [{"path": str(p), "sha256": digest(p)} for p in refs],
                         "checkpoint_requested": REF2VA_CHECKPOINT, "created_at": time.time(), "status": "prepared"}
+    if scene:
+        request_manifest["environment"] = {"scene_id": env_context["scene_id"],
+            "scene_revision": scene["revision"], "continuity_anchor": scene["continuity_anchor"],
+            "scene_bible": scene["environment"], "reference_slots": slots, "optics_intent": env_context["optics"],
+            "camera_intent": shot.get("camera"), "shot_size": shot.get("shot_size"),
+            "declared_props": spec.get("props", []), "control_scope": "shot-text and ordered image references"}
     if kind == "video":
         request_manifest["conditioning"] = {"mode": conditioning_mode,
             "first_frame": {"path": str(first_frame), "sha256": digest(first_frame)} if first_frame else None}
+        if environment_opening_take_id:
+            request_manifest["conditioning"]["first_frame"]["take_id"] = environment_opening_take_id
     save(root / (ident + ".request.json"), request_manifest)
     with acquire_gpu_lock(owner=f"workbench:{pid}:{sid}", timeout_s=3600):
         check_cancelled()
         if kind == "keyframe":
             backend = TelaImageBackend(checkpoint=REF2VA_CHECKPOINT)
-            result = backend.generate(ImageRequest(prompt=shot.get("image_prompt") or shot["shot_prompt"], label=ident,
-                refs=refs, width=params.get("width", 864), height=params.get("height", 480), seed=params.get("seed", -1),
+            image_text = shot.get("image_prompt") or shot["shot_prompt"]
+            if scene:
+                image_text += "\n" + env_context["text"]
+            result = backend.generate(ImageRequest(prompt=image_text, label=ident, refs=refs,
+                negative=compiled["negative_prompt"] if scene or shot.get("environment_empty_plate") else "", width=params.get("width", 864), height=params.get("height", 480), seed=params.get("seed", -1),
                 sampler="euler", steps=6, shift="1/1"), root)
             if result.error or not result.path:
                 raise ValueError(result.error or "图像推理没有返回产物")
@@ -565,6 +837,20 @@ def render(pid: str, sid: str, kind: str, shot: dict, version: int):
             out = result.output
             quality = validate_video(out, shot["duration_s"] - .1)
             result.meta["conditioning_mode"] = conditioning_mode
+            if scene:
+                from hashlib import sha256
+                from storyvision.plugins.tela_http import file_to_data_uri
+                wire = read(root / result.meta["prompt_manifest"], {})
+                actual = wire.get("request", {})
+                expected = [sha256(file_to_data_uri(path).encode()).hexdigest() for path in refs]
+                expected_first = sha256(file_to_data_uri(first_frame).encode()).hexdigest() if first_frame else None
+                if (("first_frame" in actual) != bool(expected_first) or
+                        (actual.get("first_frame") or {}).get("wire_sha256") != expected_first or
+                        [row["wire_sha256"] for row in actual.get("refs", [])] != expected):
+                    raise ValueError("真实 Ref2VA 请求的场景参考槽或首帧不匹配")
+                if expected_first:
+                    request_manifest["environment"]["verified_wire_first_frame_sha256"] = expected_first
+                request_manifest["environment"]["verified_wire_ref_sha256"] = expected
     check_cancelled()
     item = {"take_id": ident, "shot_id": sid, "kind": kind, "file": out.name, "prompt_version": version,
             "request": ident + ".request.json", "quality": quality, "provider": "tela_http", "provider_meta": result.meta,
@@ -584,9 +870,10 @@ def render(pid: str, sid: str, kind: str, shot: dict, version: int):
 class RenderBody(BaseModel):
     shot_id: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
     kind: Literal["keyframe", "video"] = "video"
+    environment_opening_take_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
 
 
-def enqueue_render(pid: str, sid: str, kind: str):
+def enqueue_render(pid: str, sid: str, kind: str, environment_opening_take_id: str | None = None):
     project_dir(pid)
     try:
         tl = get_prompt_engine().get_timeline(pid)
@@ -597,12 +884,19 @@ def enqueue_render(pid: str, sid: str, kind: str):
         raise HTTPException(404, "镜头不存在")
     if kind == "video" and not .2 <= target["duration_s"] <= 15:
         raise HTTPException(422, "当前模型单镜头需要 0.2 至 15 秒，请先拆分镜头")
+    if environment_opening_take_id:
+        bible = tl["state"]["layers"].get("4_character_scene_bible", {})
+        scene, _, _ = _environment_for_shot(pid, bible, sid)
+        if kind != "video" or not scene:
+            raise HTTPException(422, "场景首帧只能用于有 Scene Bible 条件的视频镜头")
+        environment_opening(pid, sid, environment_opening_take_id, scene)
+        return new_job(pid, kind, render, pid, sid, kind, target, tl["cursor_version"], environment_opening_take_id)
     return new_job(pid, kind, render, pid, sid, kind, target, tl["cursor_version"])
 
 
 @router.post("/{pid}/render", status_code=202)
 def generate(pid: str, body: RenderBody):
-    return enqueue_render(pid, body.shot_id, body.kind)
+    return enqueue_render(pid, body.shot_id, body.kind, body.environment_opening_take_id)
 
 
 class ImageEditBody(BaseModel):
@@ -675,6 +969,7 @@ def save_edit(pid: str, body: ExportBody):
 
 def export_clips(pid, body, clips):
     root = project_dir(pid)
+    review_receipts = _require_shot_reviews(pid, clips)
     uid = uuid4().hex[:12]
     intermediate = []
     trace = []
@@ -774,11 +1069,16 @@ def export_clips(pid, body, clips):
         raise ValueError("成片缺少已采用的完整混音")
     report = {"timeline": trace, "mix": mixlog, "quality": quality, "settings": body.model_dump(),
               "resolution_trace": {"sources": [x["native_size"] for x in trace], "normalized": [native_w,native_h], "output": [width,height], "method": "AI enhancement" if enhancement else "Lanczos resampling"}}
-    save(master.with_suffix(".quality.json"), report)
-    # The stable download path is updated only after all integrity checks pass.
-    check_cancelled()
-    shutil.copyfile(master, root / f"{pid}_master.mp4")
-    save(root / "master-selection.json", {"file": master.name, "sha256": quality["sha256"]})
+    # Serialize review changes and publication within the workbench process.
+    with _lock:
+        if _require_shot_reviews(pid, clips) != review_receipts:
+            raise ValueError("导出期间的审片记录已变化，请重新确认镜头")
+        if review_receipts:
+            report["shot_review_receipts"] = review_receipts
+        check_cancelled()
+        shutil.copyfile(master, root / f"{pid}_master.mp4")
+        save(master.with_suffix(".quality.json"), report)
+        save(root / "master-selection.json", {"file": master.name, "sha256": quality["sha256"]})
     return {"preview_url": f"/api/workbench/{pid}/media/{master.name}", "download_url": f"/api/workbench/{pid}/media/{master.name}",
             "file_size_bytes": master.stat().st_size, "quality": report}
 
@@ -811,6 +1111,7 @@ def enqueue_export(pid: str, body: ExportBody):
         if not src.is_file() or digest(src) != take["quality"]["sha256"]:
             raise HTTPException(409, "采用镜头文件缺失或完整性已改变")
         clips.append((edit, take, src))
+    _require_shot_reviews(pid, clips)
     saved_settings = body.model_dump()
     if body.sound_mix_id:
         sound = read(root / "sound-selection.json", {})
@@ -894,6 +1195,7 @@ class VisualAssetBody(BaseModel):
     kind: Literal["character", "scene", "prop"]
     prompt: str = Field(min_length=1, max_length=18000)
     view: Literal["front", "side", "full", "expression", "default"] = "default"
+    environment_scene_type: SceneType | None = None
     seed: int = Field(default=2026, ge=0, le=2147483647)
 
 
@@ -916,6 +1218,14 @@ def visual_asset(pid: str, body: VisualAssetBody):
     width, height = {"character": (480,864), "scene": (864,480), "prop": (640,640)}[body.kind]
     shot = {"shot_id": body.asset_id, "image_prompt": body.prompt + f"\nView: {body.view}. A single {body.kind} visual development reference image, preserve the director's visual medium and materials.\n{style}",
             "shot_prompt": body.prompt, "duration_s": 3, "model_params": {"engine": "ref2va", "seed": body.seed, "width": width, "height": height}}
+    if body.environment_scene_type:
+        if body.kind != "scene":
+            raise HTTPException(422, "无人物环境母板只能用于场景资产")
+        design = read(project_dir(pid) / "director-plan.json", {}).get("environment_skill_input")
+        if design and design["scene_type"] != body.environment_scene_type:
+            raise HTTPException(409, "环境母板必须使用导演阶段所采用的场景类型")
+        positive, negative = scene_plate_prompt(body.environment_scene_type, body.asset_id, body.prompt)
+        shot.update(image_prompt=positive, negative_prompt=negative, environment_empty_plate=True)
     return new_job(pid, body.kind, render, pid, body.asset_id, "keyframe", shot, tl["cursor_version"])
 
 

@@ -1,0 +1,142 @@
+{
+  "schema": "storyvision-v14-task-ledger-v1",
+  "base_sha": "e893ea3066a9bac38527a36372ebd3596cc56022",
+  "owners": {
+    "environment": {
+      "owner": "Antigravity",
+      "status": "source_received_independently_reviewed",
+      "worktree": "/home/user/projects/pyproject/auto_vedio_environment",
+      "branch": "feature/v14-environment-realism",
+      "port": 8768,
+      "scope": [
+        "环境美术 Skill",
+        "独立场景资产",
+        "背景",
+        "材质",
+        "空间结构",
+        "景深",
+        "环境参考条件",
+        "连续性",
+        "环境质量验收",
+        "环境 A/B"
+      ],
+      "contract": "ENVIRONMENT_INTEGRATION.md",
+      "delivery_sha": "64075701bdebbdd3665aeffd610cc21a37fd81fb"
+    },
+    "integration": {
+      "owner": "Codex V14 主线",
+      "branch": "storyvision/v14-quality",
+      "port": 8769,
+      "scope": [
+        "总体架构",
+        "视频理解",
+        "导演",
+        "人物定妆、表演、一致性",
+        "主 Prompt Engine",
+        "视频模型综合评估",
+        "模型路由",
+        "剪辑与声音",
+        "全局审片与自动返工",
+        "GPU 资源",
+        "工作台集成",
+        "最终验收及部署"
+      ],
+      "candidate_ports": [
+        8770,
+        8771
+      ]
+    }
+  },
+  "tasks": [
+    {
+      "id": "provenance",
+      "status": "technical_chain_verified_partial",
+      "evidence": "artifacts/v14.0/historical-production-audit.json"
+    },
+    {
+      "id": "l1",
+      "status": "grounded_opening_improved_identity_joint_quality_pending",
+      "evidence": "artifacts/v14.0/chrome-shot-review.json"
+    },
+    {
+      "id": "take-review",
+      "status": "unit_and_native_chrome_rejection_passed",
+      "evidence": "artifacts/v14.0/chrome-shot-review.json"
+    },
+    {
+      "id": "gpu",
+      "status": "shared_lock_serial_native_trials_completed",
+      "evidence": "artifacts/v14.0/gpu-lock-cross-worktree.json"
+    },
+    {
+      "id": "environment-merge",
+      "status": "isolated_integration_validated_quality_rejected",
+      "gates": [
+        "代码与接口",
+        "真实受控 A/B",
+        "统一回归",
+        "真实成片",
+        "部署"
+      ]
+    },
+    {
+      "id": "L2-L5",
+      "status": "blocked_by_preceding_quality_gate"
+    },
+    {
+      "id": "release",
+      "status": "not_released",
+      "production_port": 8767
+    },
+    {
+      "id": "historical-single-role-rerun",
+      "status": "reproduced_three_failures",
+      "evidence": "artifacts/v14.0/native-quality-followthrough.json"
+    },
+    {
+      "id": "reference-directed-temporal-understanding",
+      "status": "pending"
+    },
+    {
+      "id": "director-skill-model-routing-controlled-comparisons",
+      "status": "pending"
+    },
+    {
+      "id": "production-sound-and-three-workbenches",
+      "status": "three_route_smoke_edit_export_novel_technical_pass_not_full_acceptance"
+    },
+    {
+      "id": "automatic-retake-loop",
+      "status": "pending_manual_controlled_retake_executed"
+    },
+    {
+      "id": "backend-frontend-regression",
+      "status": "passed_504_backend_4_frontend"
+    },
+    {
+      "id": "environment-native-ab",
+      "status": "8_of_8_native_cases",
+      "evidence": "REFERENCE_CONDITION_AB_REPORT.md"
+    },
+    {
+      "id": "scene-continuity",
+      "status": "binding_pass_physical_across_shot_pending",
+      "evidence": "SCENE_CONTINUITY_REPORT.md"
+    },
+    {
+      "id": "environment-history-s07",
+      "status": "native_retake_measured_pending_joint_review",
+      "evidence": "HISTORICAL_FAILURE_REGRESSION.md"
+    },
+    {
+      "id": "environment-crop-retake",
+      "status": "rendered_needs_review",
+      "evidence": "HISTORICAL_FAILURE_REGRESSION.md"
+    },
+    {
+      "id": "environment-second-workbench",
+      "status": "native_rendered_pending_joint_review",
+      "evidence": "ENVIRONMENT_INTEGRATION_ACCEPTANCE.md"
+    }
+  ]
+}

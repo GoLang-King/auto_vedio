@@ -2,6 +2,7 @@ import React, {useEffect, useState} from "react";
 import {req} from "../api/client";
 import {action, base, ensureProject, isCurrent, Asset, Take} from "../api/workbench";
 import {useWorkbenchStore} from "../store/useWorkbenchStore";
+import {EnvironmentScene, EnvironmentTypeSelect} from "./EnvironmentScene";
 import type {PromptTimelineData} from "../types/studio";
 
 const field="w-full rounded border border-studio-border bg-studio-bg px-3 py-2 text-xs";
@@ -9,6 +10,7 @@ const button="rounded bg-studio-accent px-3 py-2 text-xs disabled:opacity-40";
 export const Workbenches:React.FC=()=>{
  const s=useWorkbenchStore();
  const [busy,setBusy]=useState(false),[duration,setDuration]=useState(6),[aspect,setAspect]=useState("16:9");
+ const [environmentType,setEnvironmentType]=useState("");
  const [assetTakes,setAssetTakes]=useState<Take[]>([]);
  const [assetPrompts,setAssetPrompts]=useState<Record<string,string>>({});
  const [view,setView]=useState("default");
@@ -50,7 +52,8 @@ export const Workbenches:React.FC=()=>{
     const refs=await req<{references:Array<Record<string,unknown>>}>(`${base(pid)}/references`);
     const res=await action(pid,"/director",{story:intent,title:s.projectTitle,brief:s.directorBrief,
       style:({realistic_cinema:"drama",anime_2d:"animation",landscape_cinema:"documentary",art_house_film:"noir"} as Record<string,string>)[s.styleRoute] || s.styleRoute,
-      target_duration_s:duration,aspect,references:refs.references || []},job=>{if(isCurrent(pid))s.setField("statusBanner",`导演模型任务 ${job.status}，正在进行剧情分析、资产设计和分镜审核`);});
+      target_duration_s:duration,aspect,references:refs.references || [],
+      ...(environmentType && s.styleRoute!=="anime_2d" ? {environment_scene_type:environmentType} : {})},job=>{if(isCurrent(pid))s.setField("statusBanner",`导演模型任务 ${job.status}，正在进行剧情分析、资产设计和分镜审核`);});
     if(isCurrent(pid)){s.setPromptTimeline(res.timeline);s.setSelectedShotId(res.timeline.state.shots[0]?.shot_id || "");s.setSelectedFrame(0);s.setField("statusBanner",`真实导演规划完成，${res.timeline.state.shots.length} 个镜头。请审核人物、场景和独立图像/视频提示词`);}
    }
   }catch(e){if(useWorkbenchStore.getState().activeWorkbench===wb)s.setField("statusBanner",`流程未完成 · ${e instanceof Error?e.message:String(e)}`);}finally{setBusy(false);}
@@ -59,7 +62,8 @@ export const Workbenches:React.FC=()=>{
  const generateAsset=async(kind:string,id:string,prompt:string)=>{
   const pid=s.activeProjectId;if(!pid)return;
   setBusy(true);
-  try{await action(pid,"/visual-assets",{asset_id:id,kind,prompt,view,seed:Math.floor(Math.random()*2147483647)});
+  try{await action(pid,"/visual-assets",{asset_id:id,kind,prompt,view,seed:Math.floor(Math.random()*2147483647),
+    ...(kind==="scene" && environmentType ? {environment_scene_type:environmentType} : {})});
    if(isCurrent(pid)){await refreshTakes(pid);s.setField("statusBanner",`${id} 已生成二维视觉设定。关联镜头需检查身份和场景一致性后单独重做。`);}
   }catch(e){if(isCurrent(pid))s.setField("statusBanner",String(e));}finally{setBusy(false);}
  };
@@ -75,12 +79,21 @@ export const Workbenches:React.FC=()=>{
    {wb==="materials" && <input data-testid="materials-topic-input" aria-label="剪辑主题" className={field} placeholder="输入剪辑主题，左侧素材需明确采用为剪辑素材" value={s.materialTopic} onChange={e=>s.setField("materialTopic",e.target.value)}/>}
    {wb==="materials" && <div className="space-y-2"><textarea aria-label="源素材字幕SRT或VTT" className={field} rows={2} placeholder="可选源字幕，实际用于镜头候选分析" value={subtitleText} onChange={e=>setSubtitleText(e.target.value)}/><button disabled={busy} className={button} onClick={analyzeSources}>分析完整镜头与字幕候选片段</button>{segments.map(seg=><label key={seg.id} className="flex gap-2 text-xs"><input type="checkbox" checked={picked.includes(seg.id)} onChange={e=>setPicked(e.target.checked?[...picked,seg.id]:picked.filter(x=>x!==seg.id))}/>{seg.name} · {seg.start}–{seg.end}s · {seg.preview_text || seg.text || "实际切点边界"}</label>)}</div>}
    {wb!=="materials" && <><textarea className={field} rows={2} aria-label="导演要求" placeholder="导演要求，包括镜头数量、景别、摄影、情绪、视觉构图与连续性" value={s.directorBrief} onChange={e=>s.setField("directorBrief",e.target.value)}/><div className="flex gap-3 items-center text-xs"><label>目标时长（秒） <input type="number" min={3} max={1200} value={duration} onChange={e=>setDuration(Number(e.target.value))} className="bg-studio-panel rounded w-20 p-2"/></label><select aria-label="影视画风" className="bg-studio-panel p-2" value={s.styleRoute} onChange={e=>s.setField("styleRoute",e.target.value)}><option value="realistic_cinema">真人电影</option><option value="art_house_film">悬疑文艺</option><option value="anime_2d">二维动画</option><option value="landscape_cinema">自然纪实</option><option value="stylized3d">三维渲染画风（二维输出）</option></select></div></>}
-    <label className="text-xs block">生成画面比例 <select aria-label="生成画面比例" className="bg-studio-panel p-2" value={aspect} onChange={e=>setAspect(e.target.value)}><option value="16:9">16∶9 横屏</option><option value="9:16">9∶16 竖屏</option><option value="1:1">1∶1 方形</option></select></label>
+    {wb!=="materials" && s.styleRoute!=="anime_2d" && <label className="text-xs block">单场景环境美术 <EnvironmentTypeSelect optional value={environmentType} change={setEnvironmentType}/></label>}
+   <label className="text-xs block">生成画面比例 <select aria-label="生成画面比例" className="bg-studio-panel p-2" value={aspect} onChange={e=>setAspect(e.target.value)}><option value="16:9">16∶9 横屏</option><option value="9:16">9∶16 竖屏</option><option value="1:1">1∶1 方形</option></select></label>
     {wb!=="materials" && <label className="text-xs block">原创参考模板（三部参考片反向分析） <select aria-label="原创参考模板" className="bg-studio-panel p-2" value={refTplId} onChange={e=>setRefTplId(e.target.value)}><option value="">不使用参考模板</option>{Object.entries(v12Templates).map(([k,v]:any)=><option key={k} value={k}>{v?.summary?.label || k}（{v?.summary?.shot_count || 0}镜 · 均长{v?.summary?.avg_shot_s || 0}s）</option>)}</select></label>}
     <div className="flex flex-wrap gap-2"><button data-testid="compile-director-btn" disabled={busy} className={button} onClick={run}>{busy?"正在处理真实任务…":wb==="materials"?"将已采用素材编排至剪辑时间轴":"调用真实导演模型生成分镜"}</button>{wb!=="materials" && <button data-testid="v12-director-btn" disabled={busy} className="rounded bg-studio-emerald/20 border border-studio-emerald/40 text-studio-emerald px-3 py-2 text-xs disabled:opacity-40" onClick={runV12Director}>V12.0 11角色专业AI导演规划</button>}</div>
    </section>
    {v12Plan && <section className="rounded border border-studio-border bg-studio-panel p-3 space-y-2 text-xs" data-testid="v12-skill-chain"><div className="flex justify-between"><span className="font-semibold text-studio-amber">V12.0 11角色 AI 导演 & Skills 调用链（{v12Plan.shot_count} 镜头 · {v12Plan.llm_mode}）</span><span className="font-mono text-studio-muted">{v12Plan.strategy?.label_zh}</span></div><div className="grid grid-cols-2 md:grid-cols-3 gap-1.5">{(v12Plan.skill_chain||[]).map((sc:any)=><div key={sc.role_id} className="p-1.5 rounded bg-studio-bg border border-studio-border"><div className="font-medium text-studio-text">{sc.role_zh}</div><div className="text-[10px] font-mono text-studio-emerald">{sc.skill_id} v{sc.version} · {sc.validation_ok?"校验通过":"异常"}</div></div>)}</div></section>}
   <section className="rounded border border-studio-border bg-black min-h-48 p-2"><div className="text-[10px] text-studio-muted mb-2">视频监视器 · {s.qualityTier} · 生成分辨率与交付分辨率分别记录</div>{s.previewUrl?<video key={s.previewUrl} src={s.previewUrl} controls className="max-h-80 w-full object-contain"/>:<p className="text-center text-studio-muted text-xs py-16">尚无采用视频。真实推理完成或选择授权剪辑素材后可预览。</p>}</section>
   {wb!=="materials" && ["characters","scenes","props"].map((pool,index)=><section key={pool} className="rounded border border-studio-border p-3 space-y-2"><h2 className="text-xs font-semibold">{["人物定妆与视觉设定（二维参考图）","场景资产","道具资产"][index]} · {bible[pool]?.length || 0}</h2>{pool==="characters" && <select aria-label="人物视图" value={view} onChange={e=>setView(e.target.value)} className="bg-studio-panel text-xs p-1"><option value="default">默认设定</option><option value="front">正面</option><option value="side">侧面</option><option value="full">全身</option><option value="expression">表情</option></select>}{(bible[pool] || []).map(item=>{const prompt=assetPrompts[item.id] ?? [item.name,item.appearance,item.hair,item.costume,item.description,item.lighting,item.palette,item.specification].filter(Boolean).join(", ");const versions=assetTakes.filter(t=>t.shot_id===item.id);return <div key={item.id} className="border-t border-studio-border pt-2 space-y-1"><p className="text-xs">{item.id} · {item.name}</p><textarea aria-label={`${item.id}资产提示词`} className={field} rows={2} value={prompt} onChange={e=>setAssetPrompts({...assetPrompts,[item.id]:e.target.value})}/><div className="flex gap-2 overflow-x-auto">{versions.map(t=><button key={t.take_id} title="预览此版本" onClick={()=>window.open(t.url,"_blank","noopener")}><img src={t.url} className="h-28 rounded"/></button>)}</div><select aria-label={`${item.id}采用资产版本`} className={field} defaultValue="" onChange={async e=>{const pid=s.activeProjectId;await req(`${base(pid)}/selection`,{method:"PUT",body:JSON.stringify({take_id:e.target.value})});if(isCurrent(pid))s.setField("statusBanner",`${item.id} 资产版本已采用，关联镜头已标记需重做`);}}><option value="" disabled>选择历史资产版本</option>{versions.map((t,i)=><option key={t.take_id} value={t.take_id}>版本 {i+1} · {t.take_id.slice(0,8)}</option>)}</select><button className={button} disabled={busy} onClick={()=>generateAsset(["character","scene","prop"][index],item.id,prompt)}>独立生成 / 重做</button></div>})}</section>)}
+  {wb!=="materials" && s.activeProjectId && (bible.scenes||[]).map(scene=>{
+   const shots=(bible.shots||[]).filter(shot=>shot.scene_id===scene.id);
+   return <EnvironmentScene key={s.activeProjectId+":"+scene.id} pid={s.activeProjectId}
+     scene={{id:scene.id,name:scene.name}} takes={assetTakes} preferredType={environmentType}
+     cast={(bible.characters||[]).filter(item=>shots.some(shot=>shot.characters?.includes(item.id))).map(item=>({id:item.id,name:item.name}))}
+     props={(bible.props||[]).filter(item=>shots.some(shot=>shot.props?.includes(item.id))).map(item=>({id:item.id,name:item.name}))}
+     onStatus={message=>s.setField("statusBanner",message)}/>;
+  })}
  </main>;
 };

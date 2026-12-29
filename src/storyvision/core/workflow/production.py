@@ -133,6 +133,15 @@ def _dependency(project_id: str, step: WorkflowStep) -> str:
         timeline = workbench.get_prompt_engine().get_timeline(project_id)
         if step.action == "render":
             inputs["shot"] = next(shot for shot in timeline["state"]["shots"] if shot["shot_id"] == step.body.shot_id)
+            bible = timeline["state"]["layers"].get("4_character_scene_bible", {})
+            environment, _, paths = workbench._environment_for_shot(project_id, bible, step.body.shot_id)
+            if environment:
+                inputs["environment_revision"] = environment["revision"]
+                inputs["environment_files"] = [workbench.digest(path) for path in paths]
+                if step.body.environment_opening_take_id:
+                    opening = workbench.environment_opening(project_id, step.body.shot_id,
+                                                           step.body.environment_opening_take_id, environment)
+                    inputs["environment_opening_sha256"] = workbench.digest(opening)
         elif step.action == "visual_asset":
             bible = timeline["state"]["layers"].get("4_character_scene_bible", {})
             pool = {"character": "characters", "scene": "scenes", "prop": "props"}[step.body.kind]
@@ -140,6 +149,17 @@ def _dependency(project_id: str, step: WorkflowStep) -> str:
             inputs["style_bible"] = bible.get("style")
         else:
             inputs["timeline"] = timeline["state"]
+            root = workbench.project_dir(project_id)
+            if workbench.read(root / "project.json", {}).get("strict_shot_review"):
+                clips = ([row.model_dump() for row in step.body.clips] if step.body.clips is not None
+                         else workbench.read_edit(project_id).get("clips") or None)
+                if clips is None:
+                    selected = workbench.read(root / "selection.json", {})
+                    ids = [selected.get(shot["shot_id"] + ":video") for shot in timeline["state"]["shots"]]
+                else:
+                    ids = [row["take_id"] for row in clips]
+                inputs["edit_clips"] = clips
+                inputs["shot_reviews"] = [workbench.read_shot_review(project_id, ident) for ident in ids if ident]
         relevant_targets = {"project"}
         if step.action == "render":
             sid = step.body.shot_id
@@ -215,6 +235,8 @@ def _expand(config: WorkflowConfig):
             continue
         timeline = workbench.get_prompt_engine().get_timeline(config.project_id)
         if step.generate_assets:
+            plan = workbench.read(workbench.project_dir(config.project_id) / "director-plan.json", {})
+            design = plan.get("environment_skill_input") or {}
             bible = timeline["state"]["layers"].get("4_character_scene_bible", {})
             for pool, (kind, model) in models.items():
                 for raw in bible.get(pool, []):
@@ -222,7 +244,9 @@ def _expand(config: WorkflowConfig):
                     prompt = item.prompt_block() if kind != "prop" else f"{item.name}, {item.specification}"
                     suffix = hashlib.sha256(item.id.encode()).hexdigest()[:10]
                     yield VisualAsset(id=f"{step.id}-{kind}-{suffix}", action="visual_asset",
-                                      body=workbench.VisualAssetBody(asset_id=item.id, kind=kind, prompt=prompt))
+                                      body=workbench.VisualAssetBody(
+                                          asset_id=item.id, kind=kind, prompt=prompt,
+                                          environment_scene_type=design.get("scene_type") if kind == "scene" else None))
         available = {row["shot_id"] for row in timeline["state"]["shots"]}
         if step.shot_ids and not set(step.shot_ids) <= available:
             raise ValueError("render_all 指定了不存在的镜头")
