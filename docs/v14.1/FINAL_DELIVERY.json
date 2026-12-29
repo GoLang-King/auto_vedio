@@ -1,0 +1,66 @@
+{
+  "schema": "storyvision-v141-checkpoint-v1",
+  "baseline_sha": "64c03f27d4d9a8661d5129b619e1b0716efe81be",
+  "state": "evidence_checkpoint_not_production_release",
+  "shots": {
+    "A": {
+      "native": "/home/user/.codex/worktrees/storyvision-v141-cinema/auto_vedio/artifacts/v14.1/A-native/A_second_seed_239d47197c20.mp4",
+      "sha256": "495adea6b682c1f937d3af41a9d78e5275a04cfda0e27c84c7b08dc0352b58e8",
+      "wire": "/home/user/.codex/worktrees/storyvision-v141-cinema/auto_vedio/artifacts/v14.1/A-native/A_second_seed_239d47197c20.prompt.json",
+      "identity": "PASS",
+      "eye_motion": "observed_sampled",
+      "camera": "REVIEW",
+      "sound": "REVIEW",
+      "joint": "REVIEW"
+    },
+    "B": {
+      "native": [
+        "/home/user/.codex/worktrees/storyvision-v141-cinema/auto_vedio/artifacts/v14.1/B-native/B03_grounded_S07_bea0b503a4ba.mp4",
+        "/home/user/.codex/worktrees/storyvision-v141-cinema/auto_vedio/artifacts/v14.1/B-native-refine/B05_grounded_S07_tighter_face_aa26b2fdaa5b.mp4",
+        "/home/user/.codex/worktrees/storyvision-v141-cinema/auto_vedio/artifacts/v14.1/B-camera/B08_fixed_camera_text_3362c2b3332e.mp4"
+      ],
+      "sha256": [
+        "f996ab82f977548e8d3f0c1d19f71b73e2982758fe09bba2811e7f3d8b4a5e6d",
+        "d7ad26dfe98c5d54dd1732304e86c11b492fc5666c125ee808e82e1cf86626e7",
+        "ae1832ff627ac90ab9f0de63b31ffce992a2e5a860a43818734c520291faa369"
+      ],
+      "wires": [
+        "/home/user/.codex/worktrees/storyvision-v141-cinema/auto_vedio/artifacts/v14.1/B-native/B03_grounded_S07_bea0b503a4ba.prompt.json",
+        "/home/user/.codex/worktrees/storyvision-v141-cinema/auto_vedio/artifacts/v14.1/B-native-refine/B05_grounded_S07_tighter_face_aa26b2fdaa5b.prompt.json",
+        "/home/user/.codex/worktrees/storyvision-v141-cinema/auto_vedio/artifacts/v14.1/B-camera/B08_fixed_camera_text_3362c2b3332e.prompt.json"
+      ],
+      "identity_by_variant": [
+        "FAIL",
+        "PASS",
+        "PASS"
+      ],
+      "camera": "FAIL_fixed_framing",
+      "sound": "REVIEW",
+      "joint": "FAIL"
+    },
+    "C": {
+      "historical_raw_logged": true,
+      "state": "blocked_before_new_production"
+    },
+    "D": {
+      "historical_raw_logged": true,
+      "state": "blocked_before_new_production"
+    },
+    "E": {
+      "historical_raw_logged": true,
+      "state": "blocked_before_new_production"
+    }
+  },
+  "ending_frame_attempt": {
+    "state": "ending_identity_rejected_before_video",
+    "preflight_score": 0.1799,
+    "video_submitted": false
+  },
+  "independent_blind_ratings": [],
+  "full_film": null,
+  "deployed": false,
+  "formal_port": 8767,
+  "model_default_changed": false,
+  "technical_regression": "516 passed, 5 warnings",
+  "evidence_root": "artifacts/v14.1"
+}
