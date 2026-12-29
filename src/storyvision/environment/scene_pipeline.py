@@ -230,3 +230,70 @@ def render_environment_video_via_ref2va(
     if res.error or not res.output:
         raise RuntimeError(f"Ref2VA 环境视频生成失败 ({shot_id}): {res.error}")
     return {"video_path": str(res.output), "elapsed_s": elapsed, "cached": False}
+
+
+_SCENE_AMBIENCE_DEFAULTS: dict[str, tuple[str, str]] = {
+    "after_rain_city_street": ("rain", "nostalgia"),
+    "chinese_commercial_street": ("room", "warm"),
+    "old_residential_compound": ("wind", "nostalgia"),
+    "ordinary_home_interior": ("room", "warm"),
+    "night_public_road": ("engine", "lonely"),
+    "natural_landscape": ("creek", "hope"),
+}
+
+
+def attach_environment_soundtrack(
+    video_in: Path,
+    out_mp4: Path,
+    *,
+    scene_type: str = "after_rain_city_street",
+    dialogue_text: str = "",
+    speaker_name: str = "主角",
+    gender_hint: str = "女",
+    foley_recipe: str = "footsteps",
+) -> dict[str, Any]:
+    """为环境视频封装真实非静音四轨立体声音轨（环境音 + 拟音 + 可选对白TTS + 克制配乐），消除 -54dB 静音底噪问题。"""
+    from storyvision.core.audio.sound_studio_v12 import (
+        DialogueLine,
+        MixTrackGains,
+        mux_video_with_soundtrack,
+        produce_film_soundtrack,
+    )
+
+    cap = cv2.VideoCapture(str(video_in))
+    frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 73)
+    fps = float(cap.get(cv2.CAP_PROP_FPS) or 24.0)
+    cap.release()
+    dur_s = max(2.0, round(frames / max(1.0, fps), 3))
+
+    amb, mood = _SCENE_AMBIENCE_DEFAULTS.get(scene_type, ("rain", "nostalgia"))
+    is_nature = (scene_type == "natural_landscape")
+    lines = []
+    chars = []
+    if dialogue_text.strip() and not is_nature:
+        chars = [{"asset_id": "CHAR_01", "name": speaker_name, "gender": gender_hint}]
+        lines = [
+            DialogueLine(
+                line_id="L01", shot_id="S01", speaker_id="CHAR_01", speaker_name=speaker_name,
+                text=dialogue_text.strip(), start_s=0.35, max_duration_s=max(1.5, dur_s - 0.5),
+                gender_hint=gender_hint,
+            )
+        ]
+    foley = [] if is_nature else [{"recipe": foley_recipe, "start_s": 0.2, "duration_s": min(2.5, dur_s - 0.2)}]
+    if is_nature:
+        foley = [{"recipe": "birds", "start_s": 0.3, "duration_s": min(2.2, dur_s - 0.3)}]
+
+    sound_dir = out_mp4.parent / f"{out_mp4.stem}_sound"
+    manifest = produce_film_soundtrack(
+        out_dir=sound_dir,
+        total_duration_s=dur_s,
+        style="natural_landscape" if is_nature else "realistic_cinema",
+        mood=mood,
+        ambience_recipe=amb,
+        characters=chars,
+        dialogue_lines=lines,
+        foley_cues=foley,
+        gains=MixTrackGains(dialogue_db=0.0, ambience_db=-14.0, foley_db=-13.0, music_db=-16.0, fade_in_s=0.3, fade_out_s=0.5),
+    )
+    audio_metrics = mux_video_with_soundtrack(Path(video_in), Path(manifest["master_m4a"]), Path(out_mp4))
+    return {"out_mp4": str(out_mp4), "audio_metrics": audio_metrics, "sound_manifest": manifest}

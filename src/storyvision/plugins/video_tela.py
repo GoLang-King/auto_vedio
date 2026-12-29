@@ -368,6 +368,13 @@ class TelaBackend(VideoBackend):
             refs = list(req.extra.get("ref_paths") or [])
             if refs:
                 payload["refs"] = [file_to_data_uri(Path(p)) for p in refs]
+        audio_ref = req.extra.get("audio_ref")
+        if audio_ref and Path(str(audio_ref)).is_file():
+            # 声音先行：把本镜真实对白混音轨作为 forced audio + 音频引用交给 Ref2VA
+            payload["audio"] = "forced"
+            refs = list(payload.get("refs") or [])
+            refs.append(file_to_data_uri(audio_ref))
+            payload["refs"] = refs
         if req.extra.get("negative_prompt"):
             payload["prompt_neg"] = req.extra["negative_prompt"]
         if req.first_frame is not None:
@@ -381,7 +388,7 @@ class TelaBackend(VideoBackend):
         out_dir.mkdir(parents=True, exist_ok=True)
         out = out_dir / f"{req.shot.shot_id}_{uuid.uuid4().hex[:12]}.mp4"
         client = self.http_client()
-        if req.extra.get("require_dwd") and not (
+        if req.extra.get("require_dwd") and not getattr(self, "_ref2va_active", False) and not (
             self.dwd_adapter and resolve_dwd_adapter(
                 self.dwd_adapter, Path(self.models_dir) if self.models_dir else None
             )
@@ -408,6 +415,7 @@ class TelaBackend(VideoBackend):
                     raise TelaHttpError("当前服务加载 Ref2VA，不能将本请求标记为 FL2VA 推理")
                 self.checkpoint = loaded or self.checkpoint
                 if "ref2va" in self.checkpoint:
+                    self._ref2va_active = True
                     self.dwd_adapter = ""
                     self.steps = profile.get("steps") or REF2VA_DEFAULT_STEPS
             payload = self.build_http_payload(req)

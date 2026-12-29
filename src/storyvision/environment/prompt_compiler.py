@@ -121,13 +121,16 @@ def compile_character_in_scene_prompt(
         f"Optics: {dof.positive_optics_clause}."
     )
     char_part = (
-        f"Subject grounded naturally in {sp.character_zone}: {character_description_en}, {character_action_en}, "
-        f"matching ambient scene light temperature ({spec.lighting_physics.color_temperature}) with clear ground contact shadows."
+        f"Subject grounded naturally off-center (rule-of-thirds) in {sp.character_zone}, natural three-quarter body stance "
+        f"(never stiff dead-center passport pose): {character_description_en}, {character_action_en}. "
+        f"Subject face and coat are lit strictly by the surrounding scene light ({spec.lighting_physics.key_light}, "
+        f"{spec.lighting_physics.color_temperature}) with motivated side rim-light and clear ground contact shadows."
     )
     pos = _clean_vague_words(f"{env_part} {char_part}")
     neg = _clean_vague_words(
         f"{dof.negative_blur_clause}, "
-        f"pasted cutout person, floating feet, missing contact shadow, mismatched studio face lighting, "
+        f"pasted cutout person, stiff dead-center passport photo pose, staring straight into camera, "
+        f"floating feet, missing contact shadow, flat studio front flash lighting on face, "
         f"plastic skin, warped building lines, melting windows, anime, 3d render, watermark"
     )
     env_share = round(len(env_part.split()) / max(1, len(pos.split())), 3)
@@ -184,12 +187,14 @@ def compile_ref2va_environment_video_prompt(
     env_part = (
         f"{ref_clause} "
         f"Environment: {spec.location_context}; {sp.architecture_layout}; {sp.ground_geometry}. "
-        f"Background stability: all buildings, doorways, signs, and ground markings stay geometrically rigid with zero warping. "
+        f"Framing & camera discipline: locked constant focal length and subject scale from start to end with zero unintended zoom-in or dolly creep; "
+        f"all buildings, doorways, signs, and ground markings stay geometrically rigid with zero warping. "
+        f"Lighting integration: subject face and clothing receive the exact directional color temperature and ambient bounce of the scene ({spec.lighting_physics.color_temperature}), never flat studio lighting. "
         f"Physics: {spec.lighting_physics.contact_shadow_rule}; {spec.lighting_physics.weather_physics}. "
         f"Optics: {dof.positive_optics_clause}. Camera: {camera_motion_en}."
     )
     char_part = (
-        f"Subject: {character_description_en}. "
+        f"Subject (natural off-center rule-of-thirds staging, natural three-quarter posture, continuous physical body/hand motion, never frozen still photo): {character_description_en}. "
         f"Start: {action_start_en}. Action: {action_process_en}. End: {action_end_en}."
         if character_description_en.strip()
         else f"Environmental motion: Start: {action_start_en}. Progression: {action_process_en}. End: {action_end_en}."
@@ -197,7 +202,8 @@ def compile_ref2va_environment_video_prompt(
     pos = _clean_vague_words(f"{env_part} {char_part}")
     neg = _clean_vague_words(
         f"{dof.negative_blur_clause}, background morphing, melting buildings, sliding ground, "
-        f"floating shoes, sudden bokeh blur, studio cutout lighting"
+        f"unintended zoom-in, camera push-in drift, frozen static mannequin pose, dead-center passport cutout, "
+        f"floating shoes, sudden bokeh blur, flat studio front flash"
     )
     env_share = round(len(env_part.split()) / max(1, len(pos.split())), 3)
     return CompiledEnvironmentPrompt(

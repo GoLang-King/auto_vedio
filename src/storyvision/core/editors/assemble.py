@@ -241,7 +241,7 @@ def normalize_clip(
         vargs = video_encode_args(crf=18, preset="fast", width=width, height=height)
         cmd = [
             "ffmpeg", "-y", "-loop", "1", "-i", str(src),
-            "-vf", vf + finish, "-t", f"{duration:.3f}", "-r", str(fps),
+            "-vf", vf + finish, "-frames:v", str(frames), "-r", str(fps),
             *vargs, "-an", str(dst),
         ]
     else:
@@ -261,7 +261,8 @@ def normalize_clip(
         cmd = [
             "ffmpeg", "-y", "-ss", f"{start:.3f}", "-i", str(src),
             "-vf", vf + finish,
-            *(["-frames:v", str(frames)] if anchor_scale is not None else ["-t", f"{duration:.3f}"]),
+            # 始终用精确帧数截断，避免 -t/-ss 秒级取整在多镜拼接时累计丢帧
+            "-frames:v", str(frames),
             "-r", str(fps), *vargs, "-an", str(dst),
         ]
     try:

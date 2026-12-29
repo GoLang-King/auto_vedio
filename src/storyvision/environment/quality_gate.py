@@ -333,6 +333,7 @@ def review_environment_video(
     scene_type: str = "chinese_commercial_street",
     reference_scene_plate: Path | None = None,
     has_character: bool = True,
+    allow_zoom: bool = False,
     sample_count: int = 12,
 ) -> EnvironmentReviewReport:
     """对生成视频执行完整 7 维度环境质量 + 跨帧背景扭曲/稳定性审查。"""
@@ -365,9 +366,10 @@ def review_environment_video(
         reference_scene_plate=reference_scene_plate, has_character=has_character,
     )
 
-    # 真实跨帧背景稳定性与扭曲检测（外圈背景区域相邻帧结构漂移 + 光流散度）
+    # 真实跨帧背景稳定性与扭曲检测（外圈背景区域相邻帧结构漂移 + 光流散度）+ 主体动态检测
     bg_cont_scores: list[float] = []
     bg_flow_stds: list[float] = []
+    subj_flow_means: list[float] = []
     temporal_deltas: list[float] = []
     for fa, fb in zip(frames, frames[1:]):
         bg_cont_scores.append(_scene_structural_continuity(fa, fb))
@@ -375,14 +377,35 @@ def review_environment_video(
         gb = cv2.cvtColor(cv2.resize(fb, (320, 180)), cv2.COLOR_BGR2GRAY)
         temporal_deltas.append(float(np.percentile(cv2.absdiff(ga, gb), 99)))
         flow = cv2.calcOpticalFlowFarneback(ga, gb, None, 0.5, 2, 11, 2, 5, 1.1, 0)
-        # 外圈背景光流矢量标准差（正常镜头平移时背景光流均匀；严重背景扭曲/融化时局部光流高度紊乱）
+        mag = np.hypot(flow[..., 0], flow[..., 1])
         mask = np.ones((180, 320), dtype=bool)
         mask[45:145, 95:225] = False
-        bg_mag = np.hypot(flow[..., 0], flow[..., 1])[mask]
-        bg_flow_stds.append(float(np.std(bg_mag)))
+        bg_flow_stds.append(float(np.std(mag[mask])))
+        subj_flow_means.append(float(np.mean(mag[~mask])))
 
     med_bg_cont = round(float(np.median(bg_cont_scores)), 4) if bg_cont_scores else 0.0
     med_bg_warp_std = round(float(np.median(bg_flow_stds)), 4) if bg_flow_stds else 0.0
+    med_subj_flow = round(float(np.median(subj_flow_means)), 4) if subj_flow_means else 0.0
+
+    # 检测非预期推镜/景别漂移（使用 YuNet 测量视频前段与后段主脸宽度变化比例）
+    face_scale_ratio: float | None = None
+    if has_character and len(frames) >= 4:
+        try:
+            from storyvision.visual_quality.identity_sface import SFaceIdentityEvaluator, models_available
+            if models_available():
+                ev = SFaceIdentityEvaluator()
+                early_w = [
+                    r.bbox[2] for f in frames[:3]
+                    if (r := ev.extract_primary_face(f)).detected and r.bbox
+                ]
+                late_w = [
+                    r.bbox[2] for f in frames[-3:]
+                    if (r := ev.extract_primary_face(f)).detected and r.bbox
+                ]
+                if early_w and late_w and float(np.median(early_w)) > 12.0:
+                    face_scale_ratio = round(float(np.median(late_w)) / float(np.median(early_w)), 3)
+        except Exception:
+            face_scale_ratio = None
 
     # 用真实跨帧稳定性替换静态图默认值
     s_temporal = round(10.0 * min(1.0, max(0.1, (med_bg_cont / 0.55) * max(0.3, 1.0 - max(0.0, med_bg_warp_std - 1.5) * 0.2))), 2)
@@ -392,6 +415,8 @@ def review_environment_video(
     base_rep.media_type = "video"
     base_rep.metrics["temporal_bg_continuity_med"] = med_bg_cont
     base_rep.metrics["temporal_bg_warp_flow_std"] = med_bg_warp_std
+    base_rep.metrics["subject_motion_flow_med"] = med_subj_flow
+    base_rep.metrics["face_scale_drift_ratio"] = face_scale_ratio
 
     max_delta = max(temporal_deltas, default=0.0)
     base_rep.metrics["max_adjacent_frame_gray_delta_p99"] = max_delta
@@ -408,6 +433,20 @@ def review_environment_video(
             "detail": f"视频背景跨帧严重扭曲/漂移（bg_cont={med_bg_cont}, bg_warp_std={med_bg_warp_std}）",
         })
         base_rep.rework_suggestions.append("锁定 <Picture 1> 空场景母板并降低镜头大幅度摇移，避免背景建筑在扩散中变形")
+
+    if has_character and med_subj_flow < 0.14:
+        base_rep.veto_triggered.append({
+            "veto": "stiff_static_motion",
+            "detail": f"主体动态过低，近似静态贴图微动（subject_motion_flow={med_subj_flow} < 0.14）",
+        })
+        base_rep.rework_suggestions.append("增加明确的三段式物理动作（迈步/转身/手部道具交互）与三分法非对称构图，避免正面站桩")
+
+    if (not allow_zoom) and face_scale_ratio is not None and (face_scale_ratio > 1.38 or face_scale_ratio < 0.72):
+        base_rep.veto_triggered.append({
+            "veto": "unintended_scale_zoom_drift",
+            "detail": f"固定机位镜头发生非预期推拉/景别漂移（首尾人脸宽度比={face_scale_ratio}x，允许区间 0.72-1.38）",
+        })
+        base_rep.rework_suggestions.append("锁定固定焦距与人物画面占比，正向词显式声明 constant subject scale，负向词加入 unintended zoom-in, camera push-in drift")
 
     base_rep.passed = (len(base_rep.veto_triggered) == 0) and (base_rep.total_score_100 >= 68.0)
     return base_rep

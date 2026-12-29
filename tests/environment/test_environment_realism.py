@@ -129,3 +129,19 @@ def test_codex_integration_adapters_contract(tmp_path: Path) -> None:
     assert bound["slots"][1]["role"] == "character_identity_only_ignore_bg"
     assert bound["use_first_frame"] is False
     assert qg_ad.CONTRACT_VERSION == "1.0.0"
+
+
+def test_v142_anti_passport_staging_and_zoom_drift_protection() -> None:
+    spec = design_scene_environment("after_rain_city_street")
+    c_vid = compile_ref2va_environment_video_prompt(
+        spec,
+        character_description_en="30-year-old woman in khaki trench coat",
+        action_start_en="Stands off-center by storefront",
+        action_process_en="Walks two steps forward along wet sidewalk",
+        action_end_en="Turns smoothly toward the street",
+        framing_type="full_body",
+    )
+    assert "off-center" in c_vid.positive_prompt
+    assert "zero unintended zoom-in" in c_vid.positive_prompt
+    assert "unintended zoom-in" in c_vid.negative_prompt
+    assert "dead-center passport cutout" in c_vid.negative_prompt
