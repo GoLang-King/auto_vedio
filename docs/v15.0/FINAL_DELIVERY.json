@@ -1,0 +1,84 @@
+{
+  "version": "V15.0",
+  "feature_branch": "feature/v15-cinematic-production",
+  "base_develop_sha": "62da77b27a82424e3866c285b2b45e4b3218fcde",
+  "master_untouched_sha": "0e3666fccc6264b89be35f52af21a8660181d9e0",
+  "hardware": "Ubuntu 24, NVIDIA GeForce RTX 4060 Laptop GPU (8188 MiB VRAM), 23 GiB RAM",
+  "models_verified": {
+    "video_primary": "Tela 0.5.21 + MiniMax H3 Ref2VA INT4 + Pika H3 Flex (:1.0:branch, W4A8, 6 steps)",
+    "image_primary": "ComfyUI SDXL Base 1.0 + sdxl_vae_fp16_fix (1280x704)",
+    "director_llm": "qwen4-35b-a3b via 127.0.0.1:8899",
+    "identity_evaluator": "OpenCV YuNet + SFace 128D ONNX (CPU)"
+  },
+  "v15_modules": [
+    "src/storyvision/v15/__init__.py",
+    "src/storyvision/v15/video_understanding.py",
+    "src/storyvision/v15/model_router.py",
+    "src/storyvision/v15/performance_camera.py",
+    "src/storyvision/v15/continuity_engine.py",
+    "src/storyvision/v15/independent_review.py",
+    "src/storyvision/v15/sound_events.py",
+    "src/storyvision/v15/skill_suite.py",
+    "src/storyvision/api/v15.py"
+  ],
+  "production_artifacts_local": {
+    "L1_six_shots": {
+      "L1_01_still_performance": {
+        "path": "/home/user/projects/pyproject/auto_vedio/artifacts/v15.0/production/L1_six_shot_types/L1_01_still_performance_final.mp4",
+        "sha256": "be4b7eb9d3cc44cf1899ee70bcb604d0578d2237356afdca83f34282764168f3"
+      },
+      "L1_02_walking": {
+        "path": "/home/user/projects/pyproject/auto_vedio/artifacts/v15.0/production/L1_six_shot_types/L1_02_walking_final.mp4",
+        "sha256": "991a4cbf82fec7480bb120da1cbd9773e50f4190b459d0068743b96dd42c86d3"
+      },
+      "L1_03_dialogue": {
+        "path": "/home/user/projects/pyproject/auto_vedio/artifacts/v15.0/production/L1_six_shot_types/L1_03_dialogue_final.mp4",
+        "sha256": "07755dd7ba34bd9855fcdfca17d959bb61392cc22b607db99daf059992b01548"
+      },
+      "L1_04_prop_interaction": {
+        "path": "/home/user/projects/pyproject/auto_vedio/artifacts/v15.0/production/L1_six_shot_types/L1_04_prop_interaction_final.mp4",
+        "sha256": "bbe3adf829eb17616f00f39b92910b46fc0f08cf5f4f4ac65252d549987b5679"
+      },
+      "L1_05_tracking_follow": {
+        "path": "/home/user/projects/pyproject/auto_vedio/artifacts/v15.0/production/L1_six_shot_types/L1_05_tracking_follow_final.mp4",
+        "sha256": "4445bff58b0e6910acb405f96c0750f05dcb4e896564b7a168ab733e6672870f"
+      },
+      "L1_06_vfx_golden_leaves": {
+        "path": "/home/user/projects/pyproject/auto_vedio/artifacts/v15.0/production/L1_six_shot_types/L1_06_vfx_golden_leaves_final.mp4",
+        "sha256": "eb17a0549a3d270fa086d92274e48ac98c7834d727cd32fd544aaea548c2c07d"
+      }
+    },
+    "L2_15s_continuity": {
+      "path": "/home/user/projects/pyproject/auto_vedio/artifacts/v15.0/production/L2_continuity_sequence/L2_continuity_15s_1080p.mp4",
+      "sha256": "41e7c19db3adffb78db71d335e9a2fb9b6dab4625e1d00fad033d34de23b66b0"
+    },
+    "L3_30s_urban_drama": {
+      "path": "/home/user/projects/pyproject/auto_vedio/artifacts/v15.0/production/L3_urban_drama_30s/L3_urban_drama_30s_1080p.mp4",
+      "sha256": "559f94cbc51a9fecc0a322b86f6a70861d5f18e375abb053774788e888e5e4fc"
+    },
+    "L4_48s_nature_film": {
+      "path": "/home/user/projects/pyproject/auto_vedio/artifacts/v15.0/production/L4_nature_48s/L4_nature_48s_1080p.mp4",
+      "sha256": "dc3cd20c8647a742e87a5cb24a135a1e26e68d398a4aded1cf9807899eee63dd"
+    },
+    "L5_63s_original_adaptation": {
+      "path": "/home/user/projects/pyproject/auto_vedio/artifacts/v15.0/production/L5_original_adaptation_63s/L5_zhenxinhua_qifengshi_63s_1080p.mp4",
+      "sha256": "4174dd4766a12213b679fac7ecb7e302c9b13b23ef2e50b9aea8df9c9f4e6d99"
+    },
+    "anonymous_comparison": {
+      "video": "/home/user/projects/pyproject/auto_vedio/artifacts/v15.0/production/anonymous_old_vs_v15_comparison.mp4",
+      "sha256": "1f8c320751121ff29f07be7063ed8ba14607b5ac3c3e388b416e5485f0c5f01e",
+      "key_json": "/home/user/projects/pyproject/auto_vedio/artifacts/v15.0/production/anonymous_comparison_key.json"
+    }
+  },
+  "chrome_e2e_verified": {
+    "url": "http://127.0.0.1:8767",
+    "workbenches": [
+      "/",
+      "/materials",
+      "/production"
+    ],
+    "console_errors": 0,
+    "screenshot": "/home/user/.gemini/antigravity/brain/864faeb7-b160-472a-914b-296c4ef226a3/browser_evidence/74af8de7-1dc5-40e2-914b-296c4ef226a3/final_step_18.png"
+  },
+  "rollback_sha": "62da77b27a82424e3866c285b2b45e4b3218fcde"
+}

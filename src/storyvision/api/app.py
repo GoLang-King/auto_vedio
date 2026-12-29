@@ -511,7 +511,14 @@ def create_task(body: CreateTask) -> dict:
 def list_tasks() -> list[dict]:
     rows: list[dict] = []
     if ARTIFACTS.exists():
-        for d in sorted(ARTIFACTS.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True):
+        def _safe_mtime(p: Path) -> float:
+            try:
+                return p.stat().st_mtime
+            except OSError:
+                return 0.0
+
+        dirs = [p for p in ARTIFACTS.iterdir() if p.is_dir()]
+        for d in sorted(dirs, key=_safe_mtime, reverse=True):
             if (
                 not d.is_dir()
                 or d.name.startswith(("_", "."))
@@ -774,9 +781,11 @@ from fastapi.staticfiles import StaticFiles
 
 from storyvision.api.v114 import router as v114_router  # noqa: E402
 from storyvision.api.v12 import router as v12_router  # noqa: E402
+from storyvision.api.v15 import router as v15_router  # noqa: E402
 
 app.include_router(v114_router)
 app.include_router(v12_router)
+app.include_router(v15_router)
 from storyvision.api.workbench_runtime import router as workbench_router
 app.include_router(workbench_router)
 from storyvision.api.workflows import router as workflow_router
