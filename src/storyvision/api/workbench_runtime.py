@@ -710,7 +710,29 @@ def _require_shot_reviews(pid: str, clips: list) -> list[dict]:
     return receipts
 
 
-def render(pid: str, sid: str, kind: str, shot: dict, version: int):
+def environment_opening(pid: str, sid: str, ident: str, scene: dict) -> Path:
+    """Only an actual keyframe from this exact scene revision can pin frame zero."""
+    root = project_dir(pid)
+    take = next((t for t in takes(pid) if t["take_id"] == ident and
+                 t["shot_id"] == sid and t["kind"] == "keyframe"), None)
+    if (not take or take.get("provider") != "tela_http" or take.get("quality", {}).get("decode") != "PASS"
+            or not take.get("file") or not take.get("request")):
+        raise HTTPException(409, "仅允许采用本镜头已生成且有请求记录的环境关键帧")
+    try:
+        source = evidence_path(root, take["file"])
+        manifest = read(evidence_path(root, take["request"]), {})
+    except (OSError, ValueError) as exc:
+        raise HTTPException(409, "环境首帧或请求记录不可读取") from exc
+    environment = manifest.get("environment", {})
+    if (manifest.get("status") != "completed" or
+            environment.get("scene_revision") != scene["revision"] or
+            environment.get("scene_id") != scene["environment"]["scene_id"] or
+            digest(source) != take["quality"]["sha256"]):
+        raise HTTPException(409, "首帧属于不同场景版本、未完成或文件已改变")
+    return source
+
+
+def render(pid: str, sid: str, kind: str, shot: dict, version: int, environment_opening_take_id: str | None = None):
     from storyvision.core.backends.base import RenderRequest
     from storyvision.core.backends.image_base import ImageRequest
     from storyvision.core.shot_manager.shot import ShotCard
@@ -749,8 +771,14 @@ def render(pid: str, sid: str, kind: str, shot: dict, version: int):
         refs = env_paths
     first_frame = None
     conditioning_mode = params.get("conditioning_mode", "first_frame")
+    if environment_opening_take_id and (kind != "video" or not scene):
+        raise HTTPException(422, "场景首帧只能用于有 Scene Bible 条件的视频镜头")
     if kind == "video" and scene:
-        conditioning_mode = "environment_reference_only"
+        if environment_opening_take_id:
+            first_frame = environment_opening(pid, sid, environment_opening_take_id, scene)
+            conditioning_mode = "environment_with_grounded_opening"
+        else:
+            conditioning_mode = "environment_reference_only"
     elif kind == "video":
         if conditioning_mode not in ("first_frame", "reference_only"):
             raise ValueError("视频条件模式需要 first_frame 或 reference_only")
@@ -777,6 +805,8 @@ def render(pid: str, sid: str, kind: str, shot: dict, version: int):
     if kind == "video":
         request_manifest["conditioning"] = {"mode": conditioning_mode,
             "first_frame": {"path": str(first_frame), "sha256": digest(first_frame)} if first_frame else None}
+        if environment_opening_take_id:
+            request_manifest["conditioning"]["first_frame"]["take_id"] = environment_opening_take_id
     save(root / (ident + ".request.json"), request_manifest)
     with acquire_gpu_lock(owner=f"workbench:{pid}:{sid}", timeout_s=3600):
         check_cancelled()
@@ -813,8 +843,13 @@ def render(pid: str, sid: str, kind: str, shot: dict, version: int):
                 wire = read(root / result.meta["prompt_manifest"], {})
                 actual = wire.get("request", {})
                 expected = [sha256(file_to_data_uri(path).encode()).hexdigest() for path in refs]
-                if "first_frame" in actual or [row["wire_sha256"] for row in actual.get("refs", [])] != expected:
-                    raise ValueError("真实 Ref2VA 请求的场景参考槽不匹配")
+                expected_first = sha256(file_to_data_uri(first_frame).encode()).hexdigest() if first_frame else None
+                if (("first_frame" in actual) != bool(expected_first) or
+                        (actual.get("first_frame") or {}).get("wire_sha256") != expected_first or
+                        [row["wire_sha256"] for row in actual.get("refs", [])] != expected):
+                    raise ValueError("真实 Ref2VA 请求的场景参考槽或首帧不匹配")
+                if expected_first:
+                    request_manifest["environment"]["verified_wire_first_frame_sha256"] = expected_first
                 request_manifest["environment"]["verified_wire_ref_sha256"] = expected
     check_cancelled()
     item = {"take_id": ident, "shot_id": sid, "kind": kind, "file": out.name, "prompt_version": version,
@@ -835,9 +870,10 @@ def render(pid: str, sid: str, kind: str, shot: dict, version: int):
 class RenderBody(BaseModel):
     shot_id: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
     kind: Literal["keyframe", "video"] = "video"
+    environment_opening_take_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
 
 
-def enqueue_render(pid: str, sid: str, kind: str):
+def enqueue_render(pid: str, sid: str, kind: str, environment_opening_take_id: str | None = None):
     project_dir(pid)
     try:
         tl = get_prompt_engine().get_timeline(pid)
@@ -848,12 +884,19 @@ def enqueue_render(pid: str, sid: str, kind: str):
         raise HTTPException(404, "镜头不存在")
     if kind == "video" and not .2 <= target["duration_s"] <= 15:
         raise HTTPException(422, "当前模型单镜头需要 0.2 至 15 秒，请先拆分镜头")
+    if environment_opening_take_id:
+        bible = tl["state"]["layers"].get("4_character_scene_bible", {})
+        scene, _, _ = _environment_for_shot(pid, bible, sid)
+        if kind != "video" or not scene:
+            raise HTTPException(422, "场景首帧只能用于有 Scene Bible 条件的视频镜头")
+        environment_opening(pid, sid, environment_opening_take_id, scene)
+        return new_job(pid, kind, render, pid, sid, kind, target, tl["cursor_version"], environment_opening_take_id)
     return new_job(pid, kind, render, pid, sid, kind, target, tl["cursor_version"])
 
 
 @router.post("/{pid}/render", status_code=202)
 def generate(pid: str, body: RenderBody):
-    return enqueue_render(pid, body.shot_id, body.kind)
+    return enqueue_render(pid, body.shot_id, body.kind, body.environment_opening_take_id)
 
 
 class ImageEditBody(BaseModel):

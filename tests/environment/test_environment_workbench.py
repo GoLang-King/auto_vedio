@@ -79,3 +79,25 @@ def test_joint_review_does_not_pass_environment_failure():
     assert ShotReview.model_validate(payload).status == "rejected"
     payload["environment"]["lighting_and_contact"] = {**default, "outcome": "unknown"}
     assert ShotReview.model_validate(payload).status == "pending"
+
+
+def test_scene_opening_cannot_be_reused_after_rebinding(planned):
+    pid, _, _, media = planned
+    body = SceneBinding(scene_type="after_rain_city_street", plate_id=media["plate"],
+                        portrait_ids={"C1":media["portrait"]}, continuity_anchor="Fixed storefront and doorway in the west.")
+    scene = w.set_environment_scene(pid, "SC01", body)
+    assert w.set_environment_scene(pid, "SC01", body)["revision"] == scene["revision"]
+    root = w.project_dir(pid)
+    path = root/"opening.png"
+    Image.new("RGB", (80,64)).save(path)
+    ident = "a"*32
+    w.save(root/"takes.json", [{"take_id":ident,"shot_id":"S01","kind":"keyframe","provider":"tela_http",
+                              "file":path.name,"request":"opening-request.json",
+                              "quality":{"decode":"PASS","sha256":w.digest(path)}}])
+    w.save(root/"opening-request.json", {"status":"completed","environment":{"scene_revision":scene["revision"],"scene_id":"SC01"}})
+    assert w.environment_opening(pid,"S01",ident,scene)==path
+    with pytest.raises(HTTPException, match="本镜头"):
+        w.environment_opening(pid,"S02",ident,scene)
+    different=w.set_environment_scene(pid,"SC01",body.model_copy(update={"continuity_anchor":"A different continuity anchor."}))
+    with pytest.raises(HTTPException, match="不同场景版本"):
+        w.environment_opening(pid,"S01",ident,different)

@@ -11,3 +11,5 @@
 | test_environment_realism、run_v14e_environment_ab | 原 5 个测试通过，但没有原生人物、运动、遮挡或物理连贯测试。用伪 PNG 测的只是槽位；原 A/E 变更景别、提示词、参考及首帧，不是单因子。I/H 实际仅一张融合参考。 |
 
 现已接线导演、Scene Bible、主 Prompt Engine、严格采用、真实 HTTP 请求和联合审片；未通过整片质量验证。不发布正式环境。
+
+原实验脚本硬编码 Antigravity worktree，且会复用既有 8189。候选改为当前代码 worktree 的输出根；检测到 8189 被占用即不继续，未启动或卸载该 ComfyUI，未写入原专项目录。

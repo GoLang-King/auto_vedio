@@ -138,6 +138,10 @@ def _dependency(project_id: str, step: WorkflowStep) -> str:
             if environment:
                 inputs["environment_revision"] = environment["revision"]
                 inputs["environment_files"] = [workbench.digest(path) for path in paths]
+                if step.body.environment_opening_take_id:
+                    opening = workbench.environment_opening(project_id, step.body.shot_id,
+                                                           step.body.environment_opening_take_id, environment)
+                    inputs["environment_opening_sha256"] = workbench.digest(opening)
         elif step.action == "visual_asset":
             bible = timeline["state"]["layers"].get("4_character_scene_bible", {})
             pool = {"character": "characters", "scene": "scenes", "prop": "props"}[step.body.kind]

@@ -16,7 +16,8 @@
     "scene_only": "completed",
     "scene_then_portrait": "completed"
   },
-  "grounded_opening_status": null,
+  "grounded_workbench_opening_status": "native_playback_verified_review_pending",
+  "grounded_opening_status": "native_completed_review_pending",
   "historic_S07_status": "native_retake_measured_pending_joint_review",
   "scene_crop_retake_status": "rendered_needs_review",
   "natural_workbench_status": "native_rendered_pending_joint_review",
@@ -30,5 +31,10 @@
     "browser_chrome",
     "regression_tests",
     "rollback_verification"
-  ]
+  ],
+  "regression": {
+    "backend_passed": 513,
+    "frontend_passed": 4,
+    "isolated_build": "passed"
+  }
 }

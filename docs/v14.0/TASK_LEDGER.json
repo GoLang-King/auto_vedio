@@ -55,7 +55,7 @@
     },
     {
       "id": "l1",
-      "status": "joint_retake_rejected_shot_size_identity",
+      "status": "grounded_opening_improved_identity_joint_quality_pending",
       "evidence": "artifacts/v14.0/chrome-shot-review.json"
     },
     {

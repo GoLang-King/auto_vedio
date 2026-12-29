@@ -41,7 +41,7 @@ from storyvision.environment.scene_pipeline import (
 )
 from storyvision.visual_quality.gpu_lock import acquire_gpu_lock, release_tela_vram
 
-ROOT = Path("/home/user/projects/pyproject/auto_vedio_environment")
+ROOT = Path(__file__).resolve().parents[1]
 OUT_ROOT = ROOT / "artifacts" / "v14-environment"
 COMFY_DIR = Path("/home/user/projects/pyproject/comfy/ComfyUI")
 COMFY_PY = COMFY_DIR / "venv" / "bin" / "python"
@@ -51,11 +51,10 @@ os.environ["STORYVISION_COMFYUI_URL"] = COMFY_URL
 
 
 def _start_isolated_comfy() -> subprocess.Popen | None:
-    try:
-        urllib.request.urlopen(f"{COMFY_URL}/system_stats", timeout=2.0)
-        return None
-    except Exception:
-        pass
+    import socket
+    with socket.socket() as probe:
+        if probe.connect_ex(("127.0.0.1", COMFY_PORT)) == 0:
+            raise RuntimeError("ComfyUI 隔离端口已占用：不提交推理、冻结或卸载其他进程")
     out_dir = OUT_ROOT / "comfy_out"
     tmp_dir = OUT_ROOT / "comfy_tmp"
     out_dir.mkdir(parents=True, exist_ok=True)
