@@ -1,0 +1,22 @@
+{
+  "status": "not_approved_or_deployed",
+  "baseline": "64c03f27d4d9a8661d5129b619e1b0716efe81be",
+  "A": {
+    "identity": "pass_seed_1001_and_1002",
+    "visual_joint": "review",
+    "provenance": "A-native/A-seed-repeat.json"
+  },
+  "B": {
+    "identity_tighter": "pass_fixed_foreground_window_with_5_low_samples",
+    "cinematography": "not_approved",
+    "camera_variant": "native_pending_joint_review",
+    "tail_variant": "ending_identity_rejected_before_video"
+  },
+  "C": "historical_media_verified_no_new_qualified_render",
+  "D": "historical_media_verified_no_new_qualified_render",
+  "E": "historical_media_verified_no_new_qualified_render",
+  "L2_to_L5": "held_by_L1_joint_review",
+  "formal_8767": "unchanged",
+  "model_default": "unchanged",
+  "pytest": "516 passed, 5 warnings in 98.24s"
+}
