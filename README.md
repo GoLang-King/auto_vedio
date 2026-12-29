@@ -1,8 +1,13 @@
-# StoryVision：把小说拍成短剧，把素材剪成视频
+# StoryVision V15.1：本地 AI 导演与自媒体视频创作工作台
 
-**[快速上手教程（在线）](https://javaking84.github.io/auto_vedio/)**
+**[GitHub 仓库（GoLang-King/auto_vedio）](https://github.com/GoLang-King/auto_vedio)** · **[快速交接手册](HANDOVER.md)**
 
-StoryVision 是本地优先的三入口 Web 工作台。它把「小说是不是改对了、画面是不是做对了、动作是不是拍对了」分开，让你在每一步都能检查、修改和确认。小说运动镜头保留 **Tela + MiniMax H3 FL2VA INT8 + pi‑H3 1.5 DWD**。
+StoryVision 面向普通创作者，提供三大独立工作台：**小说生成视频**、**素材生成视频**、**AI 自动剪辑**。打开 `http://127.0.0.1:8767` 即可完成「搜索/预览/下载素材 → 导演分镜 → 2D 搞笑动画 / 写实 CGI 短剧生成 → 情绪配音与喜剧音效 → 导出成片 → 送入抖音/小红书草稿箱（仅草稿，不自动发布）」。
+
+### 3 步快速开始
+1. 启动工作台：`systemctl --user start storyvision-web.service`（或 `./run_demo.sh web`），浏览器访问 `http://127.0.0.1:8767`。
+2. 顶部下拉框选择导演大模型（默认 **OpenCode DeepSeek V4.1 Flash**，断网自动回退本地 **Qwen**）与画风路线（**二维动画·虾仁风** / **写实 CGI 喜剧·灭霸小浣熊风** / **真人电影** / **自然纪实**）。
+3. 左侧搜索并预览抖音/B 站/开放素材，勾选授权后下载采用；底部时间轴逐镜调整或一键导出 9:16 / 16:9 成片，并在「自媒体草稿箱」打包送入 AI ToEarn 草稿箱。
 
 ## 本机启动（已在本机实测）
 

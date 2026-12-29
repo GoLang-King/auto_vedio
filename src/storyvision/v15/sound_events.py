@@ -34,17 +34,134 @@ from storyvision.plugins.tts_edge import EdgeTTSBackend
 
 SR = synth.SR
 
-# 情绪 → 语速/音高映射（避免机械朗读）
+# V15.1 9大中文情绪与表演韵律映射（语速、音高、句前呼吸停顿秒）
 EMOTION_PROSODY: dict[str, tuple[str, str]] = {
-    "calm": ("-4%", "-1Hz"),
+    "calm": ("-4%", "-1Hz"),            # 平静
+    "angry": ("+14%", "+5Hz"),          # 愤怒
+    "aggrieved": ("-12%", "+4Hz"),      # 委屈
+    "sarcastic": ("-6%", "+3Hz"),       # 嘲讽
+    "surprised": ("+16%", "+8Hz"),      # 惊讶
+    "guilty": ("+10%", "-2Hz"),         # 心虚
+    "sad": ("-14%", "-4Hz"),            # 悲伤
+    "excited": ("+18%", "+7Hz"),        # 兴奋
+    "impatient": ("+15%", "+2Hz"),      # 不耐烦
+    # 兼容 V15.0 旧标签
     "restrained_sad": ("-10%", "-3Hz"),
     "urgent_running": ("+12%", "+3Hz"),
-    "defensive_angry": ("+8%", "+2Hz"),
+    "defensive_angry": ("+10%", "+3Hz"),
     "warm_relieved": ("-2%", "+1Hz"),
     "whisper_tense": ("-8%", "-2Hz"),
-    "playful": ("+6%", "+3Hz"),
+    "playful": ("+10%", "+4Hz"),
     "neutral": ("+0%", "+0Hz"),
 }
+
+NINE_EMOTIONS_ZH: list[tuple[str, str, str]] = [
+    ("calm", "平静", "先别急，烤串马上就好，火候刚到。"),
+    ("angry", "愤怒", "谁把我的无限手套拿去夹炭火了？！给我放下！"),
+    ("aggrieved", "委屈", "我就是想帮忙翻个面，你干嘛凶我嘛……"),
+    ("sarcastic", "嘲讽", "哟，宇宙霸主连个孜然都撒不匀，真让人大开眼界。"),
+    ("surprised", "惊讶", "什么？！城管大哥怎么连飞船都贴条了？！"),
+    ("guilty", "心虚", "那个……其实最后一串羊肉，刚才我自己试毒吃掉了。"),
+    ("sad", "悲伤", "辛辛苦苦攒了一周的零花钱，全赔给烧烤摊老板了。"),
+    ("excited", "兴奋", "太棒了！这一单爆了，今晚全宇宙我请客！"),
+    ("impatient", "不耐烦", "行了行了别废话了，快点上菜，客人都等急了！"),
+]
+
+
+def comedy_sfx(recipe: str, duration_s: float = 0.6, seed: int = 42) -> np.ndarray:
+    """合成短视频喜剧常用拟音与节奏音效（严禁所有视频强行套用慢节奏背景音乐）。"""
+    rng = np.random.default_rng(seed)
+    n = max(int(0.15 * SR), int(round(duration_s * SR)))
+    t = np.linspace(0.0, n / SR, n, endpoint=False)
+    if recipe == "comedy_boing":
+        freq = 180.0 + 260.0 * np.exp(-3.5 * t) * np.sin(2 * np.pi * 7.0 * t)
+        phase = 2 * np.pi * np.cumsum(np.maximum(80.0, freq)) / SR
+        sig = np.sin(phase) * np.exp(-2.8 * t)
+    elif recipe == "comedy_whoosh":
+        noise = rng.standard_normal(n)
+        env = np.sin(np.pi * t / max(1e-4, n / SR)) ** 1.6
+        # 简单低通滑动制造风声扫过
+        k = max(3, int(SR * 0.002))
+        smooth = np.convolve(noise, np.ones(k) / k, mode="same")
+        sig = smooth * env * 0.8
+    elif recipe == "comedy_pop":
+        freq = 220.0 * np.exp(4.2 * t[: min(n, int(0.18 * SR))])
+        sig = np.zeros(n)
+        m = len(freq)
+        sig[:m] = np.sin(2 * np.pi * np.cumsum(freq) / SR) * np.exp(-16.0 * t[:m])
+    elif recipe == "comedy_boom":
+        freq = 115.0 * np.exp(-3.0 * t) + 38.0
+        sig = np.sin(2 * np.pi * np.cumsum(freq) / SR) * np.exp(-2.6 * t)
+    elif recipe == "comedy_scratch":
+        freq = 420.0 + 380.0 * np.sin(2 * np.pi * 9.0 * t)
+        sig = np.sign(np.sin(2 * np.pi * np.cumsum(freq) / SR)) * np.exp(-4.0 * t) * 0.45
+    elif recipe == "comedy_rimshot":
+        sig = np.zeros(n)
+        for offset_s, f0 in [(0.0, 260.0), (0.16, 210.0), (0.34, 520.0)]:
+            i0 = int(offset_s * SR)
+            if i0 < n:
+                tt = np.linspace(0.0, (n - i0) / SR, n - i0, endpoint=False)
+                hit = (np.sin(2 * np.pi * f0 * tt) + 0.5 * rng.standard_normal(len(tt))) * np.exp(-14.0 * tt)
+                sig[i0:] += hit * 0.6
+    elif recipe == "sizzle_bbq":
+        noise = rng.standard_normal(n)
+        hp = np.diff(noise, prepend=noise[0])
+        sig = hp * (0.25 + 0.15 * np.sin(2 * np.pi * 3.5 * t))
+    else:
+        return synth.sfx(recipe, duration_s, seed=seed)
+    stereo = np.stack([sig, sig], axis=1)
+    return synth.normalize(stereo, peak_db=-5.0)
+
+
+def synthesize_nine_emotion_demo(out_dir: Path, speaker_voice: str = "zh-CN-YunxiNeural") -> dict[str, Any]:
+    """生成 9 种中文情绪配音对比样本，供真实试听与验收。"""
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    samples: list[dict[str, Any]] = []
+    chunks: list[np.ndarray] = []
+    gap = np.zeros((int(0.35 * SR), 2), dtype=np.float64)
+    for key, label_zh, text in NINE_EMOTIONS_ZH:
+        rate, pitch = EMOTION_PROSODY[key]
+        tts = EdgeTTSBackend(rate=rate, pitch=pitch)
+        mp3_p = out_dir / f"emotion_{key}.mp3"
+        res = tts.synthesize(text, mp3_p, voice=speaker_voice)
+        ok = bool(res.get("path"))
+        if ok:
+            wav = _enhance_dialogue_waveform(_decode_to_stereo_48k(Path(res["path"])))
+            chunks.append(synth.fade_edge(wav, fade_in=0.015, fade_out=0.03))
+            chunks.append(gap)
+        samples.append({
+            "emotion": key,
+            "label_zh": label_zh,
+            "text": text,
+            "rate": rate,
+            "pitch": pitch,
+            "path": str(mp3_p) if ok else "",
+            "ok": ok,
+        })
+    combined_wav = out_dir / "nine_emotions_comparison.wav"
+    combined_mp3 = out_dir / "nine_emotions_comparison.mp3"
+    if chunks:
+        full = np.concatenate(chunks, axis=0)
+        synth.write_wav(combined_wav, full)
+        subprocess.run(
+            ["ffmpeg", "-y", "-v", "error", "-i", str(combined_wav), "-c:a", "libmp3lame", "-b:a", "192k", str(combined_mp3)],
+            check=True, capture_output=True, timeout=60,
+        )
+    report = {
+        "voice": speaker_voice,
+        "provider": "edge_tts_prosody_v151",
+        "local_gpu_emotional_tts_candidates": [
+            {"name": "IndexTTS-2", "vram_gb": 7.6, "license": "Apache-2.0", "status": "researched_pluggable_vram_tight_on_8gb"},
+            {"name": "CosyVoice-2/3", "vram_gb": 4.5, "license": "Apache-2.0", "status": "researched_pluggable"},
+            {"name": "Fish-Speech-1.5", "vram_gb": 4.0, "license": "Apache-2.0", "status": "researched_pluggable"},
+        ],
+        "combined_mp3": str(combined_mp3) if combined_mp3.is_file() else "",
+        "samples": samples,
+        "disclaimer": "技术检测仅确认音频生成与非静音，真实情感演绎仍需人工试听确认。",
+    }
+    (out_dir / "nine_emotions_report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return report
 
 
 @dataclass
@@ -73,8 +190,8 @@ def build_sound_event_timeline_and_mix(
     out_dir: Path,
     total_duration_s: float,
     scene_type: str,
-    music_mood: str,
-    music_seed: int,
+    music_mood: str = "none",
+    music_seed: int = 1501,
     characters: list[dict[str, Any]],
     events: list[SoundEvent],
     video_in: Path | None = None,
@@ -125,7 +242,7 @@ def build_sound_event_timeline_and_mix(
             executed_events.append({**ev.to_dict(), "ok": True})
         elif ev.kind == "foley":
             rec = ev.recipe or "footsteps"
-            seg = synth.sfx(rec, max(0.25, ev.duration_s), seed=music_seed + 100 + idx)
+            seg = comedy_sfx(rec, max(0.25, ev.duration_s), seed=music_seed + 100 + idx)
             dist_scale = {"near": 1.0, "mid": 0.72, "far": 0.38}.get(ev.distance, 0.72)
             ln = min(len(seg), n_total - s0)
             if ln > 40:

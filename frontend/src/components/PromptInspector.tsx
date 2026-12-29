@@ -32,7 +32,9 @@ export const PromptInspector: React.FC<PromptInspectorProps> = ({ skills }) => {
   const [actual,setActual]=useState<any>(null);
   const [frameUrl,setFrameUrl]=useState("");
   useEffect(()=>{let cancelled=false;
-    const load=async()=>{if(!activeProjectId)return;
+    const hasShots=Boolean(promptTimeline?.state?.shots?.length);
+    if(!activeProjectId || !hasShots){setActual(null);setFrameUrl("");return;}
+    const load=async()=>{
       const d=await req<any>(`${base(activeProjectId)}/frame-context?frame_index=${selectedFrame}`);
       if(!cancelled){setActual(d.actual_request);setFrameUrl(d.frame_url || "");}
     };

@@ -298,12 +298,114 @@ def reference_frame(ref_id: str, name: str):
 @router.get("/api/references/{ref_id}/video")
 def reference_video(ref_id: str):
     """直接流式播放已下载/上传的参考片原视频（支持 HTTP Range 拖动进度条）。"""
-    path = _ref(ref_id) / "source.video"
-    if not path.is_file():
+    refdir = _ref(ref_id)
+    path = next(
+        (refdir / name for name in ("source.mp4", "source.mov", "source.mkv", "source.webm", "source.video") if (refdir / name).is_file()),
+        None,
+    )
+    if path is None:
         raise HTTPException(404, "参考视频源文件不存在")
     return FileResponse(
         path, media_type="video/mp4",
         headers={"Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff"},
+    )
+
+
+_MEDIA_PROXY_ALLOWED_SUFFIXES = (
+    ".hdslb.com",
+    ".bilibili.com",
+    ".bilivideo.com",
+    ".bilivideo.cn",
+    ".douyinvod.com",
+    ".douyinpic.com",
+    ".byteimg.com",
+    ".bytedance.com",
+    ".snssdk.com",
+    ".zjcdn.com",
+    ".ibytedtos.com",
+    ".douyin.com",
+    ".wikimedia.org",
+    ".openverse.org",
+    ".openverse.engineering",
+    ".pexels.com",
+    ".pixabay.com",
+)
+
+
+@router.get("/api/media/proxy")
+async def media_proxy(request: Request, url: str, platform: str = ""):
+    """同源媒体流式代理：解决 B 站缩略图防盗链 403 与抖音视频跨站 ORB 黑屏问题，支持 Range 拖动。"""
+    from urllib.parse import urlparse
+    import httpx
+    from fastapi.responses import StreamingResponse
+
+    parsed = urlparse(url.strip())
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        raise HTTPException(400, "无效的媒体地址")
+    host = parsed.hostname.lower()
+    if not any(host == s.lstrip(".") or host.endswith(s) for s in _MEDIA_PROXY_ALLOWED_SUFFIXES):
+        raise HTTPException(403, f"域名不在允许的媒体代理白名单中: {host}")
+
+    plat = platform.lower().strip()
+    if not plat:
+        if "hdslb" in host or "bili" in host:
+            plat = "bilibili"
+        elif "douyin" in host or "byte" in host or "snssdk" in host or "zjcdn" in host:
+            plat = "douyin"
+
+    headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+        ),
+        "Accept": "*/*",
+    }
+    if plat == "bilibili":
+        headers["Referer"] = "https://www.bilibili.com/"
+    elif plat == "douyin":
+        headers["Referer"] = "https://www.douyin.com/"
+
+    rng = request.headers.get("range")
+    if rng:
+        headers["Range"] = rng
+
+    client = httpx.AsyncClient(follow_redirects=True, timeout=httpx.Timeout(20.0, read=60.0))
+    req_obj = client.build_request("GET", url.strip(), headers=headers)
+    try:
+        upstream = await client.send(req_obj, stream=True)
+    except Exception as exc:
+        await client.aclose()
+        raise HTTPException(502, f"媒体代理拉取失败: {exc}") from exc
+
+    if upstream.status_code >= 400:
+        code = upstream.status_code
+        await upstream.aclose()
+        await client.aclose()
+        raise HTTPException(code if code in {403, 404, 416} else 502, f"上游媒体返回 HTTP {code}")
+
+    content_type = upstream.headers.get("content-type", "application/octet-stream")
+    resp_headers = {
+        "Cache-Control": "private, max-age=1800",
+        "X-Content-Type-Options": "nosniff",
+        "Accept-Ranges": upstream.headers.get("accept-ranges", "bytes"),
+    }
+    for k in ("content-length", "content-range"):
+        if k in upstream.headers:
+            resp_headers[k.title()] = upstream.headers[k]
+
+    async def _iter():
+        try:
+            async for chunk in upstream.aiter_bytes(chunk_size=65536):
+                yield chunk
+        finally:
+            await upstream.aclose()
+            await client.aclose()
+
+    return StreamingResponse(
+        _iter(),
+        status_code=upstream.status_code,
+        media_type=content_type,
+        headers=resp_headers,
     )
 
 

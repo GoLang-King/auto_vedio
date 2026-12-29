@@ -232,6 +232,24 @@ def build_generation_conditions(result: dict[str, Any], *, style_hint: str = "au
     }
 
 
+def _probe_is_supported_video(video: Path) -> bool:
+    """结合扩展名与真实 ffprobe 容器格式识别视频，不因扩展名改写（如 source.video）误拒合法文件。"""
+    if video.suffix.lower() in {".mp4", ".mov", ".mkv", ".webm", ".m4v"}:
+        return True
+    try:
+        out = _run([
+            "ffprobe", "-v", "error", "-show_entries", "format=format_name:stream=codec_type",
+            "-of", "json", "-i", str(video),
+        ], limit=15)
+        info = json.loads(out)
+        fmt = str((info.get("format") or {}).get("format_name") or "").lower()
+        has_video = any(s.get("codec_type") == "video" for s in (info.get("streams") or []))
+        supported = any(tok in fmt for tok in ("mp4", "mov", "matroska", "webm", "m4v", "avi"))
+        return bool(has_video and supported)
+    except Exception:
+        return False
+
+
 def analyze(
     video: Path,
     out: Path,
@@ -242,8 +260,8 @@ def analyze(
     cleanup_review_frames: bool = False,
 ) -> dict:
     video = video.resolve(strict=True)
-    if not video.is_file() or video.suffix.lower() not in {".mp4", ".mov", ".mkv", ".webm", ".m4v"}:
-        raise ValueError("只接受本地 MP4/MOV/MKV/WebM 视频")
+    if not video.is_file() or not _probe_is_supported_video(video):
+        raise ValueError("只接受本地 MP4/MOV/MKV/WebM 视频（已检查真实容器格式）")
     out.mkdir(parents=True, exist_ok=True)
     pts, tb, duration, meta = _probe_clock_and_meta(video)
     dyn_timeout = _compute_timeout(float(duration), meta["width"], meta["height"], target_frames=max_frames * 3)

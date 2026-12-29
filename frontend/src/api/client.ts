@@ -20,7 +20,27 @@ export async function req<T>(url: string, init?: RequestInit): Promise<T> {
   });
   if (!res.ok) {
     const text = await res.text().catch(() => "");
-    throw new HttpError(res.status, text || `HTTP ${res.status}`);
+    let friendly = text || `请求失败（HTTP ${res.status}）`;
+    if (text.trim().startsWith("{")) {
+      try {
+        const parsed = JSON.parse(text) as Record<string, unknown>;
+        const detail = parsed.detail ?? parsed.message ?? parsed.error;
+        if (typeof detail === "string" && detail.trim()) {
+          friendly = detail.trim();
+        } else if (Array.isArray(detail) && detail.length > 0) {
+          friendly = detail
+            .map((item) =>
+              typeof item === "object" && item && "msg" in item
+                ? String((item as Record<string, unknown>).msg)
+                : String(item),
+            )
+            .join("；");
+        }
+      } catch {
+        // 保留原始文本
+      }
+    }
+    throw new HttpError(res.status, friendly);
   }
   return (await res.json()) as T;
 }
