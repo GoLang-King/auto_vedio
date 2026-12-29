@@ -1,0 +1,34 @@
+{
+  "schema": "storyvision-v14-delivery-v1",
+  "status": "not_accepted_not_deployed",
+  "base_sha": "e893ea3066a9bac38527a36372ebd3596cc56022",
+  "environment_source_sha": "64075701bdebbdd3665aeffd610cc21a37fd81fb",
+  "environment_branch": "feature/v14-environment-realism",
+  "integration_branch": "storyvision/v14-quality",
+  "environment_evidence": "artifacts/v14.0/env-integration",
+  "controlled_cases": {
+    "portrait_background_removed": "completed",
+    "portrait_changed_dof": "completed",
+    "portrait_neutral_background": "completed",
+    "portrait_only": "completed",
+    "portrait_then_scene": "completed",
+    "scene_first_frame": "completed",
+    "scene_only": "completed",
+    "scene_then_portrait": "completed"
+  },
+  "grounded_opening_status": null,
+  "historic_S07_status": "native_retake_measured_pending_joint_review",
+  "scene_crop_retake_status": "rendered_needs_review",
+  "natural_workbench_status": "native_rendered_pending_joint_review",
+  "production_8767_changed": false,
+  "quality": "joint_l1_not_qualified",
+  "L2_to_L5": "pending_preceding_gate",
+  "final_films": [],
+  "artifact_roles": [
+    "independent_media_audit",
+    "native_trial_requests_and_videos",
+    "browser_chrome",
+    "regression_tests",
+    "rollback_verification"
+  ]
+}

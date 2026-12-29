@@ -267,7 +267,7 @@ class PromptEngine:
         shot["image_prompt"] = image_prompt
         return self._save_new_version(project_id, state, note=f"修改 {shot_id} 图片提示词")
 
-    def compile_shot_request(self, shot: dict[str, Any]) -> CompiledInferenceRequest:
+    def compile_shot_request(self, shot: dict[str, Any], *, environment: dict | None = None) -> CompiledInferenceRequest:
         """把镜头提示词 + 时间区间 + 逐帧画面规划编译成模型真实可用的推理请求。"""
         base_prompt = str(shot.get("shot_prompt") or "").strip()
         intervals = [row for row in shot.get("intervals", []) if row.get("source") != "editor_scaffold"]
@@ -288,6 +288,8 @@ class PromptEngine:
             compiled_parts.append("Temporal beats: " + "; ".join(interval_clauses))
         if frame_clauses:
             compiled_parts.append("Keyframe anchors: " + " | ".join(frame_clauses[:6]))
+        if environment:
+            compiled_parts.append(environment["text"])
         compiled_positive = ". ".join(p for p in compiled_parts if p)
 
         params = dict(shot.get("model_params") or {})
@@ -302,8 +304,10 @@ class PromptEngine:
             engine=engine,
             control_mode=control_mode,
             positive_prompt=compiled_positive,
-            negative_prompt=str(shot.get("negative_prompt") or ""),
-            reference_assets=list(shot.get("reference_assets") or []),
+            negative_prompt=", ".join(filter(None, [str(shot.get("negative_prompt") or ""),
+                                                    environment["negative"] if environment else ""])),
+            reference_assets=(environment["reference_ids"] if environment
+                              else list(shot.get("reference_assets") or [])),
             time_intervals=intervals,
             keyframe_anchors=sorted_frames,
             model_params=params,
