@@ -512,8 +512,31 @@ def mark_impacted(pid: str, target: str):
 
 @router.get("/{pid}/takes")
 def list_takes(pid: str):
-    return {"takes": takes(pid), "selection": read(project_dir(pid) / "selection.json", {}),
-            "impacted": read(project_dir(pid) / "impacted.json", {})}
+    root = project_dir(pid)
+    latest_export = None
+    master_sel = read(root / "master-selection.json", {})
+    master_file = master_sel.get("file")
+    if master_file and (root / master_file).is_file():
+        latest_export = {
+            "file": master_file,
+            "preview_url": f"/api/workbench/{pid}/media/{master_file}",
+            "download_url": f"/api/workbench/{pid}/media/{master_file}",
+            "sha256": master_sel.get("sha256", ""),
+        }
+    elif (root / f"{pid}_master.mp4").is_file():
+        fname = f"{pid}_master.mp4"
+        latest_export = {
+            "file": fname,
+            "preview_url": f"/api/workbench/{pid}/media/{fname}",
+            "download_url": f"/api/workbench/{pid}/media/{fname}",
+            "sha256": "",
+        }
+    return {
+        "takes": takes(pid),
+        "selection": read(root / "selection.json", {}),
+        "impacted": read(root / "impacted.json", {}),
+        "latest_export": latest_export,
+    }
 
 
 def _scene_bindings(pid: str) -> dict:
@@ -1179,9 +1202,17 @@ def analyze_asset(pid: str, aid: str, body: ReferenceAnalysisBody):
             visual.pop("frame_observations", None)
             analysis = {"mode": "image+vision", "visual": visual, "vision_usage": usage, "media_kind": "image"}
         else:
-            shutil.copyfile(path, refdir / "source.video")
-            analysis = analyze_reference(refdir / "source.video", refdir / "frames", use_vision=body.vision)
-            storyboard = reverse(refdir / "source.video", refdir / "storyboard", level="low")
+            ext = path.suffix.lower() if path.suffix.lower() in {".mp4", ".mov", ".mkv", ".webm", ".m4v"} else ".mp4"
+            src_copy = refdir / f"source{ext}"
+            shutil.copyfile(path, src_copy)
+            # 保持兼容 /api/references/{rid}/video 查找
+            if src_copy.name != "source.video":
+                try:
+                    (refdir / "source.video").symlink_to(src_copy.name)
+                except OSError:
+                    shutil.copyfile(src_copy, refdir / "source.video")
+            analysis = analyze_reference(src_copy, refdir / "frames", use_vision=body.vision)
+            storyboard = reverse(src_copy, refdir / "storyboard", level="low")
             analysis["reverse_storyboard"] = storyboard
         analysis["description_origin"] = "模型根据可见画面反推的描述，原作品实际提示词未知"
         save(refdir / "analysis.json", analysis)
@@ -1239,6 +1270,7 @@ class EditSourcesBody(BaseModel):
     asset_ids: list[str] = Field(min_length=1, max_length=60)
     topic: str = Field(default="素材剪辑", max_length=100)
     segments: list[SourceSegment] = Field(default_factory=list, max_length=180)
+    explicit_selection: bool = False
 
 
 class SourceAnalysisBody(BaseModel):
@@ -1280,6 +1312,8 @@ def edit_sources(pid: str, body: EditSourcesBody):
     meta = read(project_dir(pid) / "project.json", {})
     if meta.get("workbench") != "materials":
         raise HTTPException(409, "仅自动剪辑工作台允许将生产素材直接加入时间轴")
+    if body.explicit_selection and not body.segments:
+        raise HTTPException(400, "请至少勾选 1 个候选片段后再编排时间轴；全部取消勾选时不会自动采用整段素材")
     shots, history, selected, edits = [], takes(pid), {}, []
     sources = body.segments or [None for _ in body.asset_ids]
     for idx, segment in enumerate(sources, 1):

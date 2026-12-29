@@ -8,14 +8,91 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
+from storyvision.core.director.opencode_director import (
+    get_director_model_state,
+    set_director_model_profile,
+)
 from storyvision.v15.independent_review import independent_review_shot
 from storyvision.v15.model_router import build_live_model_registry, route_model_for_shot
 from storyvision.v15.performance_camera import CameraIntent
 from storyvision.v15.skill_suite import V15_SKILLS, invoke_v15_skill
+from storyvision.v15.social_drafts import (
+    create_social_draft,
+    list_social_drafts,
+    probe_aitoearn_status,
+    push_draft_to_aitoearn,
+)
 from storyvision.v15.sound_events import SoundEvent, build_sound_event_timeline_and_mix
 from storyvision.v15.video_understanding import analyze_video_six_layers
 
-router = APIRouter(prefix="/api/v15", tags=["v15.0"])
+router = APIRouter(prefix="/api/v15", tags=["v15.1"])
+
+
+@router.get("/director/model")
+def api_v15_get_director_model() -> dict[str, Any]:
+    return get_director_model_state()
+
+
+class SwitchDirectorModelBody(BaseModel):
+    profile_id: str
+
+
+@router.put("/director/model")
+def api_v15_set_director_model(body: SwitchDirectorModelBody) -> dict[str, Any]:
+    try:
+        return set_director_model_profile(body.profile_id)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@router.get("/drafts")
+def api_v15_list_drafts() -> dict[str, Any]:
+    return {
+        "aitoearn": probe_aitoearn_status(),
+        "drafts": list_social_drafts(),
+    }
+
+
+class CreateDraftBody(BaseModel):
+    project_id: str
+    platform: str = "douyin"
+    video_path: str
+    cover_path: str = ""
+    title: str
+    caption: str = ""
+    hashtags: list[str] = Field(default_factory=list)
+    ai_generated_declaration: str = "内容由 AI 辅助生成，仅供娱乐"
+    review_passed: bool = True
+
+
+@router.post("/drafts")
+def api_v15_create_draft(body: CreateDraftBody) -> dict[str, Any]:
+    if body.platform not in {"douyin", "xiaohongshu"}:
+        raise HTTPException(400, "仅支持 douyin 或 xiaohongshu 平台")
+    try:
+        return create_social_draft(
+            project_id=body.project_id,
+            platform=body.platform,  # type: ignore[arg-type]
+            video_path=Path(body.video_path),
+            cover_path=Path(body.cover_path) if body.cover_path else None,
+            title=body.title,
+            caption=body.caption,
+            hashtags=body.hashtags,
+            ai_generated_declaration=body.ai_generated_declaration,
+            review_passed=body.review_passed,
+        )
+    except FileNotFoundError as exc:
+        raise HTTPException(404, str(exc)) from exc
+
+
+@router.post("/drafts/{draft_id}/push-aitoearn")
+def api_v15_push_draft(draft_id: str) -> dict[str, Any]:
+    try:
+        return push_draft_to_aitoearn(draft_id)
+    except FileNotFoundError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
 
 
 @router.get("/models")
@@ -117,7 +194,7 @@ class SoundEventsMixBody(BaseModel):
     project_id: str = "v15_sound"
     total_duration_s: float = Field(default=8.0, ge=2.0, le=300.0)
     scene_type: str = "after_rain_city_street"
-    music_mood: str = "nostalgia"
+    music_mood: str = "none"
     music_seed: int = 1501
     characters: list[dict[str, Any]] = Field(default_factory=list)
     events: list[SoundEventInput] = Field(default_factory=list)

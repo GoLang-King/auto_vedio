@@ -95,27 +95,26 @@ class SceneAssetSpec:
 
 
 def _call_llm_json(system: str, user: str, *, timeout_s: float = 40.0) -> tuple[dict[str, Any] | None, str]:
-    url = os.environ.get("STORYVISION_LLM_URL", "http://127.0.0.1:8899/v1/chat/completions")
-    model = os.environ.get("STORYVISION_LLM_MODEL", "qwen4-35b-a3b")
-    body = json.dumps({
-        "model": model,
-        "messages": [
-            {"role": "system", "content": system},
-            {"role": "user", "content": user},
-        ],
-        "temperature": 0.3,
-        "response_format": {"type": "json_object"},
-    }).encode("utf-8")
-    req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"}, method="POST")
     try:
-        with urllib.request.urlopen(req, timeout=timeout_s) as resp:
-            d = json.loads(resp.read().decode("utf-8"))
-        content = str(d["choices"][0]["message"]["content"]).strip()
-        if content.startswith("```"):
-            content = content.strip("`")
-            if content.lower().startswith("json"):
-                content = content[4:].strip()
-        return json.loads(content), f"llm:{model}"
+        from storyvision.core.director.opencode_director import call_director_llm
+
+        content, meta = call_director_llm(
+            system + "\n请严格输出合法 JSON 对象，不要附加多余解释。",
+            user,
+            temperature=0.35,
+            timeout_s=timeout_s,
+        )
+        text = content.strip()
+        if text.startswith("```"):
+            text = text.strip("`")
+            if text.lower().startswith("json"):
+                text = text[4:].strip()
+        # 容错提取首个完整 JSON 对象
+        start = text.find("{")
+        end = text.rfind("}")
+        if start != -1 and end > start:
+            text = text[start : end + 1]
+        return json.loads(text), f"llm:{meta.get('provider')}:{meta.get('model')}"
     except Exception as exc:
         return None, f"fallback:{str(exc)[:140]}"
 
