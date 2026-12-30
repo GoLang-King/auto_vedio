@@ -2,7 +2,7 @@
 
 - **项目路径**：`/home/user/projects/pyproject/auto_vedio`
 - **正式工作台**：`http://127.0.0.1:8767`（`storyvision-web.service`，已部署最新构建）
-- **当前交付分支**：`storyvision/v15.2-content-quality`（基于 `develop@bd23310`；待 Codex 独立审计通过后合入 `develop`，`master` 保持不变）
+- **当前交付分支**：`storyvision/v15.2-content-quality`（基于 `develop@bd23310`；全量 `530 passed` + 前端 `4 passed`；待 Codex 独立审计通过后合入 `develop`，`master` 保持不变）
 
 ## 1. 服务检查与重启
 ```bash
@@ -25,7 +25,7 @@ systemctl --user restart storyvision-web.service
    - **三方实帧对照图**：`docs/v15.2/v152_three_way_comparison.png`
 
 ## 3. 未越界项与下一步操作（自媒体真实草稿投递）
-- 官方 `yikart/AiToEarn` 已克隆配置至 `/home/user/projects/AiToEarn`，工作台已生成两部旗舰片的抖音/小红书本地草稿包（`artifacts/web/social_drafts/`，严格 `auto_publish=False`，`platform_draft_verified=False`）。
+- 官方 `yikart/AiToEarn` 已克隆配置至 `/home/user/projects/AiToEarn`，工作台已生成两部旗舰片的抖音/小红书本地草稿包（`artifacts/v15.1/social_drafts/draft_douyin_605d356d09`、`draft_xiaohongshu_5e2568cdf1`、`draft_douyin_3b04cd87f9`、`draft_xiaohongshu_7249590c82`，严格 `auto_publish=False`，`platform_draft_verified=False`）。
 - 因创作者后台需本人扫码登录（禁止绕过验证码/登录态），首次投递真实平台草稿箱请执行一次扫码：
   ```bash
   .venv/bin/python scripts/login_creator_drafts.py --platform douyin
