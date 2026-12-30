@@ -241,6 +241,7 @@ def produce_film_soundtrack(
     gains: MixTrackGains | None = None,
     seed: int = 121,
     voice_overrides: dict[str, str] | None = None,
+    tts_engine: str = "edge",
 ) -> dict[str, Any]:
     """生成完整四轨声音工程：对白/旁白 TTS + SRT 字幕 + 环境音 + 拟音 + 配乐 + 自动避让混音。"""
     out_dir = Path(out_dir)
@@ -262,24 +263,65 @@ def produce_film_soundtrack(
     is_landscape = (style == "natural_landscape")
     is_anime = (style == "handdrawn_anime")
 
-    # 1. 对白/旁白真实 TTS 合成与时间轴对齐
+    # 1. 对白/旁白真实 TTS 合成与时间轴对齐（V15.2 优先使用真实神经网络对话模型 ChatTTS）
     tts_dir = out_dir / "tts_lines"
     tts_dir.mkdir(parents=True, exist_ok=True)
+    from storyvision.v15.emotional_voice_v152 import CHATTTS_PYTHON, synthesize_batch_emotional_lines
+
+    can_use_chattts = (tts_engine in {"chattts", "auto"}) and bool(dialogue_lines) and CHATTTS_PYTHON.is_file() and not bool(voice_overrides)
+    chattts_map: dict[str, dict[str, Any]] = {}
+    if can_use_chattts:
+        try:
+            batch_in = [
+                {
+                    "id": line.line_id,
+                    "speaker_id": line.speaker_id,
+                    "emotion": line.emotion if line.emotion and line.emotion != "neutral" else ("excited" if "！" in line.text or "!" in line.text else ("surprised" if "？" in line.text or "?" in line.text else ("guilty" if "……" in line.text or "..." in line.text else "calm"))),
+                    "text": line.text,
+                }
+                for line in dialogue_lines
+            ]
+            for row in synthesize_batch_emotional_lines(batch_in, tts_dir):
+                chattts_map[row["id"]] = row
+        except Exception:
+            chattts_map = {}
+
+    prev_sub_end = 0.0
     for idx, line in enumerate(dialogue_lines, 1):
         voice = voice_map.get(line.speaker_id) or (
             ZH_VOICES["narrator"] if line.is_narration else pick_voice(line.voice_hint, line.gender_hint)
         )
-        mp3_path = tts_dir / f"{line.line_id}_{line.speaker_id}.mp3"
-        line_tts = tts if (line.rate, line.pitch) == ("+0%", "+0Hz") else EdgeTTSBackend(rate=line.rate, pitch=line.pitch)
-        res = line_tts.synthesize(line.text, mp3_path, voice=voice)
-        if not res.get("path"):
-            # 二次重试（网络瞬时波动）
+        if line.line_id in chattts_map and Path(chattts_map[line.line_id]["wav_path"]).is_file():
+            cr = chattts_map[line.line_id]
+            audio_path = Path(cr["wav_path"])
+            voice = f"chattts:{line.speaker_id}:{cr['emotion']}"
+            wav_sig = _decode_to_stereo_48k(audio_path)
+        else:
+            mp3_path = tts_dir / f"{line.line_id}_{line.speaker_id}.mp3"
+            line_tts = tts if (line.rate, line.pitch) == ("+0%", "+0Hz") else EdgeTTSBackend(rate=line.rate, pitch=line.pitch)
             res = line_tts.synthesize(line.text, mp3_path, voice=voice)
-        if not res.get("path"):
-            raise RuntimeError(f"对白 {line.line_id} 合成失败，未导出缺失对白的混音：{res.get('error', 'tts_failed')}")
+            if not res.get("path"):
+                res = line_tts.synthesize(line.text, mp3_path, voice=voice)
+            if not res.get("path"):
+                raise RuntimeError(f"对白 {line.line_id} 合成失败，未导出缺失对白的混音：{res.get('error', 'tts_failed')}")
+            audio_path = Path(res["path"])
+            wav_sig = _enhance_dialogue_waveform(_decode_to_stereo_48k(audio_path))
 
-        wav_sig = _enhance_dialogue_waveform(_decode_to_stereo_48k(Path(res["path"])))
         actual_dur = len(wav_sig) / SR
+        # 若神经网络气口导致单句略微超出镜头窗口，温和加速 (<= 1.32x) 使其自然落入当前镜头，绝不侵入下一镜头或报错中断！
+        allowed_win = min(line.max_duration_s, max(0.4, total_duration_s - line.start_s))
+        if can_use_chattts and actual_dur > allowed_win + 1 / SR and actual_dur <= allowed_win * 1.45:
+            speed_ratio = min(1.45, (actual_dur + 0.05) / max(0.35, allowed_win - 0.04))
+            trimmed_wav = tts_dir / f"{line.line_id}_fit.wav"
+            synth.write_wav(trimmed_wav, wav_sig)
+            fit_out = tts_dir / f"{line.line_id}_fit_out.wav"
+            subprocess.run(
+                ["ffmpeg", "-y", "-v", "error", "-i", str(trimmed_wav), "-af", f"atempo={speed_ratio:.3f}", "-ar", str(SR), "-ac", "2", str(fit_out)],
+                check=True, capture_output=True, timeout=30,
+            )
+            wav_sig = _decode_to_stereo_48k(fit_out)
+            actual_dur = len(wav_sig) / SR
+            audio_path = fit_out
         if line.start_s < 0 or line.start_s + actual_dur > total_duration_s + 1 / SR:
             raise ValueError(f"对白 {line.line_id} 超出成片时间轴，需要调整镜头或对白起点")
         if actual_dur > line.max_duration_s + 1 / SR:
@@ -290,10 +332,12 @@ def produce_film_soundtrack(
             seg = synth.fade_edge(wav_sig[:max_len].copy(), fade_in=0.015, fade_out=0.04)
             dialogue_bus[s0:s0 + max_len] += seg
 
-        end_s = min(total_duration_s, line.start_s + actual_dur)
+        sub_start = max(prev_sub_end + 0.03, line.start_s)
+        end_s = min(total_duration_s, max(sub_start + 0.25, line.start_s + actual_dur))
+        prev_sub_end = end_s
         srt_entries.append(
             f"{len(srt_entries) + 1}\n"
-            f"{_format_srt_ts(line.start_s)} --> {_format_srt_ts(end_s)}\n"
+            f"{_format_srt_ts(sub_start)} --> {_format_srt_ts(end_s)}\n"
             f"{line.speaker_name + '：' if not line.is_narration else ''}{line.text}\n"
         )
         dialogue_records.append({
@@ -305,11 +349,11 @@ def produce_film_soundtrack(
             "rate": line.rate,
             "pitch": line.pitch,
             "text": line.text,
-            "start_s": round(line.start_s, 3),
+            "start_s": round(sub_start, 3),
             "end_s": round(end_s, 3),
             "duration_s": round(actual_dur, 3),
             "is_narration": line.is_narration,
-            "audio_file": str(mp3_path),
+            "audio_file": str(audio_path),
             "ok": True,
         })
 
@@ -357,7 +401,8 @@ def produce_film_soundtrack(
         recipe = str(cue.get("recipe") or "room")
         start_s = float(cue.get("start_s", 0.0))
         dur_s = max(0.3, float(cue.get("duration_s", 2.0)))
-        seg = synth.sfx(recipe, dur_s, seed=seed + 100 + fi)
+        from storyvision.v15.sound_events import comedy_sfx
+        seg = comedy_sfx(recipe, dur_s, seed=seed + 100 + fi)
         s0 = max(0, min(n_total - 1, int(round(start_s * SR))))
         ln = min(len(seg), n_total - s0)
         if ln > 50:
@@ -380,6 +425,9 @@ def produce_film_soundtrack(
             m_sig = np.tile(m_sig, (reps, 1))
         music_bus = synth.normalize(m_sig[:n_total], peak_db=-6.0)
         music_meta = {"source": f"user:{music_file}", "synth": False, "mood": mood}
+    elif mood == "none":
+        music_bus = np.zeros((n_total, 2), dtype=np.float64)
+        music_meta = {"source": "none", "synth": False, "mood": "none"}
     else:
         m_sig = synth.music_bed(mood, total_duration_s, seed=seed + 31)
         music_bus = m_sig[:n_total] if len(m_sig) >= n_total else np.pad(m_sig, ((0, n_total - len(m_sig)), (0, 0)))

@@ -53,6 +53,73 @@ def api_v15_list_drafts() -> dict[str, Any]:
     }
 
 
+@router.get("/series")
+def api_v15_series_registry() -> dict[str, Any]:
+    from storyvision.v15.stateful_director_v152 import SERIES_REGISTRY
+    return {"series": {k: v.to_dict() for k, v in SERIES_REGISTRY.items()}}
+
+
+class WorkbenchProjectDraftBody(BaseModel):
+    platform: str = "douyin"
+    title: str = ""
+    caption: str = ""
+    hashtags: list[str] = Field(default_factory=list)
+
+
+@router.post("/workbench/{pid}/draft")
+def api_v15_create_draft_from_workbench_project(pid: str, body: WorkbenchProjectDraftBody) -> dict[str, Any]:
+    from storyvision.api.workbench_runtime import project_dir, read
+    if body.platform not in {"douyin", "xiaohongshu"}:
+        raise HTTPException(400, "仅支持 douyin 或 xiaohongshu 平台")
+    root = project_dir(pid)
+    master_sel = read(root / "master-selection.json", {})
+    mp4 = root / master_sel["file"] if master_sel.get("file") and (root / master_sel["file"]).is_file() else (root / f"{pid}_master.mp4")
+    if not mp4.is_file():
+        raise HTTPException(404, "当前项目尚未导出成片，请先点击『合成完整成片』")
+    cover = root / f"{pid}_cover.jpg"
+    meta = read(root / "project.json", {})
+    plan = read(root / "director-plan.json", {})
+    title = (body.title or meta.get("title") or (plan.get("bible") or {}).get("title") or pid).strip()
+    caption = (body.caption or (plan.get("bible") or {}).get("logline") or title).strip()
+    default_tags = ["沙雕动画", "虾仁动画", "搞笑日常"] if plan.get("v152_route") == "xiaren_2d" else ["灭霸小浣熊", "AI喜剧短剧", "写实CGI"]
+    draft = create_social_draft(
+        project_id=pid,
+        platform=body.platform,  # type: ignore[arg-type]
+        video_path=mp4,
+        cover_path=cover if cover.is_file() else None,
+        title=title,
+        caption=caption,
+        hashtags=body.hashtags or default_tags,
+    )
+    return push_draft_to_aitoearn(draft["draft_id"])
+
+
+@router.post("/workbench/{pid}/takes/{take_id}/independent-review")
+def api_v15_review_workbench_take(pid: str, take_id: str) -> dict[str, Any]:
+    import json as _json
+    from storyvision.api.workbench_runtime import project_dir, takes
+    root = project_dir(pid)
+    take = next((t for t in takes(pid) if t["take_id"] == take_id and t["kind"] == "video"), None)
+    if not take:
+        raise HTTPException(404, "未找到该视频镜头版本")
+    vp = root / take["file"]
+    if not vp.is_file():
+        raise HTTPException(404, "视频文件不存在")
+    res = independent_review_shot(
+        vp,
+        camera=CameraIntent(movement="static_tripod", framing="medium"),
+        scene_type="ordinary_home_interior",
+        has_character=True,
+        intentional_still=False,
+        require_audio=False,
+    )
+    out_d = res.to_dict()
+    rdir = root / "v152_reviews"
+    rdir.mkdir(parents=True, exist_ok=True)
+    (rdir / f"{take_id}.json").write_text(_json.dumps(out_d, ensure_ascii=False, indent=2) + "\n", "utf-8")
+    return {"shot_id": take["shot_id"], "take_id": take_id, "review": out_d}
+
+
 class CreateDraftBody(BaseModel):
     project_id: str
     platform: str = "douyin"

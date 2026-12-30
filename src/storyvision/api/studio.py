@@ -94,12 +94,12 @@ def _analyze_ref(path: Path, vision: bool):
 
 class ReferenceURLInput(BaseModel):
     url: str = Field(min_length=8, max_length=2000)
-    source: str = Field(default="", max_length=40)
-    title: str = Field(default="", max_length=300)
-    duration: float = Field(default=0, ge=0, le=86400)
+    source: str | None = Field(default="", max_length=40)
+    title: str | None = Field(default="", max_length=300)
+    duration: float | None = Field(default=0, ge=0, le=86400)
     vision: bool = True
-    stream_url: str = Field(default="", max_length=2000)
-    stream_urls: list[str] = Field(default_factory=list, max_length=12)
+    stream_url: str | None = Field(default="", max_length=4000)
+    stream_urls: list[str] | None = Field(default_factory=list, max_length=20)
 
 
 def _analyze_ref_url(path: Path, body: "ReferenceURLInput"):

@@ -15,12 +15,14 @@ interface SoundEvent {
   text: string;
   rate_pct: number;
   pitch_hz: number;
+  emotion?: string;
 }
 interface Clip {shot_id: string; take_id: string; in_s: number; out_s?: number}
 interface Props {
   projectId: string;
   clips: Clip[];
   characters: Array<{id: string; name: string}>;
+  bibleShots?: Array<Record<string, any>>;
   music: Asset[];
   initialMusicId: string;
   saveEdit: () => Promise<unknown>;
@@ -30,13 +32,13 @@ interface Props {
 const field = "bg-studio-bg border border-studio-border rounded px-2 py-1 text-xs";
 const recipes = {
   ambience: ["wind", "rain", "water", "room", "ocean", "creek", "birds", "train", "engine", "crackle"],
-  foley: ["footsteps", "door", "gear", "paper", "bell", "glass", "breath", "heartbeat", "water", "thunder"],
+  foley: ["comedy_pop", "comedy_boing", "comedy_whoosh", "comedy_boom", "comedy_scratch", "comedy_rimshot", "sizzle_bbq", "footsteps", "door", "gear", "paper", "bell", "glass", "breath", "heartbeat", "water", "thunder"],
 };
 const labels: Record<string, string> = {dialogue: "对白", ambience: "环境音", foley: "拟音", music: "配乐"};
 
-export function SoundTimeline({projectId, clips, characters, music, initialMusicId, saveEdit, onAdopt, onStatus}: Props) {
+export function SoundTimeline({projectId, clips, characters, bibleShots, music, initialMusicId, saveEdit, onAdopt, onStatus}: Props) {
   const [events, setEvents] = useState<SoundEvent[]>([]);
-  const [mood, setMood] = useState("warm");
+  const [mood, setMood] = useState("none");
   const [sourceMusicId, setSourceMusicId] = useState(initialMusicId);
   const [style, setStyle] = useState("realistic_cinema");
   const [gains, setGains] = useState({dialogue_db: 0, ambience_db: -16, foley_db: -12, music_db: -14});
@@ -68,7 +70,7 @@ export function SoundTimeline({projectId, clips, characters, music, initialMusic
         shot_id: event.shot_id, take_id: event.take_id, start_s: event.start_s, end_s: event.end_s,
         observation: event.observation, track: event.track, recipe: event.recipe,
         speaker_id: event.speaker_id, text: event.text,
-        rate_pct: event.rate_pct || 0, pitch_hz: event.pitch_hz || 0,
+        rate_pct: event.rate_pct || 0, pitch_hz: event.pitch_hz || 0, emotion: event.emotion || "calm",
       })));
     }
   }
@@ -86,6 +88,59 @@ export function SoundTimeline({projectId, clips, characters, music, initialMusic
     if (!production) setSourceMusicId(initialMusicId);
   }, [initialMusicId, production]);
 
+  function autofillFromDirector() {
+    const validClips = clips.filter(c => c.take_id);
+    if (!validClips.length) {
+      onStatus("请先完成各镜头视频生成并采用，再一键导入导演分镜对白与动作拟音。");
+      return;
+    }
+    const built: SoundEvent[] = [];
+    for (const clip of validClips) {
+      const bShot = (bibleShots || []).find(s => s.shot_id === clip.shot_id) || {};
+      const meta = bShot.v152_meta || {};
+      const dur = (clip.out_s ?? bShot.duration ?? 3.5) - clip.in_s;
+      const dlg = String(meta.dialogue || "").trim();
+      const spk = String(meta.speaker_id || characters[0]?.id || "NARRATOR");
+      if (dlg && spk !== "NONE") {
+        built.push({
+          shot_id: clip.shot_id,
+          take_id: clip.take_id,
+          start_s: clip.in_s + 0.08,
+          end_s: Math.max(clip.in_s + 0.6, clip.in_s + dur - 0.08),
+          observation: `${meta.action_process || bShot.visual || "角色开口说话"}`,
+          track: "dialogue",
+          recipe: "",
+          speaker_id: characters.some(c => c.id === spk) ? spk : (characters[0]?.id || "NARRATOR"),
+          text: dlg,
+          rate_pct: 0,
+          pitch_hz: 0,
+          emotion: meta.emotion_to || "calm",
+        });
+      }
+      const sfx = String(meta.sfx_cue || "").trim();
+      if (sfx && recipes.foley.includes(sfx)) {
+        built.push({
+          shot_id: clip.shot_id,
+          take_id: clip.take_id,
+          start_s: clip.in_s,
+          end_s: Math.min(clip.in_s + dur, clip.in_s + 0.6),
+          observation: `${meta.sfx_trigger_action || "喜剧动作卡点音效"}`,
+          track: "foley",
+          recipe: sfx,
+          speaker_id: "",
+          text: "",
+          rate_pct: 0,
+          pitch_hz: 0,
+        });
+      }
+    }
+    if (!built.length) {
+      onStatus("当前分镜中未提取到对白，请手动点击『添加对白事件』填写。");
+      return;
+    }
+    setEvents(built);
+    onStatus(`已从导演分镜导入 ${built.length} 条对白与动作拟音事件（将调用 ChatTTS 神经网络情绪配音）。`);
+  }
   function addEvent(track: Track) {
     const clip = clips.find(item => item.take_id);
     if (!clip) {
@@ -125,15 +180,16 @@ export function SoundTimeline({projectId, clips, characters, music, initialMusic
     <b>画面事件声音工程</b>
     <p>观察采用镜头后填写事件。起止秒为源镜头时间，混音按剪辑入出点对齐。当前口型同步未应用。</p>
     <div className="flex flex-wrap gap-2">
+      <button className="rounded bg-studio-emerald/20 border border-studio-emerald/40 text-studio-emerald px-2 py-1 text-xs" data-testid="autofill-chattts-events" onClick={autofillFromDirector}>一键导入导演台词与动作拟音（ChatTTS）</button>
       {(["dialogue", "ambience", "foley"] as Track[]).map(track => <button key={track} className={field} onClick={() => addEvent(track)}>添加{labels[track]}事件</button>)}
       <label>画面类型 <select aria-label="声音画面类型" className={field} value={style} onChange={event => setStyle(event.target.value)}>
-        <option value="realistic_cinema">真人电影</option><option value="handdrawn_anime">二维动画</option><option value="natural_landscape">自然风景</option>
+        <option value="realistic_cinema">真人电影 / 写实CGI</option><option value="handdrawn_anime">二维动画</option><option value="natural_landscape">自然风景</option>
       </select></label>
       <label>声音工程配乐 <select aria-label="声音工程配乐" className={field} value={sourceMusicId} onChange={event => setSourceMusicId(event.target.value)}>
-        <option value="">按情绪程序原创配乐</option>{music.map(asset => <option key={asset.id} value={asset.id}>{asset.name}</option>)}
+        <option value="">不选外部配乐</option>{music.map(asset => <option key={asset.id} value={asset.id}>{asset.name}</option>)}
       </select></label>
-      <label>配乐情绪 <select aria-label="配乐情绪" className={field} value={mood} onChange={event => setMood(event.target.value)}>
-        <option value="warm">温暖明朗</option><option value="nostalgia">怀旧抒情</option><option value="lonely">克制孤独</option><option value="hope">希望开阔</option><option value="tense">悬疑紧张</option>
+      <label>配乐模式 <select aria-label="配乐情绪" className={field} value={mood} onChange={event => setMood(event.target.value)}>
+        <option value="none">不添加慢歌 BGM（短视频喜剧推荐）</option><option value="warm">温暖明朗</option><option value="nostalgia">怀旧抒情</option><option value="lonely">克制孤独</option><option value="hope">希望开阔</option><option value="tense">悬疑紧张</option>
       </select></label>
     </div>
     <div className="flex flex-wrap gap-2">
@@ -158,9 +214,12 @@ export function SoundTimeline({projectId, clips, characters, music, initialMusic
         <button className={field} onClick={() => setEvents(events.filter((_, position) => position !== index))}>删除事件</button>
       </div>
       <input aria-label={`事件${index + 1}画面观察`} className={field + " w-full"} placeholder="描述实际可见的动作、场景或发声依据" value={event.observation} onChange={change => update(index, {observation: change.target.value})}/>
-      {event.track === "dialogue" && <div className="flex gap-2">
-        <label>语速变化 % <input aria-label={`事件${index + 1}语速变化`} type="number" min={-50} max={100} className={field + " w-20"} value={event.rate_pct} onChange={change => update(index, {rate_pct: Number(change.target.value)})}/></label>
-        <label>音高变化 Hz <input aria-label={`事件${index + 1}音高变化`} type="number" min={-50} max={50} className={field + " w-20"} value={event.pitch_hz} onChange={change => update(index, {pitch_hz: Number(change.target.value)})}/></label>
+      {event.track === "dialogue" && <div className="flex flex-wrap gap-2 items-center">
+        <label>情绪演绎 <select aria-label={`事件${index + 1}情绪`} className={field} value={event.emotion || "calm"} onChange={change => update(index, {emotion: change.target.value})}>
+          <option value="calm">平静</option><option value="angry">愤怒</option><option value="sarcastic">嘲讽</option><option value="guilty">心虚</option><option value="aggrieved">委屈</option><option value="surprised">惊讶</option><option value="impatient">不耐烦</option><option value="excited">激动</option>
+        </select></label>
+        <label>语速微调 % <input aria-label={`事件${index + 1}语速变化`} type="number" min={-50} max={100} className={field + " w-20"} value={event.rate_pct} onChange={change => update(index, {rate_pct: Number(change.target.value)})}/></label>
+        <label>音高微调 Hz <input aria-label={`事件${index + 1}音高变化`} type="number" min={-50} max={50} className={field + " w-20"} value={event.pitch_hz} onChange={change => update(index, {pitch_hz: Number(change.target.value)})}/></label>
       </div>}
       {event.track === "dialogue" && <input aria-label={`事件${index + 1}对白文本`} className={field + " w-full"} placeholder="实际对白或旁白文本" value={event.text} onChange={change => update(index, {text: change.target.value})}/>}
     </div>)}

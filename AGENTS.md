@@ -1,11 +1,12 @@
 # StoryVision 工程与生产入口
 
-> 当前版本：V15.1 — 产品体验、影视质量与自媒体生产闭环。
+> 当前版本：V15.2 — 成片质量攻坚、产品实战与自媒体运营闭环。
 >
 > ## 永久执行原则（最高优先级，高于普通开发偏好）
 >
-> - **原则 A：先调研，再执行，禁止闭门造车。** 任何技术任务开始前必须先调研 GitHub、Hugging Face、官方文档与成熟开源/商业方案；成熟工具（如 `yt-dlp`、情绪语音模型、Playwright）能解决的问题严禁自造脆弱替代品；严禁把 API Key/Cookie/Token 写入源码、文档或 Git。
+> - **原则 A：先调研，再执行，禁止闭门造车。** 任何技术任务开始前必须先调研 GitHub、Hugging Face、官方文档与成熟开源/商业方案；成熟工具（如 `yt-dlp`、`ChatTTS` 情绪语音模型、`AiToEarn`、Playwright）能解决的问题严禁自造脆弱替代品；严禁把 API Key/Cookie/Token 写入源码、文档或 Git。
 > - **原则 B：极简汇报，图示优先。** 汇报只需清楚回答：1) 完成了什么 2) 实际效果如何 3) 哪些问题仍未解决 4) 下一步建议；优先给真实截图、视频与简短状态表，禁止输出冗长文字日志（详细证据归档至 `docs/`）。
+> - **原则 C：Chrome 空白项目真实验收。** 成片验收必须从真实浏览器空白项目走通完整用户链路，禁止用独立脚本生成后手动注册冒充工作台生产，禁止把本地草稿包冒充已完成平台草稿箱投递。
 
 StoryVision 在本机管理素材、导演分镜、Ref2VA 推理、剪辑与声音工程。
 
@@ -25,9 +26,11 @@ StoryVision 在本机管理素材、导演分镜、Ref2VA 推理、剪辑与声�
 ## 路由与 Skills
 
 - 小说、素材生成、自动剪辑、镜头修订先读 `skills/workbench-production/SKILL.md`。
+- 虾仁类 9:16 二维搞笑短剧生产先读 `skills/xiaren-comedy-production/SKILL.md`。
+- 灭霸小浣熊类 9:16 写实 CGI 反差喜剧生产先读 `skills/photorealistic-cgi-comedy-production/SKILL.md`。
 - 视频分析、参考片与反向分镜先读 `skills/video-understanding/SKILL.md`，人工切点复核再读 `skills/video-storyboard/SKILL.md`。
 - 电脑卡顿、排队、显存不足、取消任务先读 `skills/gpu-resource-management/SKILL.md`。
-- 多角色配音、拟音、混音与重新配音先读 `skills/sound-director/SKILL.md`。
+- 多角色配音（`ChatTTS` 独立环境 `~/.cache/storyvision/venv_chattts`）、拟音、混音与重新配音先读 `skills/sound-director/SKILL.md`。
 
 ## 环境与服务
 

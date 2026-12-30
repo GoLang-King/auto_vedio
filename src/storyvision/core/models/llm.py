@@ -55,10 +55,29 @@ class LLMError(RuntimeError):
 
 
 def llm_settings(config_path=None, **overrides) -> dict:
-    """Use a loopback endpoint by default; no implicit cloud fall-through."""
+    """Use active StoryVision director profile when no explicit env/override is forced; fallback to loopback Qwen."""
     from storyvision.core.config import load_config
 
     cfg = load_config(config_path)["llm"]
+    if not overrides and not os.getenv("STORYVISION_LLM_MODEL") and not os.getenv("STORYVISION_LLM_BASE_URL"):
+        try:
+            from storyvision.core.director.opencode_director import (
+                _load_opencode_api_key,
+                get_director_model_state,
+            )
+
+            st = get_director_model_state()
+            eff = st.get("effective_profile")
+            if eff in {"opencode_deepseek_v41_flash", "hybrid_qwen_vision_deepseek"}:
+                key = _load_opencode_api_key()
+                if key:
+                    return {
+                        "model": "deepseek-v4.1-flash",
+                        "base_url": "https://opencode.ai/inference/go/openai/v1",
+                        "api_key": key,
+                    }
+        except Exception:
+            pass
     return {
         "model": overrides.get("model") or os.getenv("STORYVISION_LLM_MODEL") or cfg.get("model") or "qwen4-35b-a3b",
         "base_url": overrides.get("base_url") or os.getenv("STORYVISION_LLM_BASE_URL") or cfg.get("base_url") or "http://127.0.0.1:8899/v1",
@@ -84,13 +103,17 @@ def _chat(messages: list[dict], *, model: str, base_url: str, api_key: str,
         body["max_tokens"] = max_tokens
     if json_mode and os.getenv("STORYVISION_LLM_JSON_MODE", "1") != "0":
         body["response_format"] = {"type": "json_object"}
+    headers_dict = {
+        "Content-Type": "application/json",
+        **({"Authorization": f"Bearer {api_key}"} if api_key else {}),
+    }
+    if "opencode.ai" in url:
+        import time as _t
+        headers_dict["x-opencode-session"] = f"storyvision-atelier-{int(_t.time())}"
     req = urllib.request.Request(
         url,
         data=json.dumps(body).encode(),
-        headers={
-            "Content-Type": "application/json",
-            **({"Authorization": f"Bearer {api_key}"} if api_key else {}),
-        },
+        headers=headers_dict,
     )
     try:
         with urllib.request.urlopen(req, timeout=timeout_s or int(os.getenv("STORYVISION_LLM_TIMEOUT", "240"))) as resp:

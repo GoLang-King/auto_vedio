@@ -20,17 +20,25 @@ OPENCODE_ENV_PATH = Path.home() / ".config" / "storyvision" / "opencode.env"
 DIRECTOR_PREF_PATH = Path.home() / ".cache" / "storyvision" / "director_model.json"
 
 DIRECTOR_PROFILES: dict[str, dict[str, Any]] = {
+    "hybrid_qwen_vision_deepseek": {
+        "id": "hybrid_qwen_vision_deepseek",
+        "label_zh": "Qwen视觉理解 + DeepSeek剧情导演（V15.2实测协同）",
+        "provider": "opencode_hybrid",
+        "model": "deepseek-v4.1-flash",
+        "endpoint": "https://opencode.ai/inference/go/openai/v1/chat/completions",
+        "strengths": "本地Qwen提取参考片视觉/节奏特征 + DeepSeek编写强反差包袱与跨镜状态继承",
+    },
     "opencode_deepseek_v41_flash": {
         "id": "opencode_deepseek_v41_flash",
-        "label_zh": "OpenCode DeepSeek V4.1 Flash（推荐主导演）",
+        "label_zh": "OpenCode DeepSeek V4.1 Flash（纯文本主导演）",
         "provider": "opencode",
         "model": "deepseek-v4.1-flash",
         "endpoint": "https://opencode.ai/inference/go/openai/v1/chat/completions",
-        "strengths": "强喜剧包袱、反差剧情、结构化分镜 JSON 稳定、响应约 5-8 秒",
+        "strengths": "强喜剧包袱、反差剧情、结构化分镜 JSON 稳定、响应约 5-12 秒",
     },
     "local_qwen": {
         "id": "local_qwen",
-        "label_zh": "本地 Qwen4-35B-A3B（离线备用导演）",
+        "label_zh": "本地 Qwen4-35B-A3B（离线兜底导演）",
         "provider": "local_relay",
         "model": "qwen4-35b-a3b",
         "endpoint": "http://127.0.0.1:8899/v1/chat/completions",
@@ -38,7 +46,7 @@ DIRECTOR_PROFILES: dict[str, dict[str, Any]] = {
     },
 }
 
-DEFAULT_DIRECTOR_PROFILE = "opencode_deepseek_v41_flash"
+DEFAULT_DIRECTOR_PROFILE = "hybrid_qwen_vision_deepseek"
 
 
 def _load_opencode_api_key() -> str:
@@ -70,7 +78,7 @@ def get_director_model_state() -> dict[str, Any]:
         except Exception:
             pass
     has_key = bool(_load_opencode_api_key())
-    if active == "opencode_deepseek_v41_flash" and not has_key:
+    if active in {"opencode_deepseek_v41_flash", "hybrid_qwen_vision_deepseek"} and not has_key:
         effective = "local_qwen"
     else:
         effective = active
@@ -101,18 +109,19 @@ def _http_post_chat(
     api_key: str = "",
     extra_headers: dict[str, str] | None = None,
     temperature: float = 0.7,
-    max_tokens: int = 2400,
-    timeout_s: float = 45.0,
+    max_tokens: int = 3600,
+    timeout_s: float = 60.0,
+    json_mode: bool = False,
 ) -> tuple[str, dict[str, Any]]:
-    payload = json.dumps(
-        {
-            "model": model,
-            "messages": messages,
-            "temperature": temperature,
-            "max_tokens": max_tokens,
-        },
-        ensure_ascii=False,
-    ).encode("utf-8")
+    body_dict: dict[str, Any] = {
+        "model": model,
+        "messages": messages,
+        "temperature": temperature,
+        "max_tokens": max_tokens,
+    }
+    if json_mode:
+        body_dict["response_format"] = {"type": "json_object"}
+    payload = json.dumps(body_dict, ensure_ascii=False).encode("utf-8")
     headers = {
         "Content-Type": "application/json",
         "User-Agent": "StoryVision/15.1",
@@ -140,8 +149,9 @@ def call_director_llm(
     *,
     profile_override: str | None = None,
     temperature: float = 0.7,
-    max_tokens: int = 2400,
-    timeout_s: float = 45.0,
+    max_tokens: int = 3600,
+    timeout_s: float = 60.0,
+    json_mode: bool = False,
 ) -> tuple[str, dict[str, Any]]:
     """调用当前选定的导演模型，主模型不可用时自动安全回退到本地 Qwen。"""
     state = get_director_model_state()
@@ -156,12 +166,12 @@ def call_director_llm(
         prof = DIRECTOR_PROFILES[pid]
         api_key = ""
         extra: dict[str, str] = {}
-        if prof["provider"] == "opencode":
+        if prof["provider"] in {"opencode", "opencode_hybrid"}:
             api_key = _load_opencode_api_key()
             if not api_key:
                 errors.append("opencode: key_not_configured")
                 continue
-            extra["x-opencode-session"] = f"storyvision-v151-{int(time.time())}"
+            extra["x-opencode-session"] = f"storyvision-v152-{int(time.time())}"
         try:
             text, info = _http_post_chat(
                 prof["endpoint"],
@@ -172,6 +182,7 @@ def call_director_llm(
                 temperature=temperature,
                 max_tokens=max_tokens,
                 timeout_s=timeout_s,
+                json_mode=json_mode,
             )
             if text.strip():
                 return text, {

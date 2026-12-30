@@ -32,6 +32,7 @@ class ObservedSoundEvent(BaseModel):
     text: str = Field(default="", max_length=500)
     rate_pct: int = Field(default=0, ge=-50, le=100)
     pitch_hz: int = Field(default=0, ge=-50, le=50)
+    emotion: str = Field(default="calm", max_length=40)
 
 
 class SoundProductionBody(BaseModel):
@@ -85,7 +86,10 @@ class SoundDirector:
             if event.track != "dialogue" and not event.recipe:
                 raise ValueError("环境音与拟音事件需要明确声音配方")
             ambience = {"rain", "wind", "water", "room", "engine", "crackle", "ocean", "creek", "birds", "train"}
-            foley = ambience | {"thunder", "footsteps", "door", "heartbeat", "bell", "glass", "breath", "gear", "paper"}
+            foley = ambience | {
+                "thunder", "footsteps", "door", "heartbeat", "bell", "glass", "breath", "gear", "paper",
+                "comedy_boing", "comedy_rimshot", "comedy_whoosh", "comedy_pop", "comedy_boom", "comedy_scratch", "sizzle_bbq",
+            }
             if event.track in {"ambience", "foley"} and event.recipe not in (ambience if event.track == "ambience" else foley):
                 raise ValueError("所选声音配方尚未实现")
             events.append({**event.model_dump(), "output_start_s": take["start_s"] + event.start_s - take["in_s"],
@@ -118,7 +122,7 @@ def produce(pid: str, body: SoundProductionBody):
         raise ValueError("对白需要绑定当前项目中的角色或旁白")
     speaker_names = {row["character_id"]: row.get("name", row["character_id"]) for row in characters}
     dialogue = [DialogueLine(f"L{index+1}", row["shot_id"], row["speaker_id"], speaker_names.get(row["speaker_id"], row["speaker_id"]), row["text"],
-                             row["output_start_s"], row["duration_s"], is_narration=row["speaker_id"] == "NARRATOR",
+                             row["output_start_s"], row["duration_s"], emotion=row.get("emotion", "calm"), is_narration=row["speaker_id"] == "NARRATOR",
                              rate=f"{row['rate_pct']:+d}%", pitch=f"{row['pitch_hz']:+d}Hz")
                 for index, row in enumerate(plan["events"]) if row["track"] == "dialogue"]
     cues = lambda track: [{"recipe": row["recipe"], "start_s": row["output_start_s"], "duration_s": row["duration_s"]}
@@ -128,6 +132,7 @@ def produce(pid: str, body: SoundProductionBody):
         style=body.style, mood=body.mood, ambience_recipe="room", characters=characters,
         dialogue_lines=dialogue, ambience_cues=cues("ambience"), foley_cues=cues("foley"), music_file=music,
         voice_overrides=body.voices,
+        tts_engine="chattts",
         gains=MixTrackGains(dialogue_db=body.dialogue_db, ambience_db=body.ambience_db,
                             foley_db=body.foley_db, music_db=body.music_db))
     check_cancelled()

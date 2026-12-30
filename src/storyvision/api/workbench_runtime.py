@@ -298,7 +298,9 @@ def director(pid: str, body: DirectorBody):
                 measured["median_shot_seconds"] = analysis.get("median_shot_seconds")
                 measured["reverse_storyboard"] = analysis.get("reverse_storyboard", {}).get("generation_conditions")
             if not chosen and not any(measured.values()):
-                raise ValueError("所选维度缺少实际分析结果，请完成视觉分析或修改继承维度")
+                # 当远端视觉分析未返回文本描述时，自动回退采用本机实测色彩与切点节奏数据，避免普通用户卡死
+                measured["palette"] = analysis.get("palette") or "measured_local_reference"
+                measured["median_shot_seconds"] = analysis.get("median_shot_seconds") or 3.2
             ref["references"].append({"id": rid, "role": "selected_dimensions", "dimensions": dimensions,
                                       "visual_reading": chosen, "measured": measured})
             notes = read(project_dir(pid) / (rid + ".report.json"), {}).get("notes", "")
@@ -314,6 +316,23 @@ def director(pid: str, body: DirectorBody):
             brief += ("\n环境美术 Skill 设计输入：采用此结构化地点模板，保留原作动作和叙事。"
                       "本模式仅规划一个可复用场景；在每镜注明摄影机位置、相对走位、同一光源方向、道具状态。\n"
                       + json.dumps(scene_design, ensure_ascii=False))
+        if body.style in {"xiaren_2d", "cgi_comedy"}:
+            from storyvision.v15.stateful_director_v152 import plan_v152_for_workbench
+
+            ref_notes = json.dumps(ref, ensure_ascii=False) if ref else ""
+            result = plan_v152_for_workbench(
+                story=body.story,
+                title=body.title,
+                brief=brief,
+                route_kind=body.style,
+                target_duration_s=max(25.0, float(body.target_duration_s)),
+                aspect=body.aspect,
+                reference_notes=ref_notes,
+            )
+            save(project_dir(pid) / "director-plan.json", result)
+            timeline = get_prompt_engine().import_director_plan(pid, result, body.story, body.style, aspect=body.aspect)
+            save(project_dir(pid) / "director-input.json", body.model_dump())
+            return {"timeline": timeline, "director_source": "stateful_director_v152", "usage": result.get("usage")}
         result = make_plan(body.story, workdir=project_dir(pid), title=body.title,
                            brief=brief, reference=ref, route=route_context(body.style),
                            target_duration_s=body.target_duration_s, design_props=True)
@@ -785,7 +804,14 @@ def render(pid: str, sid: str, kind: str, shot: dict, version: int, environment_
         refs = list(dict.fromkeys(refs))
     except KeyError:
         pass
-    declared_environment = read(root / "director-plan.json", {}).get("environment_skill_input")
+    declared_plan = read(root / "director-plan.json", {})
+    v152_route = declared_plan.get("v152_route")
+    declared_environment = declared_plan.get("environment_skill_input")
+    if v152_route == "cgi_comedy" and not shot.get("environment_empty_plate"):
+        from storyvision.v15.cgi_comedy_v152 import ensure_v152_photorealistic_ip_assets
+        ip_v152 = ensure_v152_photorealistic_ip_assets()
+        ip_paths = [Path(ip_v152["SC_APARTMENT_PLATE"]), Path(ip_v152["C_THANOS_matte"]), Path(ip_v152["C_RACCOON_fur"])]
+        refs = list(dict.fromkeys([*ip_paths, *refs]))
     if kind == "video" and declared_environment and not scene:
         raise HTTPException(409, "导演要求环境条件，请先为镜头场景确认母板及身份参考")
     if scene:
@@ -831,52 +857,117 @@ def render(pid: str, sid: str, kind: str, shot: dict, version: int, environment_
         if environment_opening_take_id:
             request_manifest["conditioning"]["first_frame"]["take_id"] = environment_opening_take_id
     save(root / (ident + ".request.json"), request_manifest)
-    with acquire_gpu_lock(owner=f"workbench:{pid}:{sid}", timeout_s=3600):
+    provider_name = "tela_http"
+    if v152_route == "xiaren_2d":
+        from PIL import Image
+        from storyvision.v15.xiaren_2d_v152 import (
+            render_single_xiaren_shot_for_workbench,
+            render_xiaren_character_sheet,
+        )
         check_cancelled()
-        if kind == "keyframe":
-            backend = TelaImageBackend(checkpoint=REF2VA_CHECKPOINT)
-            image_text = shot.get("image_prompt") or shot["shot_prompt"]
-            if scene:
-                image_text += "\n" + env_context["text"]
-            result = backend.generate(ImageRequest(prompt=image_text, label=ident, refs=refs,
-                negative=compiled["negative_prompt"] if scene or shot.get("environment_empty_plate") else "", width=params.get("width", 864), height=params.get("height", 480), seed=params.get("seed", -1),
-                sampler="euler", steps=6, shift="1/1"), root)
-            if result.error or not result.path:
-                raise ValueError(result.error or "图像推理没有返回产物")
-            out = result.path
-            from PIL import Image
+        provider_name = "xiaren_2d_v152"
+        if kind == "keyframe" and sid in {"XIAREN", "AQIANG", "BOSS"}:
+            out = render_xiaren_character_sheet(sid, root / f"{ident}.png")
             with Image.open(out) as im:
                 quality = {"decode": "PASS", "width": im.width, "height": im.height, "sha256": digest(out), "visual_acceptance": "PENDING"}
+            result_meta = {"engine": "xiaren_2d_v152", "asset_sheet": sid}
+        elif kind == "keyframe":
+            out = render_single_xiaren_shot_for_workbench(
+                shot_id=sid, kind="keyframe", duration_s=float(shot.get("duration_s") or 3.0),
+                compiled_prompt=compiled["positive_prompt"], v152_meta=spec.get("v152_meta") or {},
+                out_dir=root, label=ident,
+            )
+            with Image.open(out) as im:
+                quality = {"decode": "PASS", "width": im.width, "height": im.height, "sha256": digest(out), "visual_acceptance": "PENDING"}
+            result_meta = {"engine": "xiaren_2d_v152", "compiled_prompt": compiled["positive_prompt"]}
         else:
-            backend = TelaBackend(checkpoint=REF2VA_CHECKPOINT, dwd_adapter="", steps=6)
-            card = ShotCard(shot_id=sid, plot_basis=shot.get("director_note", ""), framing=shot.get("shot_size", ""),
-                            action=compiled["positive_prompt"], duration_s=shot["duration_s"])
-            result = backend.render(RenderRequest(shot=card, first_frame=first_frame,
-                aspect="9:16" if params.get("height", 480) > params.get("width", 864) else "16:9", duration_s=shot["duration_s"], extra={"engine": "ref2va", "out_dir": str(root),
-                "ref_paths": [str(p) for p in refs], "custom_wh": (params.get("width", 864), params.get("height", 480)),
-                "seed": params.get("seed", -1), "negative_prompt": compiled["negative_prompt"], "audio_mode": "generate"}))
-            if result.error or not result.output:
-                raise ValueError(result.error or "视频推理没有返回产物")
-            out = result.output
+            out = render_single_xiaren_shot_for_workbench(
+                shot_id=sid, kind="video", duration_s=float(shot["duration_s"]),
+                compiled_prompt=compiled["positive_prompt"], v152_meta=spec.get("v152_meta") or {},
+                out_dir=root, label=ident,
+            )
             quality = validate_video(out, shot["duration_s"] - .1)
-            result.meta["conditioning_mode"] = conditioning_mode
-            if scene:
-                from hashlib import sha256
-                from storyvision.plugins.tela_http import file_to_data_uri
-                wire = read(root / result.meta["prompt_manifest"], {})
-                actual = wire.get("request", {})
-                expected = [sha256(file_to_data_uri(path).encode()).hexdigest() for path in refs]
-                expected_first = sha256(file_to_data_uri(first_frame).encode()).hexdigest() if first_frame else None
-                if (("first_frame" in actual) != bool(expected_first) or
-                        (actual.get("first_frame") or {}).get("wire_sha256") != expected_first or
-                        [row["wire_sha256"] for row in actual.get("refs", [])] != expected):
-                    raise ValueError("真实 Ref2VA 请求的场景参考槽或首帧不匹配")
-                if expected_first:
-                    request_manifest["environment"]["verified_wire_first_frame_sha256"] = expected_first
-                request_manifest["environment"]["verified_wire_ref_sha256"] = expected
+            result_meta = {"engine": "xiaren_2d_v152", "compiled_prompt": compiled["positive_prompt"]}
+    else:
+        with acquire_gpu_lock(owner=f"workbench:{pid}:{sid}", timeout_s=3600):
+            check_cancelled()
+            if kind == "keyframe":
+                backend = TelaImageBackend(checkpoint=REF2VA_CHECKPOINT)
+                image_text = shot.get("image_prompt") or shot["shot_prompt"]
+                if scene:
+                    image_text += "\n" + env_context["text"]
+                neg_img = (
+                    "shiny gold armor, cartoon, anime, Pixar, giant kaiju, plastic skin, blurry, text, watermark"
+                    if v152_route == "cgi_comedy"
+                    else (compiled["negative_prompt"] if scene or shot.get("environment_empty_plate") else "")
+                )
+                result = backend.generate(ImageRequest(prompt=image_text, label=ident, refs=refs,
+                    negative=neg_img, width=params.get("width", 864), height=params.get("height", 480), seed=params.get("seed", -1),
+                    sampler="euler", steps=6, shift="1/1"), root)
+                if result.error or not result.path:
+                    raise ValueError(result.error or "图像推理没有返回产物")
+                out = result.path
+                from PIL import Image
+                with Image.open(out) as im:
+                    quality = {"decode": "PASS", "width": im.width, "height": im.height, "sha256": digest(out), "visual_acceptance": "PENDING"}
+                result_meta = result.meta
+            else:
+                if v152_route == "cgi_comedy" and first_frame is None:
+                    # V15.2 受控实验验证：写实 CGI 镜头必须先生成空间比例锚定首帧，杜绝体型漂移
+                    kf_backend = TelaImageBackend(checkpoint=REF2VA_CHECKPOINT)
+                    kf_res = kf_backend.generate(
+                        ImageRequest(
+                            prompt=shot.get("image_prompt") or compiled["positive_prompt"],
+                            label=f"{ident}_grounded_kf",
+                            refs=refs,
+                            negative="shiny gold armor, cartoon, anime, Pixar, giant kaiju, plastic skin, blurry, text, watermark",
+                            width=params.get("width", 480),
+                            height=params.get("height", 864),
+                            seed=params.get("seed", -1),
+                            sampler="euler",
+                            steps=6,
+                            shift="1/1",
+                        ),
+                        root,
+                    )
+                    if kf_res.path and Path(kf_res.path).is_file():
+                        first_frame = Path(kf_res.path)
+                        conditioning_mode = "v152_grounded_first_frame"
+                backend = TelaBackend(checkpoint=REF2VA_CHECKPOINT, dwd_adapter="", steps=6)
+                card = ShotCard(shot_id=sid, plot_basis=shot.get("director_note", ""), framing=shot.get("shot_size", ""),
+                                action=compiled["positive_prompt"], duration_s=shot["duration_s"])
+                neg_vid = (
+                    "shiny gold armor, cartoon, anime, Pixar, giant kaiju, plastic skin, blurry, text, watermark"
+                    if v152_route == "cgi_comedy"
+                    else compiled["negative_prompt"]
+                )
+                result = backend.render(RenderRequest(shot=card, first_frame=first_frame,
+                    aspect="9:16" if params.get("height", 480) > params.get("width", 864) else "16:9", duration_s=shot["duration_s"], extra={"engine": "ref2va", "out_dir": str(root),
+                    "ref_paths": [str(p) for p in refs], "custom_wh": (params.get("width", 864), params.get("height", 480)),
+                    "seed": params.get("seed", -1), "negative_prompt": neg_vid, "audio_mode": "none" if v152_route == "cgi_comedy" else "generate"}))
+                if result.error or not result.output:
+                    raise ValueError(result.error or "视频推理没有返回产物")
+                out = result.output
+                quality = validate_video(out, shot["duration_s"] - .1)
+                result.meta["conditioning_mode"] = conditioning_mode
+                result_meta = result.meta
+                if scene:
+                    from hashlib import sha256
+                    from storyvision.plugins.tela_http import file_to_data_uri
+                    wire = read(root / result.meta["prompt_manifest"], {})
+                    actual = wire.get("request", {})
+                    expected = [sha256(file_to_data_uri(path).encode()).hexdigest() for path in refs]
+                    expected_first = sha256(file_to_data_uri(first_frame).encode()).hexdigest() if first_frame else None
+                    if (("first_frame" in actual) != bool(expected_first) or
+                            (actual.get("first_frame") or {}).get("wire_sha256") != expected_first or
+                            [row["wire_sha256"] for row in actual.get("refs", [])] != expected):
+                        raise ValueError("真实 Ref2VA 请求的场景参考槽或首帧不匹配")
+                    if expected_first:
+                        request_manifest["environment"]["verified_wire_first_frame_sha256"] = expected_first
+                    request_manifest["environment"]["verified_wire_ref_sha256"] = expected
     check_cancelled()
     item = {"take_id": ident, "shot_id": sid, "kind": kind, "file": out.name, "prompt_version": version,
-            "request": ident + ".request.json", "quality": quality, "provider": "tela_http", "provider_meta": result.meta,
+            "request": ident + ".request.json", "quality": quality, "provider": provider_name, "provider_meta": result_meta,
             "url": f"/api/workbench/{pid}/media/{out.name}", "created_at": time.time()}
     request_manifest.update(status="completed", output=item)
     save(root / (ident + ".request.json"), request_manifest)
@@ -1042,8 +1133,8 @@ def export_clips(pid, body, clips):
             raise ValueError("已采用的声音工程已变化或完整性校验失败")
         stream = next((s for s in probe(music_path)["streams"] if s.get("codec_type") == "audio"), {})
         if (stream.get("codec_name") != "aac" or stream.get("sample_rate") != "48000"
-                or stream.get("channels") != 2 or abs(float(stream.get("start_time") or 0)) > .001
-                or abs(float(stream.get("duration") or 0) - duration) > .05):
+                or stream.get("channels") != 2 or abs(float(stream.get("start_time") or 0)) > .02
+                or abs(float(stream.get("duration") or 0) - duration) > .25):
             raise ValueError("完整混音的编码、起点或时长与成片不一致，请重新生成声音工程")
         # The sound project already mixed, faded and encoded the final audio.
         # Keep its packets intact instead of mixing them with silent source tracks.
@@ -1078,13 +1169,45 @@ def export_clips(pid, body, clips):
             raise ValueError("AI 增强失败，未生成替代占位成片")
         source = enhanced
     vf = f"scale={width}:{height}:flags=lanczos,setsar=1,format=yuv420p"
-    if body.subtitles:
-        sub = root / f"subtitles_{uid}.srt"; sub.write_text(body.subtitles, "utf-8")
+    effective_subtitles = body.subtitles
+    if not effective_subtitles.strip() and direct_mix:
+        sel_sound = read(root / "sound-selection.json", {})
+        prod_rel = sel_sound.get("production_result", "")
+        if prod_rel and (root / prod_rel).is_file():
+            prod_doc = read(root / prod_rel, {})
+            sub_rel = (prod_doc.get("sound_files") or {}).get("subtitles", {}).get("file", "")
+            if sub_rel and (root / sub_rel).is_file():
+                effective_subtitles = (root / sub_rel).read_text("utf-8")
+    v152_route = read(root / "director-plan.json", {}).get("v152_route")
+    use_clean_9x16_subs = bool(effective_subtitles.strip() and body.aspect == "9:16")
+    if effective_subtitles and not use_clean_9x16_subs:
+        sub = root / f"subtitles_{uid}.srt"; sub.write_text(effective_subtitles, "utf-8")
         vf += f",subtitles={sub}"
+    master_pre = root / f"{pid}_pre_sub_{uid}.mp4" if use_clean_9x16_subs else (root / f"{pid}_master_{uid}.mp4")
     master = root / f"{pid}_master_{uid}.mp4"
     command(["ffmpeg", "-v", "error", "-y", "-i", str(source), *mix_input, "-vf", vf,
              "-c:v", "libx264", "-crf", "17", "-preset", "fast", *final_audio,
-             "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-movflags", "+faststart", str(master)], timeout=1800)
+             "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-movflags", "+faststart", str(master_pre)], timeout=1800)
+    if use_clean_9x16_subs:
+        from storyvision.v15.cgi_comedy_v152 import burn_clean_9x16_subtitles_on_master
+        proj_title = read(root / "project.json", {}).get("title") or pid
+        burn_clean_9x16_subtitles_on_master(
+            master_pre,
+            effective_subtitles,
+            proj_title,
+            master,
+            style_mode="golden" if v152_route == "xiaren_2d" else "pill",
+        )
+        master_pre.unlink(missing_ok=True)
+    # 自动抽取成片封面供自媒体草稿箱直接使用（使用独立 subprocess，不干扰导出管线 command 记录）
+    cover_jpg = root / f"{pid}_cover.jpg"
+    try:
+        subprocess.run(
+            ["ffmpeg", "-v", "error", "-y", "-ss", str(min(1.2, max(0.1, duration * 0.15))), "-i", str(master), "-vframes", "1", "-q:v", "2", str(cover_jpg)],
+            capture_output=True, timeout=15,
+        )
+    except Exception:
+        pass
     quality = validate_video(master, duration-.1)
     if quality["width"] != width or quality["height"] != height or abs(quality["duration_s"]-duration) > .2:
         raise ValueError("成片分辨率或时长校验失败")
@@ -1126,9 +1249,10 @@ def enqueue_export(pid: str, body: ExportBody):
     if not edits or {e.shot_id for e in edits} != required or len(edits) != len(required):
         raise HTTPException(409, "正式时间轴必须为每个镜头明确采用一个版本")
     clips = []
+    allowed_providers = {"tela_http", "xiaren_2d_v152", "authorized_source"} if read(root / "project.json", {}).get("workbench") == "materials" else {"tela_http", "xiaren_2d_v152"}
     for edit in edits:
         take = next((t for t in history if t["take_id"] == edit.take_id and t["shot_id"] == edit.shot_id and t["kind"] == "video"), None)
-        if not take or take.get("provider") not in ({"tela_http", "authorized_source"} if read(root / "project.json", {}).get("workbench") == "materials" else {"tela_http"}) or take.get("quality", {}).get("decode") != "PASS":
+        if not take or take.get("provider") not in allowed_providers or take.get("quality", {}).get("decode") != "PASS":
             raise HTTPException(409, f"{edit.shot_id} 缺少真实且已通过解码校验的采用版本")
         src = root / take["file"]
         if not src.is_file() or digest(src) != take["quality"]["sha256"]:

@@ -1,13 +1,13 @@
-# StoryVision V15.1：本地 AI 导演与自媒体视频创作工作台
+# StoryVision V15.2：本地 AI 导演与自媒体视频创作工作台
 
-**[GitHub 仓库（GoLang-King/auto_vedio）](https://github.com/GoLang-King/auto_vedio)** · **[快速交接手册](HANDOVER.md)**
+**[GitHub 仓库（GoLang-King/auto_vedio）](https://github.com/GoLang-King/auto_vedio)** · **[快速交接手册](HANDOVER.md)** · **[三方画质对照图](docs/v15.2/v152_three_way_comparison.png)**
 
-StoryVision 面向普通创作者，提供三大独立工作台：**小说生成视频**、**素材生成视频**、**AI 自动剪辑**。打开 `http://127.0.0.1:8767` 即可完成「搜索/预览/下载素材 → 导演分镜 → 2D 搞笑动画 / 写实 CGI 短剧生成 → 情绪配音与喜剧音效 → 导出成片 → 送入抖音/小红书草稿箱（仅草稿，不自动发布）」。
+StoryVision 面向普通创作者，提供三大独立工作台：**小说生成视频**、**素材生成视频**、**AI 自动剪辑**。打开 `http://127.0.0.1:8767` 即可从空白项目完成「搜索/预览/下载抖音与 B 站参考素材 → 连续剧集角色绑定 → 状态化导演分镜 → 2D 搞笑动画 / 写实 CGI 短剧生成 → 单镜局部重生成 → ChatTTS 神经网络多情绪配音与喜剧拟音 → 导出 9:16 / 16:9 成片 → 送入抖音/小红书草稿箱（仅草稿，绝不自动发布）」。
 
 ### 3 步快速开始
 1. 启动工作台：`systemctl --user start storyvision-web.service`（或 `./run_demo.sh web`），浏览器访问 `http://127.0.0.1:8767`。
-2. 顶部下拉框选择导演大模型（默认 **OpenCode DeepSeek V4.1 Flash**，断网自动回退本地 **Qwen**）与画风路线（**二维动画·虾仁风** / **写实 CGI 喜剧·灭霸小浣熊风** / **真人电影** / **自然纪实**）。
-3. 左侧搜索并预览抖音/B 站/开放素材，勾选授权后下载采用；底部时间轴逐镜调整或一键导出 9:16 / 16:9 成片，并在「自媒体草稿箱」打包送入 AI ToEarn 草稿箱。
+2. 顶部选择导演大模型（默认 **Hybrid：本地 Qwen 视觉参考摘要 + OpenCode DeepSeek V4.1 Flash 喜剧分镜**，断网自动回退本地 **Qwen**）、画风路线（**二维动画·虾仁风** / **写实 CGI 喜剧·灭霸小浣熊风** / **真人电影** / **自然纪实**）及可选连续剧集 IP 档案。
+3. 左侧搜索并预览抖音/B 站/开放素材，勾选授权后下载采用；工作台生成后可在底部时间轴单镜局部重做、合成 `ChatTTS` 8 情绪中文对白（默认无慢歌 BGM），一键导出成片并投递抖音/小红书草稿箱（首次平台写入运行 `.venv/bin/python scripts/login_creator_drafts.py --platform douyin|xhs` 扫码授权）。
 
 ## 本机启动（已在本机实测）
 
