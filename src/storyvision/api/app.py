@@ -333,6 +333,13 @@ def materials_page() -> HTMLResponse:
     return _serve_v114_workbench_or_legacy("studio.html")
 
 
+@app.get("/studio", response_class=HTMLResponse)
+@app.get("/studio/{subpath:path}", response_class=HTMLResponse)
+def v16_studio_spa(subpath: str = "") -> HTMLResponse:
+    """V16 分页面工作台真实路由（支持刷新、深链接与浏览器前进后退）。"""
+    return _serve_v114_workbench_or_legacy("studio.html")
+
+
 @app.get("/legacy", response_class=HTMLResponse)
 @app.get("/legacy/materials", response_class=HTMLResponse)
 def legacy_studio_page() -> HTMLResponse:
@@ -792,6 +799,8 @@ from storyvision.api.workflows import router as workflow_router
 app.include_router(workflow_router)
 from storyvision.api.workbench_sound import router as workbench_sound_router
 app.include_router(workbench_sound_router)
+from storyvision.api.v16 import router as v16_router  # noqa: E402
+app.include_router(v16_router)
 
 _DIST_DIR = Path(os.environ.get("STORYVISION_FRONTEND_DIST", str(STATIC / "dist")))
 if (_DIST_DIR / "assets").is_dir():
