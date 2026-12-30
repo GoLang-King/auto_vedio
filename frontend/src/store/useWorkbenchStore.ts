@@ -66,7 +66,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(persist((set) => ({
   selectedFrame: 0,
   selectedShotId: "S01",
   promptTimeline: null,
-  statusBanner: "就绪 · StoryVision V15.1 自媒体与电影级 AI 视频工作台",
+  statusBanner: "就绪 · StoryVision V16.0 AI 导演与分页面影视制作工作台",
 
   setActiveWorkbench: (wb) => set(s => s.activeWorkbench === wb ? {} : ({workspaces: {...s.workspaces, [s.activeWorkbench]: snapshot(s)}, ...defaults, ...(s.workspaces[wb] || {}), activeWorkbench: wb})),
   toggleLeft: () => set((s) => ({ leftCollapsed: !s.leftCollapsed })),

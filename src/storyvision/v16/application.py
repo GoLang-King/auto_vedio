@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -277,6 +278,8 @@ class V16StudioApplication:
         register_builtin_sources(self.registry, self.vault)
         for tpl in _default_series_templates(self.root_dir):
             self.registry.register_series_default(tpl)
+        self.registry.load_extension_plugins(self.root_dir)
+        for tpl in self.registry.list_series_defaults().values():
             if not self._series_version_path(tpl.series_id, tpl.version).is_file():
                 self._save_series_version(tpl)
         self._register_shared_commands()
@@ -809,7 +812,9 @@ class V16StudioApplication:
             if ckey not in ep.approvals:
                 continue
             card = ep.approvals[ckey]
-            act = str(dec.get("decision") or "approved")
+            act = dec.get("decision")
+            if act not in ("approved", "rejected"):
+                raise ValueError("必须明确选择同意或拒绝")
             if "locked" in dec:
                 card.locked = bool(dec["locked"])
             if act == "approved":
@@ -1295,6 +1300,24 @@ class V16StudioApplication:
                     out_dir=shot_dir,
                     enable_native_audio_ref=enable_nat,
                 )
+            # Review the actual rendered frames against the same locked dry voice, not a second TTS.
+            if sh.dialogue:
+                start, end = int(rng["start_sample"]), int(rng["end_sample"])
+                audio = np.zeros((end - start, 2), dtype=np.float32)
+                for utterance in ep.clock.utterances:
+                    at = utterance.timeline_start_sample
+                    lo, hi = max(start, at), min(end, utterance.timeline_end_sample)
+                    if hi > lo:
+                        source = decode_audio_stereo_48k(Path(utterance.dry_wav_path))
+                        piece = source[lo-at:hi-at]
+                        audio[lo-start:lo-start+len(piece)] += piece
+                review_id = canonical_sha256({"video": res["artifact_sha256"], "audio": hashlib.sha256(audio.tobytes()).hexdigest()})[:16]
+                wav = shot_dir / f"review_{review_id}.wav"
+                review = wav.with_suffix(".mp4")
+                write_wav_48k(wav, audio, SR)
+                subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", res["artifact_path"], "-i", str(wav),
+                                "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", str(review)], check=True, timeout=90)
+                sh.trace["review_url"] = f"/api/v16/episodes/{episode_id}/media/{review.name}"
             # 写回完整 7 级溯源记录 (Section 01)
             sh.trace.update({
                 "3_validated_shot": sh.model_dump(exclude={"trace"}),

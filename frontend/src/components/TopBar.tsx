@@ -57,8 +57,14 @@ export const TopBar: React.FC<TopBarProps> = ({
           <Clapperboard className="w-4 h-4 text-studio-accent shrink-0" />
           <span>StoryVision</span>
           <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-studio-elevated border border-studio-border text-studio-amber">
-            V15.2
+            V16.0
           </span>
+          <a
+            href="/studio"
+            className="text-[11px] px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25"
+          >
+            V16 分页面工作室 →
+          </a>
         </div>
 
         <nav

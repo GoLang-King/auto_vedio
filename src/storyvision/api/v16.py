@@ -62,6 +62,11 @@ def _submit_job(kind: str, episode_id: str, fn, *args, **kwargs) -> dict[str, An
     def _run():
         try:
             res = fn(*args, **kwargs)
+            run = res.get("run") if isinstance(res, dict) else None
+            if isinstance(run, dict) and run.get("status") == "failed":
+                with _JOBS_LOCK:
+                    _JOBS[job_id].update(status="failed", result=res, error=redact_text(str(run.get("error_text") or "生产失败"))[:800], finished_at=time.time())
+                return
             with _JOBS_LOCK:
                 _JOBS[job_id].update(status="succeeded", result=res, finished_at=time.time())
         except Exception as exc:  # noqa: BLE001
@@ -235,6 +240,7 @@ class ApprovalBody(BaseModel):
     is_test_approval: bool = False
     expected_version: int | None = None
     auto_continue: bool = True
+    pilot_only: bool = False
 
 
 @router.post("/episodes/{episode_id}/approvals")
@@ -247,14 +253,18 @@ def decide(episode_id: str, body: ApprovalBody) -> dict[str, Any]:
     job = None
     if res["all_approved"] and body.auto_continue:
         # 一次确认后自动继续分镜与生产，不要求用户逐个环节手点
-        job = _submit_job("auto_pipeline", episode_id, _plan_and_run, episode_id)
+        job = _submit_job("auto_pipeline", episode_id, _plan_and_run, episode_id, body.pilot_only)
     return {**res, "auto_job": job}
 
 
-def _plan_and_run(episode_id: str) -> dict[str, Any]:
+def _plan_and_run(episode_id: str, pilot_only: bool = False) -> dict[str, Any]:
     app = get_app()
-    app.plan_causal_storyboard(episode_id)
-    out = app.run_episode_pipeline(episode_id, idempotency_key=f"auto:{episode_id}:{app.get_episode(episode_id).optimistic_version}")
+    ep = app.plan_causal_storyboard(episode_id)
+    speaking = next((s for s in ep.shots if s.dialogue and s.speaker_id in s.visible_characters), None)
+    if pilot_only and not speaking:
+        raise ValueError("未发现可见对白镜头，不能生成口型先导")
+    target = f"shot_render:{speaking.shot_id}" if pilot_only else ""
+    out = app.run_episode_pipeline(episode_id, target_node_id=target, idempotency_key=f"auto:{episode_id}:{ep.optimistic_version}:{target}")
     return {"run": out["run"]}
 
 
@@ -298,6 +308,48 @@ def edit(episode_id: str, body: EditBody) -> dict[str, Any]:
     except Exception as exc:
         raise _err(exc) from exc
     return _submit_job("edit", episode_id, lambda: {k: v for k, v in app.edit_shot_and_recompute_incrementally(episode_id, **body.model_dump()).items() if k != "episode"})
+
+
+class InsertPauseBody(BaseModel):
+    shot_id: str
+    after_char_index: int = Field(default=5, ge=1, le=60)
+    pause_ms: int = Field(default=500, ge=100, le=3000)
+    target_node_id: str = ""
+    expected_version: int | None = None
+
+
+@router.post("/episodes/{episode_id}/insert-pause")
+def insert_pause(episode_id: str, body: InsertPauseBody) -> dict[str, Any]:
+    """在一句对白指定字后插入精确静音（默认 500ms），增量重算该句干声、口形、该镜头与总装导出。"""
+    app = get_app()
+    try:
+        ep = app.get_episode(episode_id)
+        app._check_optimistic_version(ep, body.expected_version)  # noqa: SLF001
+        target = next((s for s in ep.shots if s.shot_id == body.shot_id), None)
+        if not target or not target.dialogue.strip():
+            raise ValueError(f"{body.shot_id} 无有效对白，不能插入句中停顿")
+        idx = min(max(1, body.after_char_index), max(1, len(target.dialogue) - 1))
+        ep.telemetry["rework_count"] = int(ep.telemetry.get("rework_count", 0)) + 1
+        app._save_episode(ep, bump_version=True)  # noqa: SLF001
+    except Exception as exc:
+        raise _err(exc) from exc
+
+    def _do():
+        before_sha = ep.master_video_sha256
+        out = app.run_episode_pipeline(
+            episode_id,
+            target_node_id=body.target_node_id,
+            insert_pause_map={body.shot_id: (idx, body.pause_ms)},
+        )
+        after_ep = app.get_episode(episode_id)
+        return {
+            "run": out["run"],
+            "pause_applied": {"shot_id": body.shot_id, "after_char_index": idx, "pause_ms": body.pause_ms},
+            "before_master_sha256": before_sha,
+            "after_master_sha256": after_ep.master_video_sha256,
+        }
+
+    return _submit_job("insert_pause", episode_id, _do)
 
 
 @router.get("/episodes/{episode_id}/dag")
@@ -515,6 +567,94 @@ def download_preview(dl_id: str):
     if not j or j["status"] != "completed" or not Path(j["file_path"]).is_file():
         raise HTTPException(404, "文件未就绪")
     return FileResponse(j["file_path"])
+
+
+@router.get("/preview-stream")
+def preview_stream(url: str, provider: str = "bilibili", stream_url: str = ""):
+    """为抖音 / B站 / YouTube / 开放库提供支持 HTTP Range 拖动播放的同源预览流（0 项目副作用，不写项目库）。"""
+    import hashlib as _hashlib
+
+    from storyvision.v16.sourcing_extraction import PROXY_URL, validate_external_url_safe
+
+    app = get_app()
+    if url.startswith("/api/"):
+        # 本机语义库路径直接返回对应文件
+        m = re.search(r"/vault/(va_[a-f0-9]+)/", url)
+        if m:
+            rec = app.vault.get(m.group(1))
+            if rec and Path(rec["file_path"]).is_file():
+                return FileResponse(rec["file_path"])
+        raise HTTPException(404, "本地预览源不存在")
+
+    cache_dir = app.data_dir / "preview_cache"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    key = _hashlib.sha256(f"{provider}:{url}".encode("utf-8")).hexdigest()[:16]
+    cached_mp4 = cache_dir / f"prev_{provider}_{key}.mp4"
+    if cached_mp4.is_file() and cached_mp4.stat().st_size > 1024:
+        return FileResponse(cached_mp4, media_type="video/mp4")
+
+    prov = (provider or "").lower()
+    try:
+        if prov == "douyin" or "douyin.com" in url:
+            from storyvision.adapters.crawlers import douyin
+            import urllib.request as _ureq
+
+            cands = [stream_url] if stream_url and stream_url.startswith("http") else []
+            if not cands:
+                resolved = douyin.resolve_url(url)
+                cands = list(resolved.get("stream_urls") or [])
+            last_err = ""
+            for cu in cands:
+                try:
+                    validate_external_url_safe(cu)
+                    opener = _ureq.build_opener(_ureq.ProxyHandler({}))
+                    req = _ureq.Request(cu, headers={"Referer": "https://www.douyin.com/", "User-Agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36"})
+                    tmp = cached_mp4.with_suffix(".part")
+                    with opener.open(req, timeout=25) as resp, tmp.open("wb") as fh:
+                        total = 0
+                        while total < 45 * 1024 * 1024:
+                            chunk = resp.read(256 * 1024)
+                            if not chunk:
+                                break
+                            fh.write(chunk)
+                            total += len(chunk)
+                    if tmp.is_file() and tmp.stat().st_size > 1024:
+                        tmp.replace(cached_mp4)
+                        return FileResponse(cached_mp4, media_type="video/mp4")
+                except Exception as e:
+                    last_err = str(e)
+            raise RuntimeError(f"抖音预览流拉取失败: {last_err}")
+
+        # B站 / YouTube / Internet Archive：用 yt-dlp 缓存轻量 ≤480p 预览片，使 HTML5 <video> 原生支持播放推进与进度条拖动！
+        import yt_dlp
+
+        validate_external_url_safe(url)
+        out_tmpl = str(cache_dir / f"prev_{provider}_{key}.%(ext)s")
+        fmt = "bv*[height<=480]+ba/b[height<=480]/b" if prov == "bilibili" else "best[height<=480][ext=mp4]/best[height<=480]/best"
+        ydl_opts: dict[str, Any] = {
+            "format": fmt,
+            "outtmpl": out_tmpl,
+            "merge_output_format": "mp4",
+            "quiet": True,
+            "no_warnings": True,
+            "socket_timeout": 20,
+            "max_filesize": 60 * 1024 * 1024,
+        }
+        if prov in {"youtube", "internet_archive_video"} and PROXY_URL:
+            ydl_opts["proxy"] = PROXY_URL
+        if prov == "bilibili":
+            ydl_opts["http_headers"] = {"Referer": "https://www.bilibili.com/"}
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            ydl.download([url])
+        matches = sorted(cache_dir.glob(f"prev_{provider}_{key}.*"), key=lambda p: p.stat().st_size, reverse=True)
+        matches = [m for m in matches if not m.name.endswith(".part")]
+        if not matches:
+            raise RuntimeError("未获取到可播放预览流")
+        if matches[0] != cached_mp4:
+            matches[0].replace(cached_mp4)
+        return FileResponse(cached_mp4, media_type="video/mp4")
+    except Exception as exc:
+        raise _err(exc) from exc
 
 
 class ExtractBody(BaseModel):

@@ -244,6 +244,26 @@ class StudioRegistry:
     def list_series_defaults(self) -> dict[str, SeriesTemplate]:
         return dict(self._series_defaults)
 
+    def load_extension_plugins(self, root_dir: Path) -> list[str]:
+        """自动发现并加载 `storyvision/v16/extensions/ext_*.py` 扩展模块（Section 06 零核心入侵注册机制）。"""
+        import importlib.util
+
+        ext_dir = Path(__file__).parent / "extensions"
+        loaded: list[str] = []
+        if not ext_dir.is_dir():
+            return loaded
+        for py_file in sorted(ext_dir.glob("ext_*.py")):
+            mod_name = f"storyvision.v16.extensions.{py_file.stem}"
+            spec = importlib.util.spec_from_file_location(mod_name, py_file)
+            if spec and spec.loader:
+                mod = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(mod)
+                reg_fn = getattr(mod, "register_v16_extension", None)
+                if callable(reg_fn):
+                    reg_fn(self, root_dir)
+                    loaded.append(py_file.stem)
+        return loaded
+
     def register_command(self, cmd: CommandSpec) -> None:
         self._commands[cmd.command_id] = cmd
 

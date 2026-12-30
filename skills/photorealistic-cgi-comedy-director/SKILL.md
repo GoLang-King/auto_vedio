@@ -1,20 +1,8 @@
 ---
 name: photorealistic-cgi-comedy-director
-description: 写实 CGI 反差喜剧导演 Skill（灭霸小浣熊类竖屏 9:16 短剧：前3秒强钩子、高反差日常场景、固定跨集 IP 资产、喜剧节奏音效、零慢歌配乐、防穿帮与真实情绪对白）。
+description: 已合并至 skills/photorealistic-cgi-comedy-production/SKILL.md（保留此兼容别名以消除配置分叉，请直接读取 photorealistic-cgi-comedy-production）。
 ---
 
-# Photorealistic CGI Comedy Director Skill
+# Deprecated Alias → `photorealistic-cgi-comedy-production`
 
-## 1. 核心创作铁律（灭霸小浣熊类反差喜剧）
-1. **前 3 秒必须抛出反差钩子**：宇宙级写实 CGI 角色 + 最接地气的中国市井日常（夜市烧烤摊、城管贴条、菜市场砍价、物业催缴电费）。
-2. **固定跨集 IP 资产**：同一角色在不同分镜与不同剧集中必须复用同一套锁定参考图（正面、3/4 侧颜、情绪表情）与固定中文声线。
-   - `C_THANOS`（紫霸大叔）：紫色皮肤、下巴标志性竖纹、强壮体格、金色战甲外搭市井围裙/大裤衩；低沉威严反差萌男声（`zh-CN-YunjianNeural`）。
-   - `C_RACCOON`（小浣熊阿贱）：灰褐色蓬松毛发、标志性黑色眼罩斑纹、橙色工装小背心、嘴欠机灵；轻快欠揍男声（`zh-CN-YunxiNeural`）。
-3. **禁止慢节奏抒情 BGM**：默认 `music_mood="none"`，使用真实环境音（炭火滋啦、夜市人声、风声）+ 精准喜剧节奏音效（`comedy_boing`、`comedy_rimshot`、`comedy_whoosh`、`comedy_boom`、`silence_beat`）。
-4. **镜头与表演**：每个镜头 3–5 秒，禁止空镜头堆砌；必须有明确动作因果、表情反差与包袱抖落。
-5. **9:16 竖屏安全构图**：主体居中偏上，底部 22% 留给大字高对比中文台词字幕，顶部 12% 避开抖音/小红书标题栏。
-
-## 2. 剧本三幕结构（20–40 秒）
-- **0–4s 钩子（Hook）**：高反差画面开场 + 一句反常识台词直接抓住注意力。
-- **4–18s 升级（Escalation）**：小浣熊不断拱火/拆台，紫霸从自信满满到逐渐破防，动作与微表情层层递进。
-- **18–30s 反转包袱（Punchline）**：意料之外又情理之中的市井反转，配合 0.3s 静默留白 + 喜剧音效收尾。
+为消除 V15.x 遗留的服装（金色战甲 vs 便装）与语音（Edge-TTS vs Qwen3-TTS/ChatTTS）配置分叉，所有写实 CGI 反差短剧导演与渲染规范已统一收敛至 `skills/photorealistic-cgi-comedy-production/SKILL.md` 及 `V16StudioApplication` 的 `thanos_raccoon_cgi_series` 版本化系列模板。

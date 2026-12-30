@@ -172,7 +172,12 @@ print(json.dumps(out_rows, ensure_ascii=False))
                 env["CUDA_VISIBLE_DEVICES"] = ""
         except Exception:
             env["CUDA_VISIBLE_DEVICES"] = ""
-        p = subprocess.run([str(v16_py), str(worker_py), str(req_json)], capture_output=True, text=True, env=env, check=True, timeout=420)
+        from contextlib import nullcontext
+        from storyvision.visual_quality.gpu_lock import acquire_gpu_lock
+        access = (nullcontext() if env.get("CUDA_VISIBLE_DEVICES") == "" else
+                  acquire_gpu_lock("v16-dialogue-tts", min_free_mib=2100, timeout_s=180))
+        with access:
+            p = subprocess.run([str(v16_py), str(worker_py), str(req_json)], capture_output=True, text=True, env=env, check=True, timeout=420)
         parsed = json.loads([ln for ln in p.stdout.splitlines() if ln.strip().startswith("[")][-1])
         final_rows = []
         for item, raw_res in zip(batch_payload, parsed):
@@ -268,7 +273,7 @@ print(json.dumps(out))
             "utf-8",
         )
         try:
-            env = dict(**__import__("os").environ, CUDA_VISIBLE_DEVICES="")
+            env = {**__import__("os").environ, "CUDA_VISIBLE_DEVICES": ""}
             p = subprocess.run([str(v16_py), str(worker_f), str(req_f)], capture_output=True, text=True, env=env, check=True, timeout=180)
             aligned_map = json.loads([ln for ln in p.stdout.splitlines() if ln.strip().startswith("{")][-1])
             method_used = "funasr_fa_zh"
