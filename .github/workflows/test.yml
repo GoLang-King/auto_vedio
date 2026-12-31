@@ -21,3 +21,14 @@ jobs:
         working-directory: frontend
       - run: bash deploy/install-face-models.sh
       - run: python -m pytest -q
+  retire-reviewed-branches:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop' && github.repository == 'GoLang-King/auto_vedio' && github.event.before == '3c128ec5bcc4390f548a0ddb9a250ff00bc8f8ba' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+      - run: bash deploy/prune-v16-merged.sh
