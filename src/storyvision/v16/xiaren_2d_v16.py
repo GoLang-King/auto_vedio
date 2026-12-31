@@ -400,7 +400,12 @@ def draw_dynamic_prop_insert(
     detail = str(main_prop.get("detail") or "").strip()
 
     money_matches = re.findall(r"(?:¥|￥)?\s*(\d+(?:\.\d{1,2})?)\s*(?:元|块)?", f"{balance_val} {bill_val} {shot_text_context}")
-    is_paper_slip = any(k in ctx for k in ("paper", "pickup", "取餐单", "取餐号", "纸质", "号码单", "小票", "传单", "字条")) and "手机支付" not in ctx
+    if any(k in p_kind for k in ("paper", "pickup", "slip", "receipt", "取餐单", "纸质", "小票")):
+        is_paper_slip = True
+    elif any(k in p_kind for k in ("phone", "pay", "手机")):
+        is_paper_slip = False
+    else:
+        is_paper_slip = any(k in ctx for k in ("paper", "pickup", "取餐单", "取餐号", "纸质", "号码单", "小票", "传单", "字条")) and "手机支付" not in ctx
 
     if is_paper_slip:
         # 纸质取餐单特写（暖木纹/桌面底色 + 锯齿撕边热敏纸单，0 手机元素！）
@@ -426,8 +431,13 @@ def draw_dynamic_prop_insert(
             f"应付合计：¥ {bill_val or (money_matches[0] if money_matches else '168.00')}",
             f"备注状态：{main_prop.get('status_text') or '未付款 · 凭此纸单现结'}",
         ]
-        for idx, bl in enumerate(body_lines):
-            d.text((sx0 + 68, sy0 + 340 + idx * 96), bl[:22], fill=(42, 42, 48), font=_font(34))
+        y_cur = sy0 + 340
+        for bl in body_lines:
+            chunks = [bl[i : i + 16] for i in range(0, len(bl), 16)] or [""]
+            for ch in chunks[:2]:
+                d.text((sx0 + 68, y_cur), ch, fill=(42, 42, 48), font=_font(32))
+                y_cur += 54
+            y_cur += 28
         # 红色印章框
         d.rounded_rectangle([sx1 - 310, sy1 - 230, sx1 - 68, sy1 - 90], radius=12, outline=(212, 44, 44), width=6)
         d.text((sx1 - 284, sy1 - 184), "纸单待结清", fill=(212, 44, 44), font=_font(36))
@@ -535,7 +545,8 @@ def render_xiaren_shot_frames_to_mp4(
 
     for k in range(n_frames):
         g_frame = f_start + k
-        g_sample = g_frame * spf + spf // 2
+        # 补偿 AAC 封装 priming (1024 samples ≈ 21ms) 与 FunASR 帧步长 (20ms) 的实测 +1 帧系统延迟
+        g_sample = (g_frame + 1) * spf + spf // 2
         local_prog = k / max(1, n_frames - 1)
         stype = shot.shot_type
 

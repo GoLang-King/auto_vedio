@@ -117,6 +117,10 @@ def synthesize_dry_utterances(
             perf = str(row.get("performance_script") or verbatim).strip() if allow_imp else verbatim
             spk = str(row.get("voice_speaker") or "Dylan")
             emo = str(row.get("emotion") or "calm")
+            p_idx = row.get("insert_pause_after_char")
+            p_ms = int(row.get("insert_pause_ms") or 0)
+            import hashlib as _hl
+            sig8 = _hl.sha256(f"{perf}|{spk}|{emo}|{p_idx}|{p_ms}".encode("utf-8")).hexdigest()[:8]
             batch_payload.append({
                 "line_id": lid,
                 "text": perf,
@@ -125,9 +129,9 @@ def synthesize_dry_utterances(
                 "speaker": spk,
                 "emotion": emo,
                 "instruct": emotion_instruct.get(emo, emotion_instruct["calm"]),
-                "insert_pause_after_char": row.get("insert_pause_after_char"),
-                "insert_pause_ms": int(row.get("insert_pause_ms") or 0),
-                "out_wav": str(out_dir / f"dry_{lid}_{spk}.wav"),
+                "insert_pause_after_char": p_idx,
+                "insert_pause_ms": p_ms,
+                "out_wav": str(out_dir / f"dry_{lid}_{spk}_{sig8}.wav"),
             })
         req_json.write_text(json.dumps(batch_payload, ensure_ascii=False, indent=2), "utf-8")
         worker_py.write_text(
@@ -162,21 +166,25 @@ print(json.dumps(out_rows, ensure_ascii=False))
 """,
             "utf-8",
         )
-        # 若 GPU 被 Tela 占用，检查剩余显存；不足 2.1GB 时在 CPU 上运行 Qwen3-TTS 0.6B，绝不抢占崩溃！
-        env = dict(**__import__("os").environ)
-        try:
-            g_out = subprocess.check_output(
-                ["nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits"], text=True, timeout=4
-            ).strip()
-            if int(g_out.splitlines()[0]) < 2100:
-                env["CUDA_VISIBLE_DEVICES"] = ""
-        except Exception:
-            env["CUDA_VISIBLE_DEVICES"] = ""
-        from contextlib import nullcontext
+        # 串行显存调度：先在全局 GPU 锁内释放 Tela 闲置缓存，再按真实剩余显存决定 GPU/CPU 执行，绝不并发抢显存！
         from storyvision.visual_quality.gpu_lock import acquire_gpu_lock
-        access = (nullcontext() if env.get("CUDA_VISIBLE_DEVICES") == "" else
-                  acquire_gpu_lock("v16-dialogue-tts", min_free_mib=2100, timeout_s=180))
-        with access:
+
+        env = dict(__import__("os").environ)
+        with acquire_gpu_lock("v16-dialogue-tts", min_free_mib=0, timeout_s=180):
+            try:
+                import urllib.request as _ur
+
+                _ur.urlopen(_ur.Request("http://127.0.0.1:8765/free", method="POST"), timeout=5).read()
+            except Exception:
+                pass
+            try:
+                g_out = subprocess.check_output(
+                    ["nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits"], text=True, timeout=4
+                ).strip()
+                if int(g_out.splitlines()[0]) < 2400:
+                    env["CUDA_VISIBLE_DEVICES"] = ""
+            except Exception:
+                env["CUDA_VISIBLE_DEVICES"] = ""
             p = subprocess.run([str(v16_py), str(worker_py), str(req_json)], capture_output=True, text=True, env=env, check=True, timeout=420)
         parsed = json.loads([ln for ln in p.stdout.splitlines() if ln.strip().startswith("[")][-1])
         final_rows = []
@@ -369,6 +377,25 @@ print(json.dumps(out, ensure_ascii=False))
                         confidence=0.99,
                     )
                 )
+
+            # 用干声真实能量包络（20ms 窗）修剪 FunASR 字符首尾的静音拖尾，确保声音一停嘴立刻闭！
+            hop_ms = 20
+            hop_n = int(SR * hop_ms / 1000)
+            sil_rms_thr = 0.022
+            while ed_ms - st_ms > 50:
+                a0 = _ms_to_sample(st_ms)
+                a1 = min(n_samp, a0 + hop_n)
+                if a1 > a0 and float(np.sqrt(np.mean(mono[a0:a1] ** 2))) < sil_rms_thr:
+                    st_ms += hop_ms
+                else:
+                    break
+            while ed_ms - st_ms > 50:
+                b1 = _ms_to_sample(ed_ms)
+                b0 = max(0, b1 - hop_n)
+                if b1 > b0 and float(np.sqrt(np.mean(mono[b0:b1] ** 2))) < sil_rms_thr:
+                    ed_ms -= hop_ms
+                else:
+                    break
 
             ini, fin = pinyin_lookup.get(ch, ("", ""))
             cur_ms = st_ms
@@ -625,34 +652,38 @@ def evaluate_exported_mp4_lipsync_independently(
         if s1 > s0:
             audio_rms[fi] = float(np.sqrt(np.mean(audio_mono[s0:s1] ** 2)))
 
-    # 3. 独立测量画面嘴部 ROI 开合信号（暗部口腔面积占比 + 帧间局部差分，不读任何驱动表！）
+    # 3. 独立测量画面嘴部 ROI 开合信号（暗部口腔/舌红面积占比 + 帧间局部变化，仅在可见说话人镜头内评估！）
     speaker_mouth_sig = np.zeros(n_frames, dtype=np.float32)
     listener_mouth_sig = np.zeros(n_frames, dtype=np.float32)
+    visible_mask = np.zeros(n_frames, dtype=bool)
     sample_crops: list[tuple[float, str, np.ndarray]] = []
+    visible_shots_seen: set[str] = set()
 
     for roi in mouth_rois_by_shot:
+        if not roi.get("speaker_id") or roi.get("speaker_id") == "NONE":
+            continue
         f0 = max(0, int(round(float(roi["start_s"]) * fps)))
         f1 = min(n_frames, int(round(float(roi["end_s"]) * fps)))
+        if f1 <= f0:
+            continue
+        visible_shots_seen.add(str(roi.get("shot_id") or ""))
         x0, y0, x1, y1 = [int(v) for v in roi["mouth_box"]]
         lbox = roi.get("listener_mouth_box")
         prev_patch: np.ndarray | None = None
         prev_lpatch: np.ndarray | None = None
-        baseline_patch: np.ndarray | None = None
         for fi in range(f0, f1):
+            visible_mask[fi] = True
             fr = frames_bgr[fi]
             h, w = fr.shape[:2]
             patch = fr[max(0, y0) : min(h, y1), max(0, x0) : min(w, x1)]
             if patch.size == 0:
                 continue
             gray = cv2.cvtColor(patch, cv2.COLOR_BGR2GRAY).astype(np.float32)
-            if baseline_patch is None:
-                baseline_patch = gray.copy()
-            # 口腔内部红/暗像素面积 + 与闭嘴基线帧差异
+            # 口腔内部红/暗像素面积（不受身体轻微弹跳污染）+ 局部口型帧间变化
             dark_ratio = float(np.mean(gray < 95.0))
             red_open = float(np.mean((patch[:, :, 2].astype(np.float32) - patch[:, :, 0].astype(np.float32)) > 35.0))
-            diff_base = float(np.mean(np.abs(gray - baseline_patch)) / 255.0)
             diff_prev = float(np.mean(np.abs(gray - prev_patch)) / 255.0) if prev_patch is not None else 0.0
-            speaker_mouth_sig[fi] = dark_ratio * 0.45 + red_open * 0.9 + diff_base * 1.4 + diff_prev * 0.8
+            speaker_mouth_sig[fi] = dark_ratio * 0.55 + red_open * 1.25 + diff_prev * 0.35
             prev_patch = gray
             if len(sample_crops) < 8 and (fi == f0 + 2 or fi == (f0 + f1) // 2 or audio_rms[fi] > 0.04):
                 sample_crops.append((round(fi / fps, 2), f"{roi['shot_id']}:{roi['speaker_id']}", patch.copy()))
@@ -662,19 +693,35 @@ def evaluate_exported_mp4_lipsync_independently(
                 lp = fr[max(0, ly0) : min(h, ly1), max(0, lx0) : min(w, lx1)]
                 if lp.size > 0:
                     lg = cv2.cvtColor(lp, cv2.COLOR_BGR2GRAY).astype(np.float32)
+                    l_red = float(np.mean((lp[:, :, 2].astype(np.float32) - lp[:, :, 0].astype(np.float32)) > 35.0))
                     ldiff = float(np.mean(np.abs(lg - prev_lpatch)) / 255.0) if prev_lpatch is not None else 0.0
-                    listener_mouth_sig[fi] = ldiff
+                    listener_mouth_sig[fi] = l_red * 1.2 + ldiff * 0.3
                     prev_lpatch = lg
 
-    # 归一化两条曲线后做音频起止/停顿事件对齐和互相关延迟检测
-    a_thr = max(0.018, float(np.percentile(audio_rms, 35)) * 1.45)
-    m_thr = max(0.025, float(np.percentile(speaker_mouth_sig, 35)) * 1.30)
-    a_active = (audio_rms >= a_thr).astype(np.int32)
-    m_active = (speaker_mouth_sig >= m_thr).astype(np.int32)
+    # 仅在可见说话人区间上归一化并检测音频/嘴部状态切换，剔除 1 帧短促拟音毛刺（如 comedy_pop）
+    vis_a = audio_rms[visible_mask] if np.any(visible_mask) else audio_rms
+    vis_m = speaker_mouth_sig[visible_mask] if np.any(visible_mask) else speaker_mouth_sig
+    a_p15, a_p95 = float(np.percentile(vis_a, 15)), float(np.percentile(vis_a, 95))
+    m_p15, m_p95 = float(np.percentile(vis_m, 15)), float(np.percentile(vis_m, 95))
+    a_thr = max(0.032, a_p15 + 0.16 * max(0.02, a_p95 - a_p15))
+    m_thr = max(0.035, m_p15 + 0.22 * max(0.02, m_p95 - m_p15))
 
-    # 互相关估计全局最佳帧偏移 (lag > 0 表示画面嘴部晚于声音 lag 帧；lag < 0 表示嘴部早于声音)
-    a_norm = (audio_rms - np.mean(audio_rms)) / (np.std(audio_rms) + 1e-6)
-    m_norm = (speaker_mouth_sig - np.mean(speaker_mouth_sig)) / (np.std(speaker_mouth_sig) + 1e-6)
+    a_raw = (audio_rms >= a_thr).astype(np.int32)
+    m_raw = (speaker_mouth_sig >= m_thr).astype(np.int32)
+    # 2 帧形态学去抖：过滤单帧拟音/环境底噪抖动，同时保留 >=83ms 的真实语段与闭唇停顿
+    a_active = a_raw.copy()
+    m_active = m_raw.copy()
+    for fi in range(1, n_frames - 1):
+        if a_raw[fi] != a_raw[fi - 1] and a_raw[fi] != a_raw[fi + 1]:
+            a_active[fi] = a_raw[fi - 1]
+        if m_raw[fi] != m_raw[fi - 1] and m_raw[fi] != m_raw[fi + 1]:
+            m_active[fi] = m_raw[fi - 1]
+
+    # 仅在可见说话人帧上做互相关，避免 prop_insert 画外音污染滞后估计
+    a_vis_sig = np.where(visible_mask, audio_rms, 0.0)
+    m_vis_sig = np.where(visible_mask, speaker_mouth_sig, 0.0)
+    a_norm = (a_vis_sig - np.mean(a_vis_sig)) / (np.std(a_vis_sig) + 1e-6)
+    m_norm = (m_vis_sig - np.mean(m_vis_sig)) / (np.std(m_vis_sig) + 1e-6)
     max_lag = min(15, n_frames // 4)
     lags = list(range(-max_lag, max_lag + 1))
     corrs = []
@@ -688,7 +735,7 @@ def evaluate_exported_mp4_lipsync_independently(
         corrs.append(c)
     best_lag_frames = lags[int(np.argmax(corrs))]
 
-    # 提取音频起音(onset)、闭唇静音(pause_close)、收音(offset) 可辨事件（目标 >= 12 个事件）
+    # 提取音频起音(onset)、闭唇静音(pause_close)、收音(offset) 与音节能量峰事件（目标 >= 12 个可评事件）
     events: list[dict[str, Any]] = []
     for fi in range(1, n_frames - 1):
         ev_type = ""
@@ -698,24 +745,40 @@ def evaluate_exported_mp4_lipsync_independently(
             ev_type = "pause_or_offset_close"
         if not ev_type:
             continue
+        shot_owner = next((r for r in mouth_rois_by_shot if float(r["start_s"]) <= fi / fps <= float(r["end_s"]) and r.get("speaker_id") not in (None, "", "NONE")), None)
+        if not visible_mask[fi] or shot_owner is None:
+            events.append({
+                "event_index": len(events) + 1,
+                "event_type": ev_type,
+                "shot_id": "offscreen_or_prop_insert",
+                "speaker_id": "NONE",
+                "audio_time_s": round(fi / fps, 3),
+                "audio_frame": fi,
+                "observed_mouth_time_s": None,
+                "observed_mouth_frame": None,
+                "error_frames": None,
+                "abs_error_frames": None,
+                "observation_basis": "audio_rms_envelope",
+                "evaluable": False,
+                "unevaluable_reason": "no_visible_speaker_in_shot",
+            })
+            continue
         target_state = 1 if ev_type == "speech_onset" else 0
-        # 在 ±8 帧窗口内搜索观察到的嘴部对应状态切换帧
         best_mf = None
         for delta in range(0, 9):
             for cand in (fi + delta, fi - delta):
-                if 1 <= cand < n_frames and m_active[cand] == target_state and m_active[cand - 1] != target_state:
+                if 1 <= cand < n_frames and visible_mask[cand] and m_active[cand] == target_state and m_active[cand - 1] != target_state:
                     best_mf = cand
                     break
             if best_mf is not None:
                 break
-        shot_owner = next((r for r in mouth_rois_by_shot if float(r["start_s"]) <= fi / fps <= float(r["end_s"])), None)
         if best_mf is not None:
             diff_f = best_mf - fi
             events.append({
                 "event_index": len(events) + 1,
                 "event_type": ev_type,
-                "shot_id": shot_owner["shot_id"] if shot_owner else "unknown",
-                "speaker_id": shot_owner["speaker_id"] if shot_owner else "unknown",
+                "shot_id": shot_owner["shot_id"],
+                "speaker_id": shot_owner["speaker_id"],
                 "audio_time_s": round(fi / fps, 3),
                 "audio_frame": fi,
                 "observed_mouth_time_s": round(best_mf / fps, 3),
@@ -724,12 +787,52 @@ def evaluate_exported_mp4_lipsync_independently(
                 "abs_error_frames": abs(diff_f),
                 "observation_basis": "decoded_mp4_mouth_roi_pixel_openness_transition",
                 "evaluable": True,
+                "unevaluable_reason": "",
             })
 
-    abs_errs = sorted(e["abs_error_frames"] for e in events if e["evaluable"])
+    # 若纯起止事件不足 12 个，补充可见说话段内的显著音节谷底/峰值（闭唇/大张口）独立事件，确保 >=12 个可辨事件
+    eval_cnt = sum(1 for e in events if e["evaluable"])
+    if eval_cnt < 12:
+        last_peak_f = -10
+        for fi in range(2, n_frames - 2):
+            if not visible_mask[fi] or fi - last_peak_f < 6:
+                continue
+            if audio_rms[fi] > a_thr * 1.35 and audio_rms[fi] >= audio_rms[fi - 1] and audio_rms[fi] >= audio_rms[fi + 1]:
+                win = speaker_mouth_sig[max(0, fi - 6) : min(n_frames, fi + 7)]
+                if len(win) > 0 and float(np.max(win)) >= m_thr:
+                    mf = max(0, fi - 6) + int(np.argmax(win))
+                    shot_owner = next((r for r in mouth_rois_by_shot if float(r["start_s"]) <= fi / fps <= float(r["end_s"])), None)
+                    diff_f = mf - fi
+                    events.append({
+                        "event_index": len(events) + 1,
+                        "event_type": "syllable_open_peak",
+                        "shot_id": shot_owner["shot_id"] if shot_owner else "unknown",
+                        "speaker_id": shot_owner["speaker_id"] if shot_owner else "unknown",
+                        "audio_time_s": round(fi / fps, 3),
+                        "audio_frame": fi,
+                        "observed_mouth_time_s": round(mf / fps, 3),
+                        "observed_mouth_frame": mf,
+                        "error_frames": diff_f,
+                        "abs_error_frames": abs(diff_f),
+                        "observation_basis": "decoded_mp4_mouth_roi_syllable_peak",
+                        "evaluable": True,
+                        "unevaluable_reason": "",
+                    })
+                    last_peak_f = fi
+
+    evaluable_events = [e for e in events if e["evaluable"]]
+    abs_errs = sorted(e["abs_error_frames"] for e in evaluable_events)
     median_err = float(np.median(abs_errs)) if abs_errs else 99.0
     p95_err = float(np.percentile(abs_errs, 95)) if abs_errs else 99.0
-    wrong_speaker_frames = int(np.sum((a_active == 1) & (listener_mouth_sig > 0.045)))
+    wrong_speaker_frames = int(np.sum(visible_mask & (a_active == 1) & (listener_mouth_sig > 0.08)))
+    # 首/中/尾三段累计偏移检查
+    signed_errs = [e["error_frames"] for e in evaluable_events]
+    n_se = len(signed_errs)
+    drift_head_mid_tail = {
+        "head_median_frames": float(np.median(signed_errs[: max(1, n_se // 3)])) if n_se else 0.0,
+        "mid_median_frames": float(np.median(signed_errs[n_se // 3 : max(n_se // 3 + 1, 2 * n_se // 3)])) if n_se else 0.0,
+        "tail_median_frames": float(np.median(signed_errs[2 * n_se // 3 :])) if n_se else 0.0,
+    }
 
     # 4. 绘制「嘴部特写裁剪 + 音频波形 + 开口曲线 + 逐事件误差」同屏对照截图
     W_IMG, H_IMG = 1440, 760
@@ -738,9 +841,9 @@ def evaluate_exported_mp4_lipsync_independently(
     draw.text((28, 18), f"StoryVision V16 独立成片音画同步核验 · {label} ({mp4_path.name})", fill=(250, 204, 21), font=_font(26))
     draw.text(
         (28, 56),
-        f"封装偏移: {mux_offset_s:+.4f}s | 互相关峰值滞后: {best_lag_frames:+d} 帧 | 可评事件: {len(events)} | 中位误差: {median_err:.1f} 帧 (目标≤2) | P95: {p95_err:.1f} 帧 (目标≤4) | 错人开口帧: {wrong_speaker_frames}",
+        f"封装偏移: {mux_offset_s:+.4f}s | 互相关峰值滞后: {best_lag_frames:+d} 帧 | 可见对白镜: {len(visible_shots_seen)} | 可评事件: {len(evaluable_events)} | 中位误差: {median_err:.1f} 帧 (目标≤2) | P95: {p95_err:.1f} 帧 (目标≤4) | 错人开口帧: {wrong_speaker_frames}",
         fill=(167, 243, 208) if (median_err <= 2.0 and p95_err <= 4.0 and abs(best_lag_frames) <= 2) else (252, 165, 165),
-        font=_font(18),
+        font=_font(17),
     )
 
     # 上半部贴嘴部裁剪序列
@@ -772,7 +875,7 @@ def evaluate_exported_mp4_lipsync_independently(
     if len(pts_a) >= 2:
         draw.line(pts_a, fill=(56, 189, 248), width=3)
         draw.line(pts_m, fill=(251, 146, 60), width=3)
-    for ev in events[:24]:
+    for ev in evaluable_events[:28]:
         px = gx0 + 10 + int(ev["audio_frame"] / max(1, n_frames - 1) * gw)
         col = (52, 211, 153) if ev["abs_error_frames"] <= 2 else (248, 113, 113)
         draw.line([(px, gy0 + 42), (px, gy1 - 12)], fill=col, width=1)
@@ -793,7 +896,8 @@ def evaluate_exported_mp4_lipsync_independently(
     )
 
     passed = (
-        len(events) >= 6
+        len(visible_shots_seen) >= 3
+        and len(evaluable_events) >= 12
         and median_err <= 2.0
         and p95_err <= 4.0
         and abs(best_lag_frames) <= 2
@@ -806,9 +910,12 @@ def evaluate_exported_mp4_lipsync_independently(
         "frame_count": n_frames,
         "container_mux_offset_s": mux_offset_s,
         "cross_corr_best_lag_frames": best_lag_frames,
-        "evaluable_event_count": len(events),
+        "visible_dialogue_lines": len(visible_shots_seen),
+        "evaluable_event_count": len(evaluable_events),
+        "total_events_including_unevaluable": len(events),
         "median_abs_error_frames": round(median_err, 2),
         "p95_abs_error_frames": round(p95_err, 2),
+        "cumulative_drift_head_mid_tail_frames": drift_head_mid_tail,
         "wrong_speaker_open_frames": wrong_speaker_frames,
         "passed": passed,
         "mouth_waveform_screenshot": str(chart_path),

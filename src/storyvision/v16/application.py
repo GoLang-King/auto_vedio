@@ -885,23 +885,36 @@ class V16StudioApplication:
 2. 禁止只写「承接上一镜」充数；每刀必须写清 prev_action、viewer_must_see_now、next_new_info。
 3. 至少包含 1 个双人同框、1 个正反打 (over_shoulder)、1 个道具特写或近景、1 个无台词反应停顿镜 (reaction_pause)，至少 3 句不同角色交替可见对白。"""
 
-        user_msg = f"系列：{series.title_zh}\n场景：{ep.scene_key}\n故事原文：{ep.story_text}"
-        raw_text, llm_meta = call_director_llm(
-            sys_prompt,
-            user_msg,
-            temperature=0.45,
-            max_tokens=4096,
-            timeout_s=90.0,
-            json_mode=True,
-        )
-        s_idx, e_idx = raw_text.find("{"), raw_text.rfind("}")
-        if s_idx == -1 or e_idx <= s_idx:
-            raise ValueError("导演未返回有效 JSON")
-        cleaned = re.sub(r",\s*([}\]])", r"\1", raw_text[s_idx : e_idx + 1])
-        parsed = json.loads(cleaned)
+        user_msg = f"系列：{series.title_zh}\n场景：{ep.scene_key}\n故事原文：{ep.story_text}\n请直接输出紧凑完整的单个 JSON 对象（不要冗余思考），共 6 镜。"
+        parsed = None
+        last_err = ""
+        llm_meta: dict[str, Any] = {}
+        for attempt, max_tok in enumerate((8192, 8192)):
+            raw_text, llm_meta = call_director_llm(
+                sys_prompt,
+                user_msg,
+                temperature=0.35 if attempt == 0 else 0.2,
+                max_tokens=max_tok,
+                timeout_s=110.0,
+                json_mode=True,
+                profile_override="local_qwen" if attempt == 1 else None,
+            )
+            s_idx, e_idx = raw_text.find("{"), raw_text.rfind("}")
+            if s_idx != -1 and e_idx > s_idx:
+                cleaned = re.sub(r",\s*([}\]])", r"\1", raw_text[s_idx : e_idx + 1])
+                try:
+                    cand = json.loads(cleaned)
+                    if len(cand.get("shots") or []) >= 4:
+                        parsed = cand
+                        break
+                    last_err = "导演分镜少于 4 镜"
+                except Exception as exc:  # noqa: BLE001
+                    last_err = f"JSON 解析失败: {exc}"
+            else:
+                last_err = f"导演未返回完整 JSON (len={len(raw_text)})"
+        if not parsed:
+            raise ValueError(last_err or "导演未返回有效 JSON")
         raw_shots = parsed.get("shots") or []
-        if len(raw_shots) < 4:
-            raise ValueError("导演分镜少于 4 镜，未达短剧叙事要求")
 
         # 严格校验（绝不靠固定 [-0.6,+0.4] 伪造节奏，绝不把未知说话人按奇偶轮流兜底！）
         validated: list[ShotCausalSpec] = []

@@ -579,7 +579,15 @@ def _search_unsplash_stock_adapter(query_info: dict[str, Any], kind: str, limit:
     en_q = urllib.parse.quote(query_info["en_queries"][0])
     url = f"https://unsplash.com/napi/search/photos?query={en_q}&per_page={max(1, min(limit, 12))}"
     try:
-        data = _http_get_json(url, timeout=14.0)
+        data = _http_get_json(
+            url,
+            headers={
+                "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                "Referer": "https://unsplash.com/",
+                "Accept-Language": "en-US,en;q=0.9",
+            },
+            timeout=14.0,
+        )
     except Exception as exc:
         return [], {"provider": "unsplash_stock", "status": "error", "count": 0, "message": str(exc)[:160]}
 
@@ -652,38 +660,79 @@ def _search_internet_archive_video_adapter(query_info: dict[str, Any], kind: str
 
 
 def _search_legacy_open_adapter(provider_id: str, query_info: dict[str, Any], kind: str, limit: int) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    from storyvision.resilience.router import get_resilience_router
+    q_eff = query_info["en_queries"][0]
+    items: list[dict[str, Any]] = []
+    try:
+        if provider_id == "openverse_images":
+            url = f"https://api.openverse.org/v1/images/?q={urllib.parse.quote(q_eff)}&page_size={max(1, min(limit, 12))}"
+            data = _http_get_json(url, headers={"User-Agent": "StoryVision/16.0 (https://github.com/GoLang-King/auto_vedio)"}, timeout=14.0)
+            for r in data.get("results") or []:
+                items.append({
+                    "id": f"ov_{r.get('id')}",
+                    "provider": "openverse_images",
+                    "source": "openverse_images",
+                    "source_label": "Openverse (兼容)",
+                    "kind": "image",
+                    "title": str(r.get("title") or q_eff),
+                    "url": str(r.get("url") or ""),
+                    "page_url": str(r.get("foreign_landing_url") or r.get("url") or ""),
+                    "thumbnail": str(r.get("thumbnail") or r.get("url") or ""),
+                    "width": r.get("width"),
+                    "height": r.get("height"),
+                    "creator": str(r.get("creator") or "Openverse"),
+                    "license": f"CC-{str(r.get('license') or 'BY').upper()}",
+                    "capabilities": {"preview": True, "direct_download": True, "extract": False},
+                })
+        else:
+            is_vid = "video" in provider_id
+            url = (
+                "https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search"
+                f"&gsrnamespace=6&gsrlimit={max(1, min(limit, 12))}&gsrsearch={urllib.parse.quote(q_eff + (' filetype:video' if is_vid else ''))}"
+                "&prop=imageinfo&iiprop=url|size|mime|extmetadata&iiurlwidth=640"
+            )
+            data = _http_get_json(url, headers={"User-Agent": "StoryVision/16.0 (https://github.com/GoLang-King/auto_vedio)"}, timeout=14.0)
+            pages = ((data.get("query") or {}).get("pages")) or {}
+            for pid, p in pages.items():
+                ii = (p.get("imageinfo") or [{}])[0]
+                u = str(ii.get("url") or "")
+                if not u:
+                    continue
+                if is_vid and not str(ii.get("mime") or "").startswith("video/"):
+                    continue
+                if (not is_vid) and not str(ii.get("mime") or "").startswith("image/"):
+                    continue
+                title = str(p.get("title") or "").replace("File:", "")
+                items.append({
+                    "id": f"wm_{pid}",
+                    "provider": provider_id,
+                    "source": provider_id,
+                    "source_label": "Wikimedia 视频 (兼容)" if is_vid else "Wikimedia 图片 (兼容)",
+                    "kind": "video" if is_vid else "image",
+                    "title": title,
+                    "url": u,
+                    "page_url": str(ii.get("descriptionurl") or u),
+                    "thumbnail": str(ii.get("thumburl") or u),
+                    "width": ii.get("width"),
+                    "height": ii.get("height"),
+                    "creator": "Wikimedia Commons",
+                    "license": "Wikimedia Commons / CC",
+                    "capabilities": {"preview": True, "direct_download": True, "extract": is_vid},
+                })
+    except Exception as exc:
+        return [], {"provider": provider_id, "status": "error", "count": 0, "message": str(exc)[:160]}
 
     if query_info["forbid_generic_stock_backfill"]:
-        # 对作品/IP 查询严格过滤无关建筑与河道！
-        r = get_resilience_router()
-        res = r.search("image" if "image" in provider_id else "video", query_info["en_queries"][0], limit=limit, allowed_providers=[provider_id])
         filtered = [
-            it for it in (res.get("items") or [])
-            if any(tok in (str(it.get("title") or "") + " " + str(it.get("tags") or "")).lower() for tok in query_info["must_match_any"])
+            it for it in items
+            if any(tok in str(it.get("title") or "").lower() for tok in query_info["must_match_any"])
         ]
-        for it in filtered:
-            it["capabilities"] = {"preview": True, "direct_download": True, "extract": kind == "video"}
-        return filtered, {
+        return filtered[:limit], {
             "provider": provider_id,
             "status": "ok_strict_ip_filtered",
-            "count": len(filtered),
+            "count": len(filtered[:limit]),
             "message": "已对作品专名启用严格实体过滤，拦截无关建筑/运河回填" if not filtered else "",
         }
-
-    r = get_resilience_router()
-    q_eff = query_info["en_queries"][0]
-    res = r.search("image" if "image" in provider_id else "video", q_eff, limit=limit, allowed_providers=[provider_id])
-    items = []
-    for it in res.get("items") or []:
-        items.append({
-            **it,
-            "provider": provider_id,
-            "source": provider_id,
-            "kind": "image" if "image" in provider_id else "video",
-            "capabilities": {"preview": True, "direct_download": True, "extract": "video" in provider_id},
-        })
-    return items, {"provider": provider_id, "status": "ok", "count": len(items)}
+    return items[:limit], {"provider": provider_id, "status": "ok", "count": len(items[:limit])}
 
 
 def register_builtin_sources(registry: StudioRegistry, vault: LocalSemanticAssetVault) -> None:

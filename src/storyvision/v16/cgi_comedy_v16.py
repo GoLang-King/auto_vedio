@@ -206,7 +206,8 @@ def _apply_viseme_gated_jaw_articulation_with_fur_guard(
     edited: list[np.ndarray] = []
     for k, fr in enumerate(resampled):
         out_f = fr.copy()
-        g_sample = (f_start + k) * spf + spf // 2
+        # 补偿 AAC 封装 priming + FunASR 帧步长的实测 +1 帧系统延迟
+        g_sample = (f_start + k + 1) * spf + spf // 2
         viseme, openness = lookup_actor_viseme_at_sample(clock, shot.speaker_id, g_sample)
         patch = out_f[y0:y1, x0:x1].astype(np.float32)
 
