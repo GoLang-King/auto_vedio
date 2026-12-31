@@ -28,3 +28,29 @@ def test_real_preview(tmp_path):
                     '-c:v','ffv1', str(src)], check=True)
     encode_preview(src, dst)
     assert dst.read_bytes().index(b'moov') < dst.read_bytes().index(b'mdat')
+
+
+def test_visual_request_contains_approved_pixels(tmp_path, monkeypatch):
+    from PIL import Image
+    from storyvision.core.director import vision_stage
+    image = tmp_path / "subject.png"
+    Image.new("RGB", (160, 120), "green").save(image)
+    def record(endpoint, model, messages, **kwargs):
+        assert "127.0.0.1" in endpoint
+        assert messages[0]["content"][-1]["image_url"]["url"].startswith("data:image/jpeg;base64,")
+        return "green", {"model": model}
+    monkeypatch.setattr(vision_stage, "_http_post_chat", record)
+    assert vision_stage.examine([("makeup", image)], "scene")[1]["image_count"] == 1
+
+
+def test_no_director_fallback(monkeypatch):
+    from storyvision.core.director import opencode_director as director
+    monkeypatch.setattr(director, "_load_opencode_api_key", lambda: "")
+    with pytest.raises(RuntimeError, match="key_not_configured"):
+        director.call_director_llm("system","user")
+
+
+def test_bad_portrait_rejected():
+    from storyvision.visual_quality.person_clips import read_portrait
+    with pytest.raises(ValueError):
+        read_portrait("!")

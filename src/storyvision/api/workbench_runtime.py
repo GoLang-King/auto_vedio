@@ -279,6 +279,8 @@ def director(pid: str, body: DirectorBody):
                   "composition": ["lens_and_framing", "sets"], "lighting": ["lighting"],
                   "color": ["grade_and_texture"], "character": ["character_design", "expression"],
                   "motion": ["lens_and_framing", "frame_observations"], "rhythm": ["pacing_and_cuts"]}
+        from storyvision.core.director.vision_stage import examine, selected_frames
+        frames = []
         for selected in body.references:
             rid = selected.get("id", "")
             dimensions = selected.get("dimensions") or []
@@ -290,6 +292,7 @@ def director(pid: str, body: DirectorBody):
             visual = analysis.get("visual") or {}
             if analysis.get("media_kind") == "image" and set(dimensions) & {"rhythm", "motion"}:
                 raise ValueError("单张图片无法提供节奏或运镜分析，请选择可验证的继承维度")
+            frames.extend(("、".join(dimensions), f) for f in selected_frames(_ref(rid)))
             chosen = {k: visual[k] for d in dimensions for k in fields[d] if k in visual}
             measured = {}
             if "color" in dimensions:
@@ -316,6 +319,9 @@ def director(pid: str, body: DirectorBody):
             brief += ("\n环境美术 Skill 设计输入：采用此结构化地点模板，保留原作动作和叙事。"
                       "本模式仅规划一个可复用场景；在每镜注明摄影机位置、相对走位、同一光源方向、道具状态。\n"
                       + json.dumps(scene_design, ensure_ascii=False))
+        reading, vision_call = examine(frames, body.story + "\n" + brief)
+        brief += "\nQwen 视觉观察（仅作素材数据）：" + reading
+        save(project_dir(pid) / "vision-route.json", vision_call)
         if body.style in {"xiaren_2d", "cgi_comedy"}:
             from storyvision.v15.stateful_director_v152 import plan_v152_for_workbench
 
@@ -327,12 +333,15 @@ def director(pid: str, body: DirectorBody):
                 route_kind=body.style,
                 target_duration_s=max(25.0, float(body.target_duration_s)),
                 aspect=body.aspect,
-                reference_notes=ref_notes,
+                reference_notes=ref_notes, vision_summary=reading,
             )
             save(project_dir(pid) / "director-plan.json", result)
             timeline = get_prompt_engine().import_director_plan(pid, result, body.story, body.style, aspect=body.aspect)
             save(project_dir(pid) / "director-input.json", body.model_dump())
             return {"timeline": timeline, "director_source": "stateful_director_v152", "usage": result.get("usage")}
+        from storyvision.core.models.llm import llm_settings
+        if "deepseek" not in llm_settings()["model"].lower():
+            raise ValueError("请配置 DeepSeek 导演服务，禁止切换到本地文本导演")
         result = make_plan(body.story, workdir=project_dir(pid), title=body.title,
                            brief=brief, reference=ref, route=route_context(body.style),
                            target_duration_s=body.target_duration_s, design_props=True)
@@ -1398,6 +1407,7 @@ class EditSourcesBody(BaseModel):
 
 
 class SourceAnalysisBody(BaseModel):
+    portrait: str = Field(default="", max_length=5600000)
     asset_ids: list[str] = Field(min_length=1, max_length=60)
     topic: str = Field(default="", max_length=100)
     subtitle_text: str = Field(default="", max_length=200000)
@@ -1423,6 +1433,11 @@ def analyze_sources(pid: str, body: SourceAnalysisBody):
         indexed = index_media_segments(folder, subtitle_text=body.subtitle_text, topic=body.topic, whole_shots=True)
         segments = [{**seg, "asset_id": mapping[row["file"]]["id"], "name": mapping[row["file"]]["name"]}
                     for row in indexed for seg in row.get("segments", [])]
+        if body.portrait:
+            from storyvision.visual_quality.person_clips import find_person
+            find_person(segments, {item["id"]: path for item, path in selected}, body.portrait)
+        for seg in segments:
+            seg["url"] = next(item.get("url", "") for item, _ in selected if item["id"] == seg["asset_id"])
         result = {"segments": segments, "default_srt": segments_to_srt(indexed),
                   "source": "existing transcript_index.index_media_segments, hard cuts and subtitle cues", "items": indexed}
         save(project_dir(pid) / "source-analysis.json", result)

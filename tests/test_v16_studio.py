@@ -171,7 +171,7 @@ def test_v16_api_zero_project_stats_and_version_endpoint():
 
     st_before = client.get("/api/v16/stats").json()
     srcs = client.get("/api/v16/sources").json()
-    assert any(s["provider_id"] == "peertube_open_video" for s in srcs)
+    assert {s["provider_id"] for s in srcs} == {"douyin","bilibili","youtube"}
     st_after = client.get("/api/v16/stats").json()
     assert st_after["v16_episodes"] == st_before["v16_episodes"]
     assert st_after["legacy_workbench_projects"] == st_before["legacy_workbench_projects"]

@@ -352,7 +352,9 @@ def test_studio_workbench_ux_elements_present():
 
     client = TestClient(web_app.app)
     assert client.get("/").status_code == 200
-    html = client.get("/legacy").text
+    # Archived HTML remains a regression fixture. Its URL now leads to the React app.
+    assert client.get("/legacy", follow_redirects=False).headers["location"] == "/materials"
+    html = (Path(__file__).resolve().parents[1] / "src/storyvision/api/static/studio.html").read_text("utf-8")
     assert 'id="new-project"' in html
     assert 'id="history-filter"' in html
     assert 'id="inf-summary"' in html

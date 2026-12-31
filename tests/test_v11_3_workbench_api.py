@@ -123,11 +123,13 @@ def test_three_workbench_pages_serve_200_with_hd_options(client: TestClient):
     # 兼容旧版 /legacy 及 /legacy/production
     r_legacy = client.get("/legacy")
     assert r_legacy.status_code == 200
-    assert "1440p" in r_legacy.text and "2160p" in r_legacy.text
+    assert r_legacy.text == r_mat.text
+    archive = Path(__file__).resolve().parents[1] / "src/storyvision/api/static"
+    assert all(size in (archive/"studio.html").read_text("utf-8") for size in ("1440p","2160p"))
     r_legacy_prod = client.get("/legacy/production")
     assert r_legacy_prod.status_code == 200
-    assert "btn-res-trace" in r_legacy_prod.text
-    assert "btn-qc-full" in r_legacy_prod.text
+    assert r_legacy_prod.text == r_prod.text
+    assert all(key in (archive/"production.html").read_text("utf-8") for key in ("btn-res-trace","btn-qc-full"))
 
 
 def test_production_input_accepts_all_quality_tiers_and_landscape():

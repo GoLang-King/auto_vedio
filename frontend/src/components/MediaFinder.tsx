@@ -130,9 +130,9 @@ export const MediaFinder: React.FC<MediaFinderProps> = ({
       if (!statsBefore) setStatsBefore(st);
     }).catch(() => {});
     v16Api("episodes").then((eps) => {
-      const list = Array.isArray(eps) ? eps : [];
+      const list = Array.isArray(eps) ? eps.filter(e=>!e.in_trash) : [];
       setEpisodes(list);
-      if (!targetEpisodeId && list.length) setTargetEpisodeId(list[0].episode_id);
+
     }).catch(() => {});
   }, [effectiveKind]);
 
@@ -343,14 +343,14 @@ export const MediaFinder: React.FC<MediaFinderProps> = ({
     }
   };
 
-  const bindExtractedToEpisode = async (roleTag: string, vaultId: string) => {
+  const bindExtractedToEpisode = async (roleTag: string, vaultId: string, actorId?: string) => {
     if (!targetEpisodeId) {
       setNotice("请先在下拉框选择一个目标剧集再绑定节点");
       return;
     }
     try {
       const res = await v16Api(`episodes/${encodeURIComponent(targetEpisodeId)}/bind-asset`, {
-        role_tag: roleTag,
+        role_tag: roleTag, character_id: actorId || "",
         vault_id: vaultId,
       });
       setNotice(`已将 ${vaultId} (${roleTag}) 绑定至剧集 ${targetEpisodeId} (v${res.optimistic_version})，对应审定卡已刷新！`);
@@ -578,7 +578,7 @@ export const MediaFinder: React.FC<MediaFinderProps> = ({
                     />
                   )}
                   <div className="w-full flex items-center justify-between text-[11px] text-slate-400 mt-1.5 px-1">
-                    <span data-testid="v16-video-time">实时播放时间码: {videoTimeInfo}</span>
+                    <span data-testid="v16-video-time">预览前 90 秒 · 时间码: {videoTimeInfo}</span>
                     {activeCard.kind !== "image" && (
                       <button
                         type="button"
@@ -713,6 +713,7 @@ export const MediaFinder: React.FC<MediaFinderProps> = ({
                       重试下载
                     </button>
                   )}
+                  {dlJob.status === "completed" && <video controls preload="none" className="w-64 max-h-48" src={`/api/v16/downloads/${dlJob.download_id}/preview`}/>}
                   {dlJob.status === "completed" && (
                     <a
                       data-testid="save-downloaded-file-link"
@@ -755,13 +756,14 @@ export const MediaFinder: React.FC<MediaFinderProps> = ({
                         <div className="text-[10px] font-mono text-slate-400">
                           {rec.vault_id} · {rec.is_reconstruction ? "重建背景标记: 是" : "原始像素提取"}
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => bindExtractedToEpisode(roleTag, rec.vault_id)}
-                          className="w-full py-1 rounded bg-teal-700 hover:bg-teal-600 text-white"
-                        >
-                          绑定至当前剧集生成节点 ({roleTag})
-                        </button>
+                        {roleTag==="character_makeup" ? (episodes.find(x=>x.episode_id===targetEpisodeId)?.style_route==="xiaren_2d"
+                          ? <p>二维木偶请在定妆卡换装，可保存这张参考图。</p>
+                          : <div>{(episodes.find(x=>x.episode_id===targetEpisodeId)?.actors || []).map((actor:any)=>
+                              <button type="button" className="w-full py-1 mb-1 rounded bg-teal-700" key={actor.id}
+                                onClick={()=>bindExtractedToEpisode(roleTag,rec.vault_id,actor.id)}>设为{actor.name}定妆</button>
+                            )}{!targetEpisodeId && "选择目标剧集后可按角色绑定"}</div>)
+                          : <button type="button" className="w-full py-1 rounded bg-teal-700"
+                            onClick={()=>bindExtractedToEpisode(roleTag,rec.vault_id)}>绑定至当前剧集</button>}
                       </div>
                     ) : null,
                   )}

@@ -547,6 +547,7 @@ export const AssetSidebar: React.FC<Props> = () => {
               <p>
                 纯下载 {directDl.status} ({directDl.progress_pct}%) · {directDl.downloaded_bytes} bytes
               </p>
+              {directDl.status === "completed" && <video controls preload="none" className="max-h-48" src={`/api/v16/downloads/${directDl.download_id}/preview`}/>}
               {directDl.status === "completed" && (
                 <a className={btn + " inline-block"} download={directDl.filename} href={`/api/v16/downloads/${directDl.download_id}/file`}>
                   保存到本地 ({directDl.filename})

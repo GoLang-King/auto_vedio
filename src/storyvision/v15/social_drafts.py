@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any, Literal
 from uuid import uuid4
 
-DRAFT_ROOT = Path("/home/user/projects/pyproject/auto_vedio/artifacts/v15.1/social_drafts")
+DRAFT_ROOT = (Path(__file__).resolve().parents[3] / "artifacts/v15.1/social_drafts")
 AITOEARN_REPO_DIR = Path("/home/user/projects/AiToEarn")
 AITOEARN_ENV_FILE = Path.home() / ".config" / "storyvision" / "aitoearn.env"
 CREATOR_PROFILE_DIR = Path.home() / ".config" / "storyvision" / "creator_browser_profile"

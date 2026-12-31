@@ -187,7 +187,9 @@ def clear_preference(series_id: str, feedback_id: str = "", clear_all: bool = Fa
 
 @router.get("/episodes")
 def list_episodes() -> list[dict[str, Any]]:
-    return get_app().list_episodes()
+    app = get_app()
+    hidden = set(history_bin(app.data_dir, "episodes")["ids"])
+    return [dict(e, in_trash=e["episode_id"] in hidden) for e in app.list_episodes()]
 
 
 class ProposeBody(BaseModel):
@@ -461,6 +463,7 @@ def card_media(episode_id: str, name: str):
 
 
 class BindBody(BaseModel):
+    character_id: str = Field(default="", max_length=100)
     role_tag: str = Field(pattern="^(character_makeup|environment_plate|color_style_board)$")
     vault_id: str
     expected_version: int | None = None
@@ -475,12 +478,19 @@ def bind_asset(episode_id: str, body: BindBody) -> dict[str, Any]:
         rec = app.vault.get(body.vault_id)
         if not rec:
             raise KeyError(body.vault_id)
-        ep.bound_extracted_assets[body.role_tag] = rec["file_path"]
-        app._save_episode(ep, bump_version=True)  # noqa: SLF001
         series = app.get_series(ep.series_id, ep.pinned_series_version)
-        card = {"character_makeup": "makeup", "environment_plate": "style", "color_style_board": "style"}[body.role_tag]
-        app._build_or_refresh_four_approval_cards(app.get_episode(episode_id), series, only_card=card)  # noqa: SLF001
-        return app.get_episode(episode_id).model_dump(include={"episode_id", "optimistic_version", "bound_extracted_assets", "approvals"})
+        key = body.role_tag
+        if key == "character_makeup":
+            if series.route_kind == "xiaren_2d":
+                raise ValueError("二维木偶请在定妆卡换装。照片不会直接替换木偶。")
+            if body.character_id not in {c.character_id for c in series.characters}:
+                raise ValueError("请选择此定妆对应的角色")
+            key += ":" + body.character_id
+        ep.bound_extracted_assets[key] = rec["file_path"]
+        for card in (("makeup", "modeling") if body.role_tag == "character_makeup" else ("style",)):
+            app._build_or_refresh_four_approval_cards(ep, series, only_card=card)
+        app._save_episode(ep, bump_version=True)
+        return ep.model_dump(include={"episode_id", "optimistic_version", "bound_extracted_assets", "approvals"})
     except Exception as exc:
         raise _err(exc) from exc
 

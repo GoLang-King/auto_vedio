@@ -115,7 +115,7 @@ def synthesize_dry_utterances(
             verbatim = str(row["verbatim_script"]).strip()
             allow_imp = bool(row.get("allow_improvisation", False))
             perf = str(row.get("performance_script") or verbatim).strip() if allow_imp else verbatim
-            spk = str(row.get("voice_speaker") or "Dylan")
+            spk = str(row.get("voice_speaker") or "Ryan")
             emo = str(row.get("emotion") or "calm")
             p_idx = row.get("insert_pause_after_char")
             p_ms = int(row.get("insert_pause_ms") or 0)
@@ -128,7 +128,7 @@ def synthesize_dry_utterances(
                 "subtitle_script": str(row.get("subtitle_script") or verbatim).strip(),
                 "speaker": spk,
                 "emotion": emo,
-                "instruct": emotion_instruct.get(emo, emotion_instruct["calm"]),
+                "instruct": "用标准普通话，发音清楚，保持自然对话节奏。" + emotion_instruct.get(emo, emotion_instruct["calm"]),
                 "insert_pause_after_char": p_idx,
                 "insert_pause_ms": p_ms,
                 "out_wav": str(out_dir / f"dry_{lid}_{spk}_{sig8}.wav"),
@@ -211,7 +211,7 @@ print(json.dumps(out_rows, ensure_ascii=False))
             })
         return final_rows
 
-    # Fallback: ChatTTS 逐字不加前缀模式
+    # Explicit fallback: retain separate Mandarin roles on CPU.
     from storyvision.plugins.tts_edge import EdgeTTSBackend
 
     backend = EdgeTTSBackend()
@@ -220,7 +220,8 @@ print(json.dumps(out_rows, ensure_ascii=False))
         lid = row["line_id"]
         verbatim = str(row["verbatim_script"]).strip()
         mp3_p = out_dir / f"dry_{lid}.mp3"
-        res = backend.synthesize(verbatim, mp3_p, voice="zh-CN-YunxiNeural")
+        voice = "zh-CN-YunjianNeural" if row.get("voice_speaker") == "Uncle_Fu" else "zh-CN-YunxiNeural"
+        res = backend.synthesize(verbatim, mp3_p, voice=voice)
         if not res.get("path"):
             raise RuntimeError(f"干声合成失败: {lid}")
         wav_48k = out_dir / f"dry_{lid}.48k.wav"
@@ -229,7 +230,7 @@ print(json.dumps(out_rows, ensure_ascii=False))
         fallback_rows.append({
             "line_id": lid,
             "voice_engine": "edge_tts_fallback",
-            "voice_speaker": "zh-CN-YunxiNeural",
+            "voice_speaker": voice,
             "publish_scope": "commercial_publishable",
             "verbatim_script": verbatim,
             "performance_script": verbatim,

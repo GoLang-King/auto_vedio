@@ -267,7 +267,7 @@ def index_media_segments(
             source, segs = detect_speech_segments(vid, duration=dur, target_step=target_shot_s)
 
         clamped: list[dict] = []
-        for i, seg in enumerate(segs[:40], 1):
+        for i, seg in enumerate(segs if whole_shots else segs[:40], 1):
             st = max(0.0, min(float(seg["start"]), max(0.0, dur - 0.5)))
             en = max(st + 0.5, min(float(seg["end"]), dur))
             if en - st < 0.5:

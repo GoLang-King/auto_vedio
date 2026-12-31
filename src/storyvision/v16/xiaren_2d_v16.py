@@ -30,6 +30,7 @@ def _font(size: int) -> ImageFont.FreeTypeFont:
 
 
 COSTUME_PALETTES: dict[str, dict[str, tuple[int, int, int]]] = {
+    "ink_robe": {"primary": (45, 52, 65), "accent": (133, 103, 60), "collar": (210, 212, 208)},
     "blue_hoodie": {"primary": (54, 134, 238), "accent": (236, 242, 252), "collar": (32, 96, 192)},
     "yellow_jacket": {"primary": (244, 174, 42), "accent": (46, 52, 64), "collar": (204, 136, 22)},
     "convenience_clerk_apron": {"primary": (34, 154, 108), "accent": (248, 250, 252), "collar": (22, 108, 76)},
@@ -256,7 +257,13 @@ def draw_layered_2d_character(
     d.rounded_rectangle([tx0, ty0, tx1, ty1], radius=int(58 * s), fill=(*pal["primary"], 255), outline=ink, width=lw)
     # 衣领与服装细节（围裙/领带/卫衣抽绳）
     d.polygon([(hx - int(58 * s), ty0), (hx, ty0 + int(56 * s)), (hx + int(58 * s), ty0)], fill=(*pal["collar"], 255), outline=ink)
-    if "apron" in costume_key:
+    if costume_key == "ink_robe":
+        # Cross collar, dark belt and cloth folds, drawn at rig resolution.
+        for sign in (-1,1):
+            d.line([(hx+int(sign*74*s),ty0),(hx-int(sign*32*s),ty0+int(122*s))],fill=(*pal["collar"],255),width=int(18*s))
+        d.rectangle([tx0,ty0+int(182*s),tx1,ty0+int(209*s)],fill=ink)
+        d.rectangle([hx-int(26*s),ty0+int(181*s),hx+int(26*s),ty0+int(211*s)],fill=(174,128,61,255),outline=ink,width=lw//2)
+    elif "apron" in costume_key:
         d.rounded_rectangle([tx0 + int(36 * s), ty0 + int(44 * s), tx1 - int(36 * s), ty1 - int(12 * s)], radius=int(18 * s), fill=(*pal["accent"], 255), outline=ink, width=lw - 2)
     elif "tie" in costume_key or "suit" in costume_key:
         d.polygon([(hx, ty0 + int(42 * s)), (hx - int(20 * s), ty0 + int(170 * s)), (hx, ty0 + int(202 * s)), (hx + int(20 * s), ty0 + int(170 * s))], fill=(*pal["accent"], 255), outline=ink)
@@ -305,6 +312,11 @@ def draw_layered_2d_character(
     d.rounded_rectangle([hx - int(154 * s), hy - int(18 * s), hx + int(154 * s), hy + int(132 * s)], radius=int(82 * s), fill=(252, 252, 254, 255))
     d.arc([hx - int(154 * s), hy - int(32 * s), hx + int(154 * s), hy + int(134 * s)], start=0, end=180, fill=ink, width=lw + 1)
 
+    if char_id == "XIAREN" and costume_key == "ink_robe":
+        d.pieslice([hx-int(130*s),hy-int(181*s),hx+int(130*s),hy-int(27*s)],
+                   180,360,fill=(173,130,69,255),outline=ink,width=lw)
+        d.rounded_rectangle([hx-int(135*s),hy-int(119*s),hx+int(135*s),hy-int(94*s)],
+                            radius=int(8*s),fill=(84,59,36,255),outline=ink,width=lw//2)
     if char_id == "AQIANG":
         # 蘑菇头厚刘海 + 方框眼镜
         d.chord([hx - int(158 * s), hy - int(152 * s), hx + int(158 * s), hy - int(18 * s)], start=180, end=360, fill=ink)

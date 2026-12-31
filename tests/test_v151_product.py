@@ -23,13 +23,10 @@ def test_director_model_switcher_never_leaks_key():
     assert resp.status_code == 200
     body_text = resp.text
     assert "oc_sk_" not in body_text
-    # 切换至本地 Qwen 再切回 OpenCode
-    r1 = client.put("/api/v15/director/model", json={"profile_id": "local_qwen"})
-    assert r1.status_code == 200
-    assert r1.json()["active_profile"] == "local_qwen"
-    r2 = client.put("/api/v15/director/model", json={"profile_id": "opencode_deepseek_v41_flash"})
-    assert r2.status_code == 200
-    assert r2.json()["active_profile"] == "opencode_deepseek_v41_flash"
+    # Production now enforces the two-stage route, including after a stale client attempts a switch.
+    for profile in ("local_qwen", "opencode_deepseek_v41_flash"):
+        assert client.put("/api/v15/director/model", json={"profile_id": profile}).status_code == 400
+    assert client.get("/api/v15/director/model").json()["active_profile"] == "hybrid_qwen_vision_deepseek"
 
 
 def test_media_proxy_blocks_unlisted_domains():

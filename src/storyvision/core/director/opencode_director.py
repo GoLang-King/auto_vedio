@@ -69,29 +69,18 @@ def _load_opencode_api_key() -> str:
 
 
 def get_director_model_state() -> dict[str, Any]:
-    active = DEFAULT_DIRECTOR_PROFILE
-    if DIRECTOR_PREF_PATH.is_file():
-        try:
-            saved = json.loads(DIRECTOR_PREF_PATH.read_text(encoding="utf-8"))
-            if saved.get("active_profile") in DIRECTOR_PROFILES:
-                active = saved["active_profile"]
-        except Exception:
-            pass
+    active = effective = DEFAULT_DIRECTOR_PROFILE
     has_key = bool(_load_opencode_api_key())
-    if active in {"opencode_deepseek_v41_flash", "hybrid_qwen_vision_deepseek"} and not has_key:
-        effective = "local_qwen"
-    else:
-        effective = active
     return {
         "active_profile": active,
         "effective_profile": effective,
         "opencode_key_configured": has_key,
-        "profiles": list(DIRECTOR_PROFILES.values()),
+        "profiles": [DIRECTOR_PROFILES[DEFAULT_DIRECTOR_PROFILE]],
     }
 
 
 def set_director_model_profile(profile_id: str) -> dict[str, Any]:
-    if profile_id not in DIRECTOR_PROFILES:
+    if profile_id != DEFAULT_DIRECTOR_PROFILE:
         raise ValueError(f"不支持的导演模型配置: {profile_id}")
     DIRECTOR_PREF_PATH.parent.mkdir(parents=True, exist_ok=True)
     DIRECTOR_PREF_PATH.write_text(
@@ -104,7 +93,7 @@ def set_director_model_profile(profile_id: str) -> dict[str, Any]:
 def _http_post_chat(
     endpoint: str,
     model: str,
-    messages: list[dict[str, str]],
+    messages: list[dict[str, Any]],
     *,
     api_key: str = "",
     extra_headers: dict[str, str] | None = None,
@@ -153,10 +142,10 @@ def call_director_llm(
     timeout_s: float = 60.0,
     json_mode: bool = False,
 ) -> tuple[str, dict[str, Any]]:
-    """调用当前选定的导演模型，主模型不可用时自动安全回退到本地 Qwen。"""
+    """视觉与导演分工固定。任一不可用都明确失败，防止静默换模型。"""
     state = get_director_model_state()
     primary = profile_override if profile_override in DIRECTOR_PROFILES else state["effective_profile"]
-    order = [primary] + [p for p in ("opencode_deepseek_v41_flash", "local_qwen") if p != primary]
+    order = [primary]
     messages = [
         {"role": "system", "content": system_prompt},
         {"role": "user", "content": user_prompt},
@@ -184,6 +173,9 @@ def call_director_llm(
                 timeout_s=timeout_s,
                 json_mode=json_mode,
             )
+            expected = "qwen" if pid == "local_qwen" else "deepseek"
+            if expected not in str(info.get("model") or prof["model"]).lower():
+                raise RuntimeError("服务返回的模型与指定路线不符")
             if text.strip():
                 return text, {
                     "profile_id": pid,

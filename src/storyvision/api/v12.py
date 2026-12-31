@@ -36,7 +36,7 @@ def api_v12_strategies(style: str = "realistic_cinema", mode: str = "local") -> 
 
 @router.get("/reference-templates")
 def api_v12_reference_templates() -> dict[str, Any]:
-    tpl_path = Path("/home/user/projects/pyproject/auto_vedio/docs/v12.0/references/reusable_templates.json")
+    tpl_path = (Path(__file__).resolve().parents[3] / "docs/v12.0/references/reusable_templates.json")
     if not tpl_path.is_file():
         return {"templates": {}, "available": False}
     data = json.loads(tpl_path.read_text("utf-8"))
@@ -148,7 +148,7 @@ class ProduceAudioBody(BaseModel):
 def api_v12_audio_produce(body: ProduceAudioBody) -> dict[str, Any]:
     """生成四轨影视声音工程（锁定角色中文TTS + SRT字幕 + 环境音 + 拟音 + 配乐 + 自动避让混音）。"""
     safe_pid = "".join(c for c in body.project_id if c.isalnum() or c in ("-", "_")) or "audio_proj"
-    out_dir = Path("/home/user/projects/pyproject/auto_vedio/artifacts/v12.1/audio_projects") / safe_pid
+    out_dir = (Path(__file__).resolve().parents[3] / "artifacts/v12.1/audio_projects") / safe_pid
     lines = [
         DialogueLine(
             line_id=d.line_id,
@@ -190,8 +190,8 @@ def api_v12_audio_stream(audio_path: str = Query(..., min_length=1)):
     """工作台多轨音频试听流。"""
     ap = Path(audio_path).resolve()
     allowed_roots = (
-        Path("/home/user/projects/pyproject/auto_vedio/artifacts").resolve(),
-        Path("/home/user/projects/pyproject/auto_vedio/docs").resolve(),
+        (Path(__file__).resolve().parents[3] / "artifacts").resolve(),
+        (Path(__file__).resolve().parents[3] / "docs").resolve(),
     )
     if not ap.is_file() or not any(ap.is_relative_to(r) for r in allowed_roots):
         raise HTTPException(404, "音频文件不存在或不在允许目录内")
@@ -210,7 +210,7 @@ def api_v12_audio_mux(body: MuxAudioBody) -> dict[str, Any]:
     vp = Path(body.video_path).resolve()
     ap = Path(body.audio_path).resolve()
     op = Path(body.out_path).resolve()
-    allowed_root = Path("/home/user/projects/pyproject/auto_vedio/artifacts").resolve()
+    allowed_root = (Path(__file__).resolve().parents[3] / "artifacts").resolve()
     if not vp.is_file() or not ap.is_file() or not op.is_relative_to(allowed_root):
         raise HTTPException(400, "输入视频/音频不存在或输出路径不在 artifacts 目录内")
     metrics = mux_video_with_soundtrack(vp, ap, op)
@@ -226,8 +226,8 @@ def api_v12_extract_frame_image(
     """按帧号从真实本地视频抽取单帧 JPEG，支持工作台拖动时间轴查看任意帧真实图片。"""
     vp = Path(video_path).resolve()
     allowed_roots = (
-        Path("/home/user/projects/pyproject/auto_vedio/artifacts").resolve(),
-        Path("/home/user/projects/pyproject/auto_vedio/docs").resolve(),
+        (Path(__file__).resolve().parents[3] / "artifacts").resolve(),
+        (Path(__file__).resolve().parents[3] / "docs").resolve(),
     )
     if not vp.is_file() or not any(vp.is_relative_to(r) for r in allowed_roots):
         raise HTTPException(404, "视频文件不存在或不在允许的产物目录内")

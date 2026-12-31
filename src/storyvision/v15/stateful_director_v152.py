@@ -305,6 +305,7 @@ def plan_v152_for_workbench(
     target_duration_s: float = 28.0,
     aspect: str = "9:16",
     reference_notes: str = "",
+    vision_summary: str = "",
 ) -> dict[str, Any]:
     """正式工作台调用的 V15.2 状态导演：Route C (Qwen视觉摘要 + DeepSeek喜剧推理) + 连续性硬校验。"""
     is_2d = route_kind == "xiaren_2d"
@@ -312,21 +313,13 @@ def plan_v152_for_workbench(
     n_shots = max(6, min(8, round(max(24.0, float(target_duration_s)) / 4.2)))
 
     # Stage 1 (Route C): 若有已采用的参考片视觉特征，先由本地 Qwen 提炼镜头与节奏约束
-    vis_digest = ""
-    vis_usage: dict[str, Any] = {}
-    if reference_notes.strip():
-        try:
-            vis_digest, vis_usage = call_director_llm(
-                "你是影视反向分镜分析师，用150字提炼输入参考特征的可执行景别切换、同框比例与节奏约束。",
-                reference_notes[:1800],
-                profile_override="local_qwen",
-                temperature=0.3,
-                max_tokens=400,
-                timeout_s=35.0,
-            )
-        except Exception:
-            vis_digest = reference_notes[:400]
-
+    vis_digest = vision_summary
+    vis_usage = {}
+    if not vis_digest:
+        vis_digest, vis_usage = call_director_llm(
+            "依据文字提炼镜头和角色连续性约束，不声称已检查原图。",
+            reference_notes[:1800] or story[:1800], profile_override="local_qwen",
+            temperature=0.3, max_tokens=400, timeout_s=60.0)
     role_ids = "XIAREN 或 AQIANG 或 NONE" if is_2d else "C_THANOS 或 C_RACCOON 或 NONE"
     style_guide = (
         "二维沙雕剧情动画（熊猫头虾仁居左、蘑菇头阿强居右，包含具象桌面道具与夸张表情反差）"
