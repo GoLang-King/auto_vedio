@@ -112,8 +112,13 @@ def credential_health_summary() -> dict[str, dict[str, Any]]:
     return {
         "opencode": {
             "configured": opencode_ok,
-            "fallback": "local_qwen (127.0.0.1:8899)",
-            "status": "ready" if opencode_ok else "degraded_to_local_qwen",
+            "fallback": "disabled (严格禁止静默替换导演模型)",
+            "status": "ready" if opencode_ok else "unavailable_missing_opencode_api_key",
+        },
+        "freesound": {
+            "configured": bool(get_secret("FREESOUND_API_KEY")),
+            "fallback": "openverse_sfx + internet_archive_sfx + local_sfx_library",
+            "status": "ready" if get_secret("FREESOUND_API_KEY") else "missing_api_key (可在 ~/.config/storyvision/providers.env 配置 FREESOUND_API_KEY)",
         },
         "pexels": {
             "configured": pexels_ok,

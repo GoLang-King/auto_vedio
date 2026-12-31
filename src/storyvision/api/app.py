@@ -63,13 +63,37 @@ def _submit_job(task_id, fn, *args):
 
 @app.on_event("startup")
 def _start_crawler_guard() -> None:
-    """Launch the startup anti-crawl policy monitor (non-blocking daemon)."""
+    """Launch the startup anti-crawl policy monitor and GPU idle VRAM watchdog."""
     try:
         from storyvision.adapters.crawlers import guard
 
         guard.start_guard()
     except Exception:  # noqa: BLE001 - monitoring must never block the web UI
         pass
+    try:
+        from storyvision.core.gpu_watchdog import get_gpu_watchdog
+
+        get_gpu_watchdog().start()
+    except Exception:  # noqa: BLE001
+        pass
+
+
+@app.on_event("shutdown")
+def _stop_gpu_watchdog() -> None:
+    try:
+        from storyvision.core.gpu_watchdog import get_gpu_watchdog
+
+        get_gpu_watchdog().stop()
+    except Exception:  # noqa: BLE001
+        pass
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon():
+    from fastapi.responses import Response
+
+    svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="6" fill="#0d9488"/><path d="M9 10h14v12H9z" fill="#fff" opacity=".18"/><path d="M13 12l8 4-8 4z" fill="#fff"/></svg>'
+    return Response(content=svg, media_type="image/svg+xml", headers={"Cache-Control": "public, max-age=86400"})
 
 
 class CreateTask(BaseModel):

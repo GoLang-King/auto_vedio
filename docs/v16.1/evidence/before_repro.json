@@ -1,0 +1,28 @@
+{
+  "home_url": "http://127.0.0.1:8767/",
+  "entry_a_card": {
+    "tag": "DIV",
+    "onclick": false,
+    "role": null
+  },
+  "url_after_click_a": "http://127.0.0.1:8767/",
+  "active_after_click_a": "BODY#",
+  "entry_c_card": {
+    "tag": "DIV",
+    "onclick": false,
+    "role": null
+  },
+  "url_after_click_c": "http://127.0.0.1:8767/",
+  "active_after_click_c": "BODY#",
+  "url_after_click_b": "http://127.0.0.1:8767/studio/media",
+  "classic_music_tab_labels": [
+    "抖音",
+    "B站",
+    "YouTube",
+    "上传本地授权素材",
+    "我已核对来源，具备项目使用权\n『仅下载』无需创建项目；加入项目/设为参考前请勾选"
+  ],
+  "console_errors": [
+    "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+}

@@ -14,18 +14,21 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from storyvision.v16.media_service import SITES, history_bin, prepare_preview
 from storyvision.v16 import VERSION, VERSION_DISPLAY
+from storyvision.v16.asset_domain import AssetHubService, AssetType
 from storyvision.v16.domain import VersionConflictError
 from storyvision.v16.vault import redact_text
+from storyvision.core.gpu_watchdog import get_gpu_watchdog, probe_service_health
 
 router = APIRouter(prefix="/api/v16", tags=["v16"])
 
 _APP = None
+_HUB: AssetHubService | None = None
 _APP_LOCK = threading.Lock()
 _JOBS: dict[str, dict[str, Any]] = {}
 _JOBS_LOCK = threading.Lock()
@@ -42,6 +45,15 @@ def get_app():
             data = os.environ.get("STORYVISION_V16_STATE")
             _APP = V16StudioApplication(root, Path(data) if data else None)
         return _APP
+
+
+def get_asset_hub() -> AssetHubService:
+    global _HUB
+    app = get_app()
+    with _APP_LOCK:
+        if _HUB is None or _HUB.state_dir != app.data_dir:
+            _HUB = AssetHubService(app.data_dir, v16_app=app)
+        return _HUB
 
 
 def _err(exc: Exception) -> HTTPException:
@@ -390,7 +402,12 @@ def control_run(run_id: str, action: str) -> dict[str, Any]:
     if action == "pause":
         return app.dag_store.update_run(run_id, pause_requested=1)
     if action == "cancel":
-        return app.dag_store.update_run(run_id, cancel_requested=1)
+        res = app.dag_store.update_run(run_id, cancel_requested=1)
+        try:
+            get_gpu_watchdog().unload_now(reason=f"run_cancelled:{run_id}", force=False)
+        except Exception:
+            pass
+        return res
     if action == "resume":
         return _submit_job("resume", r["episode_id"], lambda: {"run": app.run_episode_pipeline(r["episode_id"], existing_run_id=run_id, target_node_id=r["target_node_id"])["run"]})
     raise HTTPException(422, "action 仅支持 pause/cancel/resume")
@@ -692,3 +709,269 @@ def vault_file(vault_id: str, which: str):
     if not p.is_file():
         raise HTTPException(404, "文件缺失")
     return FileResponse(p)
+
+
+# ---------------------------------------------------------------- V16.1 Asset Center Domain APIs
+
+def _parse_asset_type(raw: str) -> AssetType:
+    try:
+        return AssetType(raw.strip().lower())
+    except ValueError as exc:
+        raise HTTPException(422, f"不支持的素材类型: {raw}") from exc
+
+
+@router.get("/assets/catalog")
+def assets_catalog() -> dict[str, Any]:
+    """返回全部 7 类 AssetType 与每个 Provider 的真实能力声明，驱动前端动态渲染。"""
+    return get_asset_hub().catalog()
+
+
+@router.get("/assets/providers")
+def assets_providers(asset_type: str = "") -> list[dict[str, Any]]:
+    hub = get_asset_hub()
+    if asset_type.strip():
+        at = _parse_asset_type(asset_type)
+        return [p.capability_dict() for p in hub.registry.list_for_type(at)]
+    return [p.capability_dict() for p in hub.registry.list_all()]
+
+
+class AssetSearchBody(BaseModel):
+    asset_type: str
+    query: str = Field(default="", max_length=1000)
+    selected_providers: list[str] = Field(default_factory=list, max_length=16)
+    limit_per_provider: int = Field(default=8, ge=1, le=20)
+    mood: str = Field(default="", max_length=60)
+    category: str = Field(default="", max_length=60)
+
+
+@router.post("/assets/search")
+def assets_search(body: AssetSearchBody) -> dict[str, Any]:
+    at = _parse_asset_type(body.asset_type)
+    try:
+        return get_asset_hub().search(
+            at,
+            query=body.query,
+            selected_providers=body.selected_providers or None,
+            limit_per_provider=body.limit_per_provider,
+            mood=body.mood,
+            category=body.category,
+        )
+    except Exception as exc:
+        raise _err(exc) from exc
+
+
+@router.get("/assets/items")
+def assets_list(
+    asset_type: str = "",
+    query: str = "",
+    mood: str = "",
+    category: str = "",
+    character_id: str = "",
+    limit: int = 80,
+) -> list[dict[str, Any]]:
+    at = _parse_asset_type(asset_type) if asset_type.strip() else None
+    rows = get_asset_hub().repo.list(asset_type=at, query=query, mood=mood, category=category, character_id=character_id, limit=limit)
+    return [r.to_dict() for r in rows]
+
+
+@router.get("/assets/items/{asset_id}")
+def assets_get(asset_id: str) -> dict[str, Any]:
+    item = get_asset_hub().repo.get(asset_id)
+    if not item:
+        raise HTTPException(404, "素材不存在")
+    return item.to_dict()
+
+
+@router.delete("/assets/items/{asset_id}")
+def assets_delete(asset_id: str) -> dict[str, Any]:
+    ok = get_asset_hub().repo.delete(asset_id)
+    if not ok:
+        raise HTTPException(404, "素材不存在")
+    return {"deleted": True, "asset_id": asset_id}
+
+
+@router.get("/assets/items/{asset_id}/file")
+def assets_item_file(asset_id: str, download: int = 0):
+    item = get_asset_hub().repo.get(asset_id)
+    if not item or not item.local_path or not Path(item.local_path).is_file():
+        raise HTTPException(404, "素材文件不存在")
+    p = Path(item.local_path)
+    return FileResponse(p, media_type=item.mime_type or None, filename=p.name if download else None)
+
+
+@router.get("/assets/items/{asset_id}/subfile/{name}")
+def assets_item_subfile(asset_id: str, name: str):
+    if not _SAFE.match(name) or not _SAFE.match(asset_id):
+        raise HTTPException(422, "文件名无效")
+    hub = get_asset_hub()
+    item = hub.repo.get(asset_id)
+    if not item:
+        raise HTTPException(404, "素材不存在")
+    p = hub.repo.storage_dir_for(item.asset_type) / f"{asset_id}_shots" / name
+    if not p.is_file():
+        raise HTTPException(404, "派生文件不存在")
+    return FileResponse(p)
+
+
+@router.post("/assets/import-local")
+async def assets_import_local(
+    request: Request,
+    asset_type: str,
+    name: str = "upload.bin",
+    title: str = "",
+    creator: str = "",
+    mood: str = "",
+    category: str = "",
+    character_id: str = "",
+) -> dict[str, Any]:
+    at = _parse_asset_type(asset_type)
+    raw = await request.body()
+    if not raw:
+        raise HTTPException(422, "上传文件为空")
+    try:
+        item = get_asset_hub().import_local_file(
+            at,
+            filename=name,
+            raw_bytes=raw,
+            title=title,
+            creator=creator,
+            mood=mood,
+            category=category,
+            character_id=character_id,
+        )
+        return item.to_dict()
+    except Exception as exc:
+        raise _err(exc) from exc
+
+
+class RemoteAssetDownloadBody(BaseModel):
+    asset_type: str
+    provider_id: str
+    url: str = Field(min_length=4, max_length=4000)
+    title: str = ""
+    creator: str = ""
+    license: str = ""
+    license_url: str = ""
+    mood: str = ""
+    category: str = ""
+
+
+@router.post("/assets/download-remote")
+def assets_download_remote(body: RemoteAssetDownloadBody) -> dict[str, Any]:
+    at = _parse_asset_type(body.asset_type)
+    try:
+        item = get_asset_hub().download_remote_asset(
+            at,
+            provider_id=body.provider_id,
+            url=body.url,
+            title=body.title,
+            creator=body.creator,
+            license_note=body.license,
+            license_url=body.license_url,
+            mood=body.mood,
+            category=body.category,
+        )
+        return item.to_dict()
+    except Exception as exc:
+        raise _err(exc) from exc
+
+
+class NovelPasteBody(BaseModel):
+    title: str = ""
+    text: str = Field(min_length=12, max_length=600000)
+    use_llm: bool = False
+
+
+@router.post("/assets/novel/paste")
+def assets_novel_paste(body: NovelPasteBody) -> dict[str, Any]:
+    try:
+        item = get_asset_hub().import_novel_text(body.title, body.text, use_llm=body.use_llm)
+        return item.to_dict()
+    except Exception as exc:
+        raise _err(exc) from exc
+
+
+@router.post("/assets/novel/{asset_id}/analyze")
+def assets_novel_analyze(asset_id: str, use_llm: bool = True) -> dict[str, Any]:
+    from storyvision.v16.asset_domain import analyze_novel_structure
+
+    hub = get_asset_hub()
+    item = hub.repo.get(asset_id)
+    if not item or item.asset_type != AssetType.NOVEL:
+        raise HTTPException(404, "小说资产不存在")
+    chapters = item.metadata.get("chapters") or []
+    analysis = analyze_novel_structure(chapters, use_llm=use_llm)
+    item.metadata["analysis"] = analysis
+    hub.repo.save(item)
+    return item.to_dict()
+
+
+@router.post("/assets/movie/{asset_id}/index")
+def assets_movie_index(asset_id: str) -> dict[str, Any]:
+    try:
+        return get_asset_hub().index_movie(asset_id).to_dict()
+    except Exception as exc:
+        raise _err(exc) from exc
+
+
+@router.post("/assets/movie/{asset_id}/find-character")
+async def assets_movie_find_character(asset_id: str, request: Request, threshold: float = 0.363) -> dict[str, Any]:
+    raw = await request.body()
+    if not raw:
+        raise HTTPException(422, "请上传指定人物正脸参考图")
+    try:
+        return get_asset_hub().find_character_in_movie(asset_id, raw, threshold=threshold)
+    except Exception as exc:
+        raise _err(exc) from exc
+
+
+class AudioProcessBody(BaseModel):
+    start_s: float = Field(default=0.0, ge=0.0)
+    end_s: float | None = Field(default=None, gt=0.0)
+    volume_db: float = Field(default=0.0, ge=-24.0, le=18.0)
+
+
+@router.post("/assets/audio/{asset_id}/edit")
+def assets_audio_edit(asset_id: str, body: AudioProcessBody) -> dict[str, Any]:
+    try:
+        return get_asset_hub().process_audio(asset_id, start_s=body.start_s, end_s=body.end_s, volume_db=body.volume_db).to_dict()
+    except Exception as exc:
+        raise _err(exc) from exc
+
+
+class ImageProcessBody(BaseModel):
+    mode: str = Field(default="crop", pattern="^(crop|cutout|subject_extract|bind|approve)$")
+    crop_norm: list[float] | None = None
+    character_id: str = ""
+    approval_status: str = ""
+
+
+@router.post("/assets/image/{asset_id}/process")
+def assets_image_process(asset_id: str, body: ImageProcessBody) -> dict[str, Any]:
+    try:
+        return get_asset_hub().process_image_or_portrait(
+            asset_id,
+            mode=body.mode,
+            crop_norm=body.crop_norm,
+            character_id=body.character_id,
+            approval_status=body.approval_status,
+        ).to_dict()
+    except Exception as exc:
+        raise _err(exc) from exc
+
+
+# ---------------------------------------------------------------- V16.1 System Health & GPU Watchdog
+
+@router.get("/system/health")
+def system_health() -> dict[str, Any]:
+    return probe_service_health()
+
+
+@router.get("/gpu/status")
+def gpu_status() -> dict[str, Any]:
+    return get_gpu_watchdog().status()
+
+
+@router.post("/gpu/unload")
+def gpu_unload(reason: str = "manual_ui_request", force: bool = False) -> dict[str, Any]:
+    return get_gpu_watchdog().unload_now(reason=reason, force=force)
