@@ -14,7 +14,16 @@ type Card = Record<string, any>;
 const css = "rounded border border-studio-border bg-studio-bg p-2 text-xs w-full";
 const btn = "rounded border border-studio-border bg-studio-elevated px-2 py-1 text-xs disabled:opacity-40";
 
-const options: Record<string,string[][]> = {video:platforms, reference:platforms, music:platforms};
+const musicProviders: string[][] = [
+  ["openverse_music", "Openverse 开放音乐"],
+  ["internet_archive_music", "Internet Archive 音频"],
+  ["local_audio_library", "本地音乐库"],
+];
+const options: Record<string, string[][]> = {
+  video: platforms,
+  reference: platforms,
+  music: musicProviders,
+};
 
 const proxyMedia = (url?: string, platform?: string) => {
   if (!url) return "";
@@ -134,24 +143,12 @@ export const AssetSidebar: React.FC<Props> = () => {
       let data: Card = {};
       let found: Card[] = [];
       if (type === "music") {
-        const open = sources.filter((v) => v.includes("verse") || v.startsWith("wikimedia"));
-        const platform = sources.filter((v) => !open.includes(v));
-        if (open.length) {
-          data = await req<Card>("/api/resilience/search", {
-            method: "POST",
-            signal: controller.signal,
-            body: JSON.stringify({ kind: "music", query, limit: 8, allowed_providers: open }),
-          });
-          found = data.items || [];
-        }
-        if (platform.length) {
-          const more = await req<Card>(
-            `/api/crawler/music/search?q=${encodeURIComponent(query)}&${platform.map((v) => `sources=${v}`).join("&")}`,
-            { signal: controller.signal },
-          );
-          found = [...found, ...(more.results || [])];
-          data.warnings = more.warnings;
-        }
+        data = await req<Card>("/api/v16/assets/search", {
+          method: "POST",
+          signal: controller.signal,
+          body: JSON.stringify({ asset_type: "music", query, selected_providers: sources, limit_per_provider: 8 }),
+        });
+        found = data.results || [];
       } else {
         // V16 统一多源意图展开检索（不再错误走到 /api/crawler/music/search！）
         data = await req<Card>("/api/v16/search", {
@@ -167,7 +164,7 @@ export const AssetSidebar: React.FC<Props> = () => {
       setError(
         data.notice ||
           (data.warnings || []).join("；") ||
-          (!found.length ? "所选来源没有返回匹配结果。可切换抖音/B站/YouTube或粘贴链接。" : ""),
+          (!found.length ? (type === "music" ? "所选合法音乐源暂无匹配结果，可切换关键词或上传本地音频。" : "所选来源没有返回匹配结果。可切换抖音/B站/YouTube或粘贴链接。") : ""),
       );
     } catch (e) {
       if (ticket === seq.current && !controller.signal.aborted) setError(String(e));
@@ -376,17 +373,27 @@ export const AssetSidebar: React.FC<Props> = () => {
 
   return (
     <aside className="w-full min-w-0 border-b border-studio-border bg-studio-panel overflow-y-auto p-3 space-y-3">
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1">
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-1">
         {[
-          ["materials", "生产素材"],
+          ["materials", "视频素材"],
           ["reference", "视觉参考"],
-          ["music", "配乐"],
+          ["music", "配乐(开放音频)"],
           ["history", "历史项目"],
         ].map(([v, l]) => (
           <button key={v} className={btn + (tab === v ? " border-studio-accent text-studio-accent" : "")} onClick={() => changeTab(v)}>
             {l}
           </button>
         ))}
+        <button
+          type="button"
+          className={btn + " border-teal-600/60 text-teal-300"}
+          onClick={() => {
+            window.history.pushState(null, "", "/studio/media");
+            window.dispatchEvent(new Event("sv:navigate"));
+          }}
+        >
+          7类统一素材中心 →
+        </button>
       </div>
       {tab === "history" ? (
         <div className="space-y-2">

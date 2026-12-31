@@ -57,14 +57,19 @@ export const TopBar: React.FC<TopBarProps> = ({
           <Clapperboard className="w-4 h-4 text-studio-accent shrink-0" />
           <span>StoryVision</span>
           <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-studio-elevated border border-studio-border text-studio-amber">
-            V16.0
+            V16.1
           </span>
-          <a
-            href="/studio"
+          <button
+            type="button"
+            data-testid="switch-to-studio-btn"
+            onClick={() => {
+              window.history.pushState(null, "", "/studio");
+              window.dispatchEvent(new Event("sv:navigate"));
+            }}
             className="text-[11px] px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25"
           >
-            分页工作室
-          </a>
+            切换分页工作室
+          </button>
         </div>
 
         <nav

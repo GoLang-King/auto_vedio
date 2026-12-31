@@ -1,8 +1,8 @@
-import {HistoryBin,useHistoryBin} from "./HistoryBin";
-import { useEffect, useState } from "react";
-import { MediaFinder } from "./MediaFinder";
+import { HistoryBin, useHistoryBin } from "./HistoryBin";
+import { useEffect, useRef, useState } from "react";
+import { AssetCenterV161 } from "./AssetCenterV161";
 
-type StudioPage = "home" | "media" | "review" | "storyboard" | "timeline" | "workflow";
+type StudioPage = "home" | "create" | "sequel" | "media" | "review" | "storyboard" | "timeline" | "workflow";
 
 async function v16Req(path: string, body?: unknown, method?: string) {
   const init: RequestInit =
@@ -22,47 +22,91 @@ async function v16Req(path: string, body?: unknown, method?: string) {
   return d;
 }
 
-function parseRoute(pathname: string): { page: StudioPage; episodeId: string } {
+function parseRoute(pathname: string, search = ""): { page: StudioPage; episodeId: string; parentParam: string } {
+  const qs = new URLSearchParams(search || "");
+  const parentParam = qs.get("parent") || "";
+  if (pathname === "/studio/create" || pathname.startsWith("/studio/create/")) {
+    return { page: "create", episodeId: "", parentParam: "" };
+  }
+  if (pathname === "/studio/sequel" || pathname.startsWith("/studio/sequel/")) {
+    return { page: "sequel", episodeId: "", parentParam };
+  }
   if (pathname.startsWith("/studio/media") || pathname.startsWith("/studio/references")) {
-    return { page: "media", episodeId: "" };
+    return { page: "media", episodeId: "", parentParam: "" };
   }
   const m = pathname.match(/^\/studio\/episodes\/([^/]+)(?:\/([^/]+))?/);
   if (m) {
     const epId = decodeURIComponent(m[1]);
     const sub = (m[2] || "review") as StudioPage;
-    const valid: StudioPage[] = ["review", "storyboard", "timeline", "workflow", "media", "home"];
-    return { page: valid.includes(sub) ? sub : "review", episodeId: epId };
+    const valid: StudioPage[] = ["review", "storyboard", "timeline", "workflow", "media", "home", "create", "sequel"];
+    return { page: valid.includes(sub) ? sub : "review", episodeId: epId, parentParam: "" };
   }
-  return { page: "home", episodeId: "" };
+  return { page: "home", episodeId: "", parentParam };
 }
 
 export function EpisodeStudio() {
-  const [pathname, setPathname] = useState(() => window.location.pathname);
+  const [loc, setLoc] = useState(() => window.location.pathname + window.location.search);
   useEffect(() => {
-    const onPop = () => setPathname(window.location.pathname);
-    window.addEventListener("popstate", onPop);
-    return () => window.removeEventListener("popstate", onPop);
+    const onSync = () => setLoc(window.location.pathname + window.location.search);
+    window.addEventListener("popstate", onSync);
+    window.addEventListener("sv:navigate", onSync);
+    return () => {
+      window.removeEventListener("popstate", onSync);
+      window.removeEventListener("sv:navigate", onSync);
+    };
   }, []);
 
   const navigate = (nextPath: string) => {
-    if (nextPath !== window.location.pathname) {
+    const cur = window.location.pathname + window.location.search;
+    if (nextPath !== cur) {
       window.history.pushState(null, "", nextPath);
-      setPathname(nextPath);
+      setLoc(nextPath);
+      window.dispatchEvent(new Event("sv:navigate"));
     }
   };
 
-  const { page, episodeId } = parseRoute(pathname);
+  const [pathname, rawSearch = ""] = loc.split("?");
+  const { page, episodeId, parentParam } = parseRoute(pathname, rawSearch ? `?${rawSearch}` : "");
   const [ep, setEp] = useState<any>(null);
   const [agentProposal, setAgentProposal] = useState<any>(null);
   const [allHistory, setHistory] = useState<any[]>([]);
   const bin = useHistoryBin("episodes");
   const history = allHistory.filter(h=>!bin.hidden.includes(h.episode_id));
   const [seriesList, setSeriesList] = useState<any[]>([]);
-  const [selectedSeriesId, setSelectedSeriesId] = useState("xiaren_2d_series");
-  const [parentEpisodeId, setParentEpisodeId] = useState("");
+  const [selectedSeriesId, setSelectedSeriesId] = useState(() => {
+    try { return sessionStorage.getItem("sv161_series_id") || "xiaren_2d_series"; } catch { return "xiaren_2d_series"; }
+  });
+  const [parentEpisodeId, setParentEpisodeId] = useState(() => {
+    if (parentParam) return parentParam;
+    try { return sessionStorage.getItem("sv161_parent_ep") || ""; } catch { return ""; }
+  });
   const [sceneOverride, setSceneOverride] = useState("");
-  const [storyInput, setStoryInput] = useState("");
-  const [titleInput, setTitleInput] = useState("");
+  const [storyInput, setStoryInput] = useState(() => {
+    try { return sessionStorage.getItem("sv161_story_draft") || ""; } catch { return ""; }
+  });
+  const [titleInput, setTitleInput] = useState(() => {
+    try { return sessionStorage.getItem("sv161_title_draft") || ""; } catch { return ""; }
+  });
+  const [systemHealth, setSystemHealth] = useState<any>(null);
+  const storyTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem("sv161_series_id", selectedSeriesId);
+      sessionStorage.setItem("sv161_parent_ep", parentEpisodeId);
+      sessionStorage.setItem("sv161_story_draft", storyInput);
+      sessionStorage.setItem("sv161_title_draft", titleInput);
+    } catch { /* ignore storage restrictions */ }
+  }, [selectedSeriesId, parentEpisodeId, storyInput, titleInput]);
+
+  useEffect(() => {
+    if (page === "sequel" && parentParam && parentParam !== parentEpisodeId) {
+      setParentEpisodeId(parentParam);
+    }
+    if (page === "create" || page === "sequel") {
+      setTimeout(() => storyTextareaRef.current?.focus(), 60);
+    }
+  }, [page, parentParam]);
 
   const [approver, setApprover] = useState("");
   const [isTestApproval, setIsTestApproval] = useState(false);
@@ -79,17 +123,19 @@ export function EpisodeStudio() {
   const [subtitleColor, setSubtitleColor] = useState("#FFE05C");
   const [detailOpen, setDetailOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [banner, setBanner] = useState("就绪 · StoryVision V16.0 模块化分页面工作室");
+  const [banner, setBanner] = useState("就绪 · StoryVision V16.1 统一分页面影视工作室");
 
   const refreshAll = async (targetEpId = episodeId) => {
-    const [eps, sers, enh] = await Promise.all([
+    const [eps, sers, enh, health] = await Promise.all([
       v16Req("episodes"),
       v16Req("series"),
       v16Req("enhancers"),
+      v16Req("system/health").catch(() => null),
     ]);
     setHistory(Array.isArray(eps) ? eps : []);
     setSeriesList(Array.isArray(sers) ? sers : []);
     setEnhancers(Array.isArray(enh?.enhancers) ? enh.enhancers : Array.isArray(enh) ? enh : []);
+    if (health) setSystemHealth(health);
     if (!selectedSeriesId && sers?.length) setSelectedSeriesId(sers[0].series_id);
     if (targetEpId) {
       const [epDoc, dagDoc] = await Promise.all([
@@ -170,12 +216,14 @@ export function EpisodeStudio() {
     : [];
 
   const navItems: Array<{ key: StudioPage; label: string; path: string; needEp?: boolean }> = [
-    { key: "home", label: "1. 首页 / 系列 / 历史", path: "/studio" },
-    { key: "media", label: "2. 素材中心 / 下载", path: "/studio/media" },
-    { key: "review", label: "3. 故事 / 角色与风格", path: episodeId ? `/studio/episodes/${episodeId}/review` : "/studio", needEp: true },
-    { key: "storyboard", label: "4. 分镜 / 声音与口型", path: episodeId ? `/studio/episodes/${episodeId}/storyboard` : "/studio", needEp: true },
-    { key: "timeline", label: "5. 时间线 / 导出与草稿", path: episodeId ? `/studio/episodes/${episodeId}/timeline` : "/studio", needEp: true },
-    { key: "workflow", label: "6. 高级工作流 / 任务中心", path: episodeId ? `/studio/episodes/${episodeId}/workflow` : "/studio", needEp: true },
+    { key: "home", label: "首页总览", path: "/studio" },
+    { key: "create", label: "入口 A · 说个故事", path: "/studio/create" },
+    { key: "media", label: "入口 B · 统一素材中心", path: "/studio/media" },
+    { key: "sequel", label: "入口 C · 续做上集", path: parentEpisodeId ? `/studio/sequel?parent=${encodeURIComponent(parentEpisodeId)}` : "/studio/sequel" },
+    { key: "review", label: "3. 故事 / 角色与风格", path: episodeId ? `/studio/episodes/${episodeId}/review` : "/studio/create", needEp: true },
+    { key: "storyboard", label: "4. 分镜 / 声音与口型", path: episodeId ? `/studio/episodes/${episodeId}/storyboard` : "/studio/create", needEp: true },
+    { key: "timeline", label: "5. 时间线 / 导出与草稿", path: episodeId ? `/studio/episodes/${episodeId}/timeline` : "/studio/create", needEp: true },
+    { key: "workflow", label: "6. 高级工作流 / 任务中心", path: episodeId ? `/studio/episodes/${episodeId}/workflow` : "/studio/create", needEp: true },
   ];
 
   const activeSeries = seriesList.find((s) => s.series_id === (ep?.series_id || selectedSeriesId)) || seriesList[0];
@@ -189,7 +237,7 @@ export function EpisodeStudio() {
             StoryVision
           </button>
           <span data-testid="v16-version-badge" className="font-mono px-1.5 py-0.5 rounded bg-teal-500/20 border border-teal-500/40 text-teal-300">
-            V16.0
+            V16.1
           </span>
           <span className="text-slate-500">/</span>
           <span className="text-slate-300 font-medium">{navItems.find((n) => n.key === page)?.label}</span>
@@ -213,9 +261,14 @@ export function EpisodeStudio() {
           >
             {detailOpen ? "收起详情" : "展开详情"}
           </button>
-          <a href="/materials" className="px-2 py-1 rounded bg-slate-800 border border-slate-700 hover:bg-slate-700">
-            传统三工作台
-          </a>
+          <button
+            type="button"
+            data-testid="switch-to-classic-btn"
+            onClick={() => navigate("/materials")}
+            className="px-2 py-1 rounded bg-slate-800 border border-slate-700 hover:bg-slate-700"
+          >
+            切换传统三工作台
+          </button>
         </div>
       </header>
 
@@ -318,134 +371,87 @@ export function EpisodeStudio() {
               </section>
             )}
 
-            {/* PAGE 1: 首页 / 系列 / 历史 */}
+            {/* PAGE 1: 首页总览（三个真实可点击导航入口 A / B / C） */}
             {page === "home" && (
               <div className="space-y-6">
                 <section className="grid md:grid-cols-3 gap-3">
-                  <div className="rounded-xl border border-teal-600/50 bg-slate-900 p-4 space-y-2">
+                  <button
+                    type="button"
+                    data-testid="home-entry-a-card"
+                    onClick={() => {
+                      setParentEpisodeId("");
+                      navigate("/studio/create");
+                    }}
+                    className="text-left rounded-xl border border-teal-600/60 bg-slate-900 hover:bg-slate-800/90 hover:border-teal-400 transition-colors p-4 space-y-2 cursor-pointer"
+                  >
                     <div className="text-xs font-mono text-teal-300">入口 A · Agent 主导拍片</div>
-                    <h2 className="text-lg font-semibold">说个故事</h2>
-                    <p className="text-xs text-slate-400">输入新剧本或几句对白，一页审定定妆照、建模比例、场景画风和角色声音后自动拍出成片。</p>
-                  </div>
+                    <h2 className="text-lg font-semibold text-white flex items-center justify-between">
+                      <span>说个故事</span>
+                      <span aria-hidden="true" className="text-teal-400">→</span>
+                    </h2>
+                    <p className="text-xs text-slate-400">进入新剧创作工作区，输入故事或对白，一页审定定妆照、建模比例、场景画风和角色声音后自动拍片。</p>
+                  </button>
                   <button
                     type="button"
                     data-testid="home-media-only-card"
                     onClick={() => navigate("/studio/media")}
-                    className="text-left rounded-xl border border-sky-600/50 bg-slate-900 hover:bg-slate-800/90 p-4 space-y-2"
+                    className="text-left rounded-xl border border-sky-600/60 bg-slate-900 hover:bg-slate-800/90 hover:border-sky-400 transition-colors p-4 space-y-2 cursor-pointer"
                   >
-                    <div className="text-xs font-mono text-sky-300">入口 B · 纯检索与直下</div>
-                    <h2 className="text-lg font-semibold">只找素材或下载 →</h2>
-                    <p className="text-xs text-slate-400">勾选抖音、B站、YouTube，在线预览拖动并直接保存文件，全程零新建项目。</p>
+                    <div className="text-xs font-mono text-sky-300">入口 B · 7类统一素材中心</div>
+                    <h2 className="text-lg font-semibold text-white">只找素材或下载 →</h2>
+                    <p className="text-xs text-slate-400">按视频、图片、配乐、小说原文、电影原片、音效、人物定妆分治检索、预览、解析与直下，全程零新建项目。</p>
                   </button>
-                  <div className="rounded-xl border border-amber-600/50 bg-slate-900 p-4 space-y-2">
-                    <div className="text-xs font-mono text-amber-300">入口 C · 系列连续剧</div>
-                    <h2 className="text-lg font-semibold">续做上集</h2>
-                    <p className="text-xs text-slate-400">选择下方已有剧集作为上集，自动继承锁定角色与声线，仅换新场景与新冲突开拍第二集。</p>
-                    {history.length > 0 && (
-                      <select
-                        aria-label="选择续做上集"
-                        data-testid="sequel-parent-select"
-                        value={parentEpisodeId}
-                        onChange={(e) => {
-                          const pid = e.target.value;
-                          setParentEpisodeId(pid);
-                          const p = history.find((x) => x.episode_id === pid);
-                          if (p) setSelectedSeriesId(p.series_id);
-                        }}
-                        className="w-full rounded bg-slate-950 border border-slate-700 px-2 py-1.5 text-xs"
-                      >
-                        <option value="">不继承（作为全新首集 EP01）</option>
-                        {history.map((h) => (
-                          <option key={h.episode_id} value={h.episode_id}>
-                            续做：{h.title} ({h.episode_id})
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                  </div>
-                </section>
-
-                {/* 新建剧集表单 */}
-                <section className="rounded-xl border border-slate-800 bg-slate-900 p-5 space-y-3">
-                  <h2 className="text-base font-semibold">开始新集创作 {parentEpisodeId ? `（续做自 ${parentEpisodeId} · 自动复用角色与声线）` : ""}</h2>
-                  <div className="grid md:grid-cols-3 gap-3 text-xs">
-                    <label className="block">
-                      选择系列模板
-                      <select
-                        aria-label="系列模板"
-                        data-testid="series-select"
-                        value={selectedSeriesId}
-                        onChange={(e) => setSelectedSeriesId(e.target.value)}
-                        className="mt-1 w-full rounded bg-slate-950 border border-slate-700 px-2.5 py-2"
-                      >
-                        {seriesList.map((s) => (
-                          <option key={s.series_id} value={s.series_id}>
-                            {s.title_zh} (v{s.version})
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label className="block">
-                      本集场景（可按集切换，不固定单一公寓）
-                      <select
-                        aria-label="本集场景"
-                        data-testid="scene-select"
-                        value={sceneOverride}
-                        onChange={(e) => setSceneOverride(e.target.value)}
-                        className="mt-1 w-full rounded bg-slate-950 border border-slate-700 px-2.5 py-2"
-                      >
-                        <option value="">由剧本自动识别或沿用系列默认场景</option>
-                        {Object.entries(activeSeries?.scene_presets || {}).map(([k, v]: any) => (
-                          <option key={k} value={k}>
-                            {v.label_zh || k}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label className="block">
-                      本集标题（可选）
-                      <input
-                        aria-label="本集标题"
-                        value={titleInput}
-                        onChange={(e) => setTitleInput(e.target.value)}
-                        placeholder="留空由导演根据冲突自动拟题"
-                        className="mt-1 w-full rounded bg-slate-950 border border-slate-700 px-2.5 py-2"
-                      />
-                    </label>
-                  </div>
-                  <label className="block text-xs">
-                    本集故事或对白（引号「」内台词将作为不可改原文硬约束保留）
-                    <textarea
-                      aria-label="本集故事"
-                      data-testid="story-textarea"
-                      rows={4}
-                      value={storyInput}
-                      onChange={(e) => setStoryInput(e.target.value)}
-                      placeholder="输入完整冲突故事，例如：深夜下着雨的便利店，虾仁攥着一张纸质取餐单冲到收银台…"
-                      className="mt-1 w-full rounded bg-slate-950 border border-slate-700 p-3 text-sm"
-                    />
-                  </label>
                   <button
                     type="button"
-                    data-testid="create-episode-btn"
-                    disabled={busy || storyInput.trim().length < 8}
-                    onClick={() =>
-                      act(async () => {
-                        const d = await v16Req("episodes", {
-                          series_id: selectedSeriesId,
-                          story_text: storyInput.trim(),
-                          title: titleInput.trim(),
-                          scene_key: sceneOverride,
-                          parent_episode_id: parentEpisodeId,
-                        });
-                        setAgentProposal(d.agent_proposal);
-                        navigate(`/studio/episodes/${d.episode.episode_id}/review`);
-                      })
-                    }
-                    className="px-5 py-2.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-sm font-semibold disabled:opacity-40"
+                    data-testid="home-entry-c-card"
+                    onClick={() => {
+                      const defParent = parentEpisodeId || history[0]?.episode_id || "";
+                      if (defParent) {
+                        setParentEpisodeId(defParent);
+                        const p = history.find((x) => x.episode_id === defParent);
+                        if (p) setSelectedSeriesId(p.series_id);
+                        navigate(`/studio/sequel?parent=${encodeURIComponent(defParent)}`);
+                      } else {
+                        navigate("/studio/sequel");
+                      }
+                    }}
+                    className="text-left rounded-xl border border-amber-600/60 bg-slate-900 hover:bg-slate-800/90 hover:border-amber-400 transition-colors p-4 space-y-2 cursor-pointer"
                   >
-                    生成 Agent 制作提案并进入四卡审定 →
+                    <div className="text-xs font-mono text-amber-300">入口 C · 系列连续剧</div>
+                    <h2 className="text-lg font-semibold text-white flex items-center justify-between">
+                      <span>续做上集</span>
+                      <span aria-hidden="true" className="text-amber-400">→</span>
+                    </h2>
+                    <p className="text-xs text-slate-400">进入续集工作区，选择已有剧集作为上集，自动继承锁定角色与声线，仅换新场景与新冲突开拍下一集。</p>
                   </button>
+                </section>
+
+                {/* 首页快捷概览：模型永久路由 & 音频默认项 */}
+                <section className="rounded-xl border border-slate-800 bg-slate-900 p-4 text-xs flex flex-wrap items-center justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="font-semibold text-slate-200">
+                      永久生产路由：Qwen 视觉理解 → DeepSeek 导演 (OpenCode) → 分镜 → 生成模型 → 独立质量审查 → 后期合成
+                    </div>
+                    <p className="text-slate-400">
+                      默认关闭自动添加 BGM、怪声音效与方言配音（仅在用户主动启用时生效） · GPU 显存空闲自动卸载守护已接入
+                    </p>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => navigate("/studio/create")}
+                      className="px-3 py-1.5 rounded bg-teal-600 hover:bg-teal-500 text-white font-medium"
+                    >
+                      立即开始新集
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigate("/studio/sequel")}
+                      className="px-3 py-1.5 rounded bg-amber-600/80 hover:bg-amber-500 text-white font-medium"
+                    >
+                      选择上集续拍
+                    </button>
+                  </div>
                 </section>
 
                 {/* 系列模板版本管理、对比与回滚（Section 04） */}
@@ -519,13 +525,199 @@ export function EpisodeStudio() {
               </div>
             )}
 
-            {/* PAGE 2: 素材中心 / 下载 */}
+            {/* PAGE 1A / 1C: 独立可路由、可刷新恢复的「入口 A 说个故事」与「入口 C 续做上集」工作区 */}
+            {(page === "create" || page === "sequel") && (
+              <div data-testid={page === "create" ? "entry-a-workspace" : "entry-c-workspace"} className="space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-lg font-semibold text-white">
+                      {page === "create" ? "入口 A · 说个故事（全新单集 / 首集创作）" : "入口 C · 续做上集（自动继承锁定角色与声线）"}
+                    </h2>
+                    <p className="text-xs text-slate-400">
+                      {page === "create"
+                        ? "输入故事正文或关键对白，系统将按永久路由 Qwen 视觉 → DeepSeek 导演 生成提案并进入四卡审定。"
+                        : "从下方历史剧集中选择要延续的上集，新集自动锁定同一系列与角色声线，仅替换场景与冲突。"}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => navigate("/studio")}
+                    className="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-xs"
+                  >
+                    ← 返回工作室首页
+                  </button>
+                </div>
+
+                {page === "sequel" && (
+                  <section data-testid="sequel-picker-panel" className="rounded-xl border border-amber-600/50 bg-slate-900 p-4 space-y-3 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold text-amber-300">选择要续做的上集剧集（点击卡片立即继承角色与声线）：</span>
+                      {parentEpisodeId && (
+                        <span data-testid="selected-parent-badge" className="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-500/40 text-amber-200 font-mono">
+                          已锁定上集：{parentEpisodeId}
+                        </span>
+                      )}
+                    </div>
+                    {history.length === 0 ? (
+                      <div className="rounded border border-slate-800 bg-slate-950 p-4 space-y-2">
+                        <p className="text-slate-400">当前尚无已保存的历史剧集可供续拍。</p>
+                        <button
+                          type="button"
+                          onClick={() => navigate("/studio/create")}
+                          className="px-3 py-1.5 rounded bg-teal-600 hover:bg-teal-500 text-white"
+                        >
+                          先去「入口 A · 说个故事」创作首集 →
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                        {history.map((h) => {
+                          const selected = parentEpisodeId === h.episode_id;
+                          return (
+                            <button
+                              key={h.episode_id}
+                              type="button"
+                              data-testid={`sequel-card-${h.episode_id}`}
+                              onClick={() => {
+                                setParentEpisodeId(h.episode_id);
+                                setSelectedSeriesId(h.series_id);
+                                navigate(`/studio/sequel?parent=${encodeURIComponent(h.episode_id)}`);
+                                setBanner(`已选定上集「${h.title}」(${h.episode_id})，已自动继承系列 ${h.series_id} 角色与声线`);
+                              }}
+                              className={`text-left p-3 rounded-lg border transition-colors ${
+                                selected
+                                  ? "border-amber-400 bg-amber-950/40 text-white"
+                                  : "border-slate-800 bg-slate-950 hover:border-slate-600 text-slate-200"
+                              }`}
+                            >
+                              <div className="font-medium truncate">{h.title}</div>
+                              <div className="text-[11px] text-slate-400 mt-0.5">
+                                {h.series_id} v{h.pinned_series_version} · 审定 {h.approved_cards} · {h.has_master_video ? "已成片" : "制作中"}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </section>
+                )}
+
+                {/* 创作表单（入口 A 与入口 C 复用同一验证逻辑与草稿持久状态） */}
+                <section className="rounded-xl border border-slate-800 bg-slate-900 p-5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-base font-semibold">
+                      {page === "sequel" && parentEpisodeId
+                        ? `编写续集故事（继承自 ${parentEpisodeId}）`
+                        : "编写本集故事与参数"}
+                    </h3>
+                    <span className="text-[11px] text-slate-400">草稿自动本地暂存，刷新不丢失 · 默认关闭自动 BGM / 怪声音效 / 方言</span>
+                  </div>
+                  <div className="grid md:grid-cols-3 gap-3 text-xs">
+                    <label className="block">
+                      选择系列模板
+                      <select
+                        aria-label="系列模板"
+                        data-testid="series-select"
+                        value={selectedSeriesId}
+                        onChange={(e) => setSelectedSeriesId(e.target.value)}
+                        className="mt-1 w-full rounded bg-slate-950 border border-slate-700 px-2.5 py-2"
+                      >
+                        {seriesList.map((s) => (
+                          <option key={s.series_id} value={s.series_id}>
+                            {s.title_zh} (v{s.version})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="block">
+                      本集场景（可按集切换，不固定单一公寓）
+                      <select
+                        aria-label="本集场景"
+                        data-testid="scene-select"
+                        value={sceneOverride}
+                        onChange={(e) => setSceneOverride(e.target.value)}
+                        className="mt-1 w-full rounded bg-slate-950 border border-slate-700 px-2.5 py-2"
+                      >
+                        <option value="">由剧本自动识别或沿用系列默认场景</option>
+                        {Object.entries(activeSeries?.scene_presets || {}).map(([k, v]: any) => (
+                          <option key={k} value={k}>
+                            {v.label_zh || k}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="block">
+                      本集标题（可选）
+                      <input
+                        aria-label="本集标题"
+                        data-testid="episode-title-input"
+                        value={titleInput}
+                        onChange={(e) => setTitleInput(e.target.value)}
+                        placeholder="留空由导演根据冲突自动拟题"
+                        className="mt-1 w-full rounded bg-slate-950 border border-slate-700 px-2.5 py-2"
+                      />
+                    </label>
+                  </div>
+                  <label className="block text-xs">
+                    本集故事或对白（引号「」内台词将作为不可改原文硬约束保留）
+                    <textarea
+                      ref={storyTextareaRef}
+                      aria-label="本集故事"
+                      data-testid="story-textarea"
+                      rows={5}
+                      value={storyInput}
+                      onChange={(e) => setStoryInput(e.target.value)}
+                      placeholder="输入完整冲突故事，例如：深夜下着雨的便利店，虾仁攥着一张纸质取餐单冲到收银台…"
+                      className="mt-1 w-full rounded bg-slate-950 border border-slate-700 p-3 text-sm"
+                    />
+                  </label>
+                  <div className="flex flex-wrap gap-3 items-center">
+                    <button
+                      type="button"
+                      data-testid="create-episode-btn"
+                      disabled={busy || storyInput.trim().length < 8 || (page === "sequel" && history.length > 0 && !parentEpisodeId)}
+                      onClick={() =>
+                        act(async () => {
+                          const d = await v16Req("episodes", {
+                            series_id: selectedSeriesId,
+                            story_text: storyInput.trim(),
+                            title: titleInput.trim(),
+                            scene_key: sceneOverride,
+                            parent_episode_id: page === "sequel" ? parentEpisodeId : "",
+                          });
+                          setAgentProposal(d.agent_proposal);
+                          navigate(`/studio/episodes/${d.episode.episode_id}/review`);
+                        })
+                      }
+                      className="px-5 py-2.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-sm font-semibold disabled:opacity-40"
+                    >
+                      生成 Agent 制作提案并进入四卡审定 →
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigate("/studio/media")}
+                      className="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs"
+                    >
+                      从统一素材中心导入小说或参考素材
+                    </button>
+                  </div>
+                </section>
+              </div>
+            )}
+
+            {/* PAGE 2: 统一素材中心（7 大素材类型独立业务界面） */}
             {page === "media" && (
-              <MediaFinder
+              <AssetCenterV161
                 embeddedEpisodeId={episodeId}
                 initialEntry={pathname.startsWith("/studio/references") ? "references" : undefined}
                 onNavigate={navigate}
                 onBoundAsset={() => refreshAll(episodeId)}
+                onUseNovelForStory={(t, txt) => {
+                  setTitleInput(t);
+                  setStoryInput(txt.slice(0, 6000));
+                  navigate("/studio/create");
+                  setBanner(`已将小说「${t}」章节正文导入入口 A 故事创作区`);
+                }}
               />
             )}
 
@@ -1196,10 +1388,39 @@ export function EpisodeStudio() {
           </div>
         </main>
 
-        {/* 右侧按需展开详情栏 */}
+        {/* 右侧按需展开详情栏（模型路由健康、GPU 空闲显存控制与剧集属性） */}
         {detailOpen && (
-          <aside className="w-72 shrink-0 border-l border-slate-800 bg-slate-900 p-3 overflow-y-auto text-xs space-y-3">
-            <div className="font-semibold text-slate-200">项目与资源实时统计</div>
+          <aside className="w-76 shrink-0 border-l border-slate-800 bg-slate-900 p-3 overflow-y-auto text-xs space-y-3">
+            <div className="font-semibold text-slate-200">系统健康与 GPU 显存守护</div>
+            {systemHealth ? (
+              <div className="rounded bg-slate-950 border border-slate-800 p-2.5 space-y-1.5 text-[11px]">
+                <div>Qwen 视觉：{systemHealth.services?.qwen_vision_relay?.health?.ok ? "在线" : "未就绪"}</div>
+                <div>DeepSeek 导演：{systemHealth.services?.deepseek_director_gateway?.status}</div>
+                <div>Tela 引擎：{systemHealth.services?.tela_video_engine?.health?.ok ? "在线" : "未就绪"}</div>
+                <div>
+                  GPU 显存：{systemHealth.gpu?.gpu?.vram_used_mib ?? "?"} / {systemHealth.gpu?.gpu?.vram_total_mib ?? "?"} MiB
+                  （锁：{systemHealth.gpu?.gpu?.lock_held ? "占用中" : "空闲"}）
+                </div>
+                <button
+                  type="button"
+                  data-testid="manual-gpu-unload-btn"
+                  onClick={() =>
+                    act(async () => {
+                      const r = await v16Req("gpu/unload", {});
+                      const h = await v16Req("system/health").catch(() => null);
+                      if (h) setSystemHealth(h);
+                      setBanner(`GPU 显存释放完成：${r.vram_before_mib} -> ${r.vram_after_mib} MiB`);
+                    })
+                  }
+                  className="w-full mt-1 px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-teal-300"
+                >
+                  手动释放空闲显存
+                </button>
+              </div>
+            ) : (
+              <p className="text-slate-400">正在读取本机服务状态…</p>
+            )}
+            <div className="font-semibold text-slate-200 pt-2 border-t border-slate-800">项目与资源实时统计</div>
             {ep ? (
               <pre className="rounded bg-slate-950 p-2 text-[10px] overflow-x-auto text-slate-300">
                 {JSON.stringify(

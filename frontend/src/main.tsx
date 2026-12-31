@@ -11,21 +11,37 @@ const queryClient = new QueryClient({
   },
 });
 
-const RootRouter: React.FC = () => {
-  const [pathname, setPathname] = useState(() => window.location.pathname);
+export function navigateApp(nextUrl: string) {
+  const cur = window.location.pathname + window.location.search;
+  if (nextUrl !== cur) {
+    window.history.pushState(null, "", nextUrl);
+    window.dispatchEvent(new Event("sv:navigate"));
+  }
+}
+
+export const RootRouter: React.FC = () => {
+  const [loc, setLoc] = useState(() => window.location.pathname + window.location.search);
   useEffect(() => {
-    const onPop = () => setPathname(window.location.pathname);
-    window.addEventListener("popstate", onPop);
-    return () => window.removeEventListener("popstate", onPop);
+    const sync = () => setLoc(window.location.pathname + window.location.search);
+    window.addEventListener("popstate", sync);
+    window.addEventListener("sv:navigate", sync);
+    return () => {
+      window.removeEventListener("popstate", sync);
+      window.removeEventListener("sv:navigate", sync);
+    };
   }, []);
+  const pathname = loc.split("?")[0];
   const isStudio = pathname === "/" || pathname === "/studio" || pathname.startsWith("/studio/");
   return isStudio ? <EpisodeStudio /> : <App />;
 };
 
-ReactDOM.createRoot(document.getElementById("root")!).render(
-  <React.StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <RootRouter />
-    </QueryClientProvider>
-  </React.StrictMode>,
-);
+const rootEl = document.getElementById("root");
+if (rootEl) {
+  ReactDOM.createRoot(rootEl).render(
+    <React.StrictMode>
+      <QueryClientProvider client={queryClient}>
+        <RootRouter />
+      </QueryClientProvider>
+    </React.StrictMode>,
+  );
+}
