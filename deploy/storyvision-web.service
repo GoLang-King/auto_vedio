@@ -1,7 +1,7 @@
 [Unit]
-Description=StoryVision web workbench (client of Tela + pi-H3 1.5 dGPU inference service)
-Wants=network-online.target tela-serve.service storyvision-llm-relay.service
-After=network-online.target tela-serve.service storyvision-llm-relay.service
+Description=StoryVision V16.1 single formal web workbench (127.0.0.1:8767)
+Wants=network-online.target tela-serve.service storyvision-llm-relay.service opencode-proxy.service
+After=network-online.target tela-serve.service storyvision-llm-relay.service opencode-proxy.service
 StartLimitIntervalSec=300
 StartLimitBurst=5
 
@@ -13,6 +13,8 @@ Environment=HOME=/home/user
 Environment=STORYVISION_WEB_PORT=8767
 Environment=STORYVISION_TELA_API_URL=http://127.0.0.1:8765
 Environment=STORYVISION_TELA_MODE=http
+Environment=STORYVISION_GPU_IDLE_UNLOAD_S=180
+Environment=STORYVISION_AUTO_EFFECTS=0
 Environment=PYTHONUNBUFFERED=1
 TimeoutStartSec=120
 TimeoutStopSec=20

@@ -1,0 +1,117 @@
+{
+  "linger": "Linger=yes",
+  "units": {
+    "storyvision-web.service": {
+      "enabled": "enabled",
+      "active": "active",
+      "main_pid": 644454
+    },
+    "tela-serve.service": {
+      "enabled": "enabled",
+      "active": "active",
+      "main_pid": 2048
+    },
+    "storyvision-llm-relay.service": {
+      "enabled": "enabled",
+      "active": "active",
+      "main_pid": 1970
+    },
+    "opencode-proxy.service": {
+      "enabled": "enabled",
+      "active": "active",
+      "main_pid": 1965
+    }
+  },
+  "duplicate_guard": {
+    "exit_code": 1,
+    "stderr": "[start-storyvision] ERROR: 端口 8767 的 StoryVision 工作台实例已在运行，拒绝启动重复进程。"
+  },
+  "version_before": {
+    "version": "16.1.0",
+    "version_display": "V16.1"
+  },
+  "system_health": {
+    "checked_at": 1798708815.2742338,
+    "permanent_model_routing": {
+      "pipeline": "Qwen 视觉理解 -> DeepSeek 导演 (OpenCode) -> 分镜规划 -> Tela/Ref2VA 生成 -> 独立质量审查 -> 后期合成",
+      "default_director_profile": "hybrid_qwen_vision_deepseek",
+      "director_model_id": "deepseek-v4.1-flash",
+      "director_key_configured": true,
+      "silent_fallback_disabled": true,
+      "vision_relay_url": "http://127.0.0.1:8899",
+      "audio_defaults": {
+        "auto_bgm": false,
+        "auto_weird_sfx": false,
+        "auto_dialect_voice": false,
+        "note": "默认关闭自动 BGM、怪声音效与方言配音，仅用户主动开启时启用。"
+      }
+    },
+    "services": {
+      "tela_video_engine": {
+        "url": "http://127.0.0.1:8765",
+        "health": {
+          "ok": true,
+          "http_status": 200,
+          "latency_ms": 0.8,
+          "sample": "{\"abi_version\":5,\"gpu\":\"RTX 4060 Laptop GPU\",\"jobs_in_progress\":0,\"jobs_queued\":0,\"ok\":true,\"preload_codecs\":false,\"ready\":true,\"renders\":70,\"residency\":{\"aux_e"
+        }
+      },
+      "qwen_vision_relay": {
+        "url": "http://127.0.0.1:8899",
+        "health": {
+          "ok": true,
+          "http_status": 200,
+          "latency_ms": 0.9,
+          "sample": "{\"ok\": true, \"upstream\": \"http://202.204.64.234:11434\", \"model\": \"qwen4-35b-a3b\"}"
+        }
+      },
+      "deepseek_director_gateway": {
+        "endpoint": "https://opencode.ai/zen/go/v1",
+        "model": "deepseek-v4.1-flash",
+        "configured": true,
+        "status": "ready"
+      }
+    },
+    "gpu": {
+      "watchdog_running": true,
+      "idle_seconds": 0.6,
+      "idle_timeout_s": 180.0,
+      "vram_unload_threshold_mib": 900,
+      "unload_count": 0,
+      "last_unload_ts": 0.0,
+      "last_unload_result": {},
+      "gpu": {
+        "available": true,
+        "name": "NVIDIA GeForce RTX 4060 Laptop GPU",
+        "vram_total_mib": 8188,
+        "vram_used_mib": 184,
+        "vram_free_mib": 7674,
+        "gpu_util_pct": 32,
+        "processes": [
+          {
+            "pid": 2048,
+            "name": "/home/user/.local/bin/tela",
+            "used_mib": 110
+          }
+        ],
+        "lock_path": "/home/user/.cache/storyvision/gpu-inference.lock",
+        "lock_held": false,
+        "checked_at": 1798708815.2759717
+      }
+    }
+  },
+  "t15_crash_recovery": {
+    "killed_pid": 644454,
+    "recovered_pid": 644538,
+    "recovered_ok": true
+  },
+  "t16_gpu_unload": {
+    "watchdog_running": true,
+    "idle_timeout_s": 180.0,
+    "vram_before_mib": 184,
+    "vram_after_mib": 184,
+    "tela_freed": true,
+    "lock_held": false,
+    "gpu_name": "NVIDIA GeForce RTX 4060 Laptop GPU"
+  }
+}
