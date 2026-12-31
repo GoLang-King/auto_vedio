@@ -126,12 +126,24 @@ def run() -> None:
             viewport={"width": 1920, "height": 1080},
             accept_downloads=True,
             downloads_path=str(dl_dir),
-            record_video_dir=str(rec_dir),
-            record_video_size={"width": 1280, "height": 720},
             args=["--no-sandbox", "--disable-gpu-sandbox", "--autoplay-policy=no-user-gesture-required"],
         )
         ctx.tracing.start(screenshots=True, snapshots=True, sources=False)
         page = ctx.pages[0] if ctx.pages else ctx.new_page()
+        # Capture real live Chrome screencast frames via CDP for genuine Section 07 video recording!
+        cdp = ctx.new_cdp_session(page)
+        screencast_frames: list[Path] = []
+        import base64 as _b64
+        def _on_sc_frame(ev):
+            try:
+                cdp.send("Page.screencastFrameAck", {"sessionId": ev["sessionId"]})
+                fp = rec_dir / f"sc_{len(screencast_frames):05d}.jpg"
+                fp.write_bytes(_b64.b64decode(ev["data"]))
+                screencast_frames.append(fp)
+            except Exception:
+                pass
+        cdp.on("Page.screencastFrame", _on_sc_frame)
+        cdp.send("Page.startScreencast", {"format": "jpeg", "quality": 75, "maxWidth": 1280, "maxHeight": 720, "everyNthFrame": 2})
         page.on("console", lambda m: console_errors.append({"type": m.type, "text": m.text, "url": page.url}) if m.type == "error" else None)
         page.on("requestfailed", lambda r: network_failures.append({"url": r.url, "method": r.method, "failure": r.failure}))
 
@@ -218,9 +230,10 @@ def run() -> None:
         # Reject voice card once with reason via API/UI then screenshot
         reject_btn = page.locator('[data-testid="approval-card-voice"] button:has-text("拒绝此卡")')
         if reject_btn.count() > 0:
-            reason_in = page.locator('input[placeholder*="拒绝原因"]')
+            reason_in = page.locator('input[aria-label="拒绝原因"]')
             if reason_in.count() > 0:
                 reason_in.first.fill("测试拒绝回退后再审批")
+                page.wait_for_timeout(200)
             reject_btn.first.click()
             page.wait_for_timeout(1000)
         screenshots.append(shot_meta(page, "s09_agent_web_cross_entry_1920x1080.png", ep_agent_id, "Agent发起→网页换画风与单卡拒绝→同项目共享状态"))
@@ -435,16 +448,24 @@ def run() -> None:
             "renamed_source_video_probe": renamed_probe,
         }
 
+        try:
+            cdp.send("Page.stopScreencast")
+        except Exception:
+            pass
         trace_zip = OUT / "v16_chrome_e2e_trace.zip"
         ctx.tracing.stop(path=str(trace_zip))
         ctx.close()
 
-    # Convert Playwright WebM screen recording to H.264 MP4 for universal playback & check_evidence.py
-    webms = sorted(rec_dir.glob("*.webm"), key=lambda p: p.stat().st_size, reverse=True)
+    # Encode real live Chrome CDP screencast frames into H.264 MP4 screen recording!
     rec_mp4 = OUT / "v16_chrome_07_direct_download_recording.mp4"
-    if webms:
+    if screencast_frames:
         subprocess.run(
-            ["ffmpeg", "-y", "-v", "error", "-i", str(webms[0]), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "24", "-r", "15", str(rec_mp4)],
+            [
+                "ffmpeg", "-y", "-v", "error", "-framerate", "6",
+                "-i", str(rec_dir / "sc_%05d.jpg"),
+                "-vf", "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2",
+                "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "23", str(rec_mp4),
+            ],
             check=True,
         )
 
