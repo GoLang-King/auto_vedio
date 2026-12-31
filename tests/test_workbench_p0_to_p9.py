@@ -214,7 +214,7 @@ def test_default_srt_from_references_and_ui_elements():
 
     client = TestClient(web_app.app)
     assert client.get("/").status_code == 200
-    assert "StoryVision V16.0" in client.get("/").text
+    assert "StoryVision V16.1" in client.get("/").text
     # Archived HTML remains a regression fixture. Its URL now leads to the React app.
     assert client.get("/legacy", follow_redirects=False).headers["location"] == "/materials"
     html = (Path(__file__).resolve().parents[1] / "src/storyvision/api/static/studio.html").read_text("utf-8")

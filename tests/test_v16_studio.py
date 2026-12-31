@@ -167,7 +167,7 @@ def test_v16_api_zero_project_stats_and_version_endpoint():
     client = TestClient(fastapi_app)
     r = client.get("/api/v16/version")
     assert r.status_code == 200
-    assert r.json()["version_display"] == "V16.0"
+    assert r.json()["version_display"] == "V16.1"
 
     st_before = client.get("/api/v16/stats").json()
     srcs = client.get("/api/v16/sources").json()

@@ -1003,10 +1003,19 @@ def search_character_shots_in_movie(
     threshold: float = 0.363,
     cut_matched_clips: bool = True,
 ) -> dict[str, Any]:
-    """在已索引电影原片中按指定人物正脸照检索出现镜头（SFace 余弦相似度，阈值保持 0.363）。"""
+    """在已索引电影原片中按指定人物正脸照检索出现镜头（OpenCV YuNet + SFace 余弦相似度，阈值 0.363）。"""
+    import cv2
+
     from storyvision.visual_quality.identity_sface import SFaceIdentityEvaluator
 
     evaluator = SFaceIdentityEvaluator()
+    ref_bgr = cv2.imread(str(portrait_path))
+    if ref_bgr is None:
+        raise ValueError("无法解码指定人物参考图，请上传有效 PNG/JPG/WebP 图片")
+    ref_face = evaluator.extract_primary_face(ref_bgr)
+    if not ref_face.detected or ref_face.embedding is None:
+        raise ValueError("在上传的人物参考图中未检出清晰正脸，请更换正脸清晰照片重试")
+
     clips_dir.mkdir(parents=True, exist_ok=True)
     scored: list[dict[str, Any]] = []
     matched: list[dict[str, Any]] = []
@@ -1014,15 +1023,21 @@ def search_character_shots_in_movie(
         kf = Path(sh.get("keyframe_path") or "")
         if not kf.is_file():
             continue
-        res = evaluator.compare(portrait_path, kf)
-        sim = res.get("similarity")
+        kf_bgr = cv2.imread(str(kf))
+        faces = evaluator.extract_faces(kf_bgr) if kf_bgr is not None else []
+        sim: float | None = None
+        if faces:
+            sims = [evaluator.cosine_similarity(ref_face.embedding, f.embedding) for f in faces if f.embedding is not None]
+            if sims:
+                sim = max(sims)
         is_match = bool(sim is not None and float(sim) >= threshold)
         row = {
             **sh,
-            "face_detected": bool(res.get("detected", sim is not None)),
+            "face_detected": bool(faces),
+            "face_count": len(faces),
             "face_similarity": round(float(sim), 4) if sim is not None else None,
             "matched": is_match,
-            "engine": res.get("engine", "opencv_sface"),
+            "engine": "opencv_yunet_sface_128d",
         }
         if is_match and cut_matched_clips:
             clip_p = clips_dir / f"{sh['shot_id']}_char.mp4"
@@ -1043,7 +1058,7 @@ def search_character_shots_in_movie(
             matched.append(row)
     return {
         "threshold": threshold,
-        "engine": "opencv_sface",
+        "engine": "opencv_yunet_sface_128d",
         "total_shots_checked": len(scored),
         "matched_count": len(matched),
         "matched_shots": matched,

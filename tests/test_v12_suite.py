@@ -157,7 +157,7 @@ def test_v12_html_entries_disable_browser_cache():
         r = client.get(route)
         assert r.status_code == 200
         assert "no-store" in r.headers.get("cache-control", "")
-        assert "StoryVision V16.0" in r.text
+        assert "StoryVision V16.1" in r.text
 
 
 def test_v12_multiref_http_payload_preserves_all_refs_and_6_steps(tmp_path: Path):
