@@ -197,7 +197,7 @@ def _draw_viseme_mouth(
         w = int((68 + 16 * openness) * s)
         h = int((22 + 24 * openness) * s)
         draw.rounded_rectangle([mx - w, my - h // 3, mx + w, my + h], radius=int(16 * s), fill=oral_dark, outline=ink, width=lw)
-        draw.rectangle([mx - w + 10, my - h // 3 + 4, mx + w - 10, my + int(12 * s)], fill=teeth)
+        draw.rectangle([mx - w + 10, my - h // 3 + lw, mx + w - 10, my + int(12 * s)], fill=teeth)
         draw.chord([mx - w // 2, my + h // 3, mx + w // 2, my + h + 8], start=180, end=360, fill=tongue)
         return
 
@@ -210,9 +210,9 @@ def _draw_viseme_mouth(
     # open_a / mid_e：纵向大张口 (a) 或中等张口 (e)，开度受 RMS openness 连续调制
     gain = 1.15 if viseme == "open_a" else 0.72
     w = int((56 + 18 * openness * gain) * s)
-    h = int((26 + 58 * openness * gain) * s)
+    h = int((22 + 41 * openness * gain) * s)
     draw.rounded_rectangle([mx - w, my - int(10 * s), mx + w, my + h], radius=int(22 * s), fill=oral_dark, outline=ink, width=lw)
-    draw.rectangle([mx - w + 10, my - int(8 * s), mx + w - 10, my + int(14 * s)], fill=teeth)
+    draw.rectangle([mx - w + int(15*s), my - int(2 * s), mx + w - int(15*s), my + int(14 * s)], fill=teeth)
     draw.ellipse([mx - int(w * 0.65), my + int(h * 0.45), mx + int(w * 0.65), my + h - 4], fill=tongue)
 
 
@@ -233,7 +233,7 @@ def draw_layered_2d_character(
 ) -> tuple[int, int, int, int]:
     """2× 超采样抗锯齿分层木偶绘制，返回说话人嘴部在主画布上的像素包围盒 `[x0, y0, x1, y1]` 供独立音画检测核对。"""
     SS = 2
-    pw, ph = int(680 * scale) * SS, int(920 * scale) * SS
+    pw, ph = int(800 * scale) * SS, int(920 * scale) * SS
     patch = Image.new("RGBA", (pw, ph), (0, 0, 0, 0))
     d = ImageDraw.Draw(patch)
     s = scale * SS
@@ -249,8 +249,9 @@ def draw_layered_2d_character(
     )
 
     # 1. 躯干与可换装服饰层 (1:2.4 沙雕剧经典头身比，肩颈自然过渡)
-    tx0, ty0 = hx - int(156 * s), hy + int(136 * s)
-    tx1, ty1 = hx + int(156 * s), hy + int(470 * s)
+    half = 119 if costume_key == "ink_robe" else 156
+    tx0, ty0 = hx - int(half * s), hy + int(136 * s)
+    tx1, ty1 = hx + int(half * s), hy + int(470 * s)
     # 颈部
     d.rectangle([hx - int(36 * s), hy + int(108 * s), hx + int(36 * s), hy + int(152 * s)], fill=(248, 248, 250, 255), outline=ink, width=lw - 1)
     # 身体上衣
@@ -259,8 +260,18 @@ def draw_layered_2d_character(
     d.polygon([(hx - int(58 * s), ty0), (hx, ty0 + int(56 * s)), (hx + int(58 * s), ty0)], fill=(*pal["collar"], 255), outline=ink)
     if costume_key == "ink_robe":
         # Cross collar, dark belt and cloth folds, drawn at rig resolution.
-        for sign in (-1,1):
-            d.line([(hx+int(sign*74*s),ty0),(hx-int(sign*32*s),ty0+int(122*s))],fill=(*pal["collar"],255),width=int(18*s))
+        def robe_point(dx,dy):
+            return hx + int(dx*s), ty0 + int(dy*s)
+        for side in (-1,1):
+            d.ellipse([*robe_point(side*56-47,331), *robe_point(side*56+47,364)], fill=ink)
+            d.polygon([robe_point(side*74,170),robe_point(side*132,329),robe_point(side*44,324)],fill=(28,34,46,255))
+        d.polygon([robe_point(-118,181),robe_point(118,181),robe_point(145,321),robe_point(0,339),robe_point(-145,321)],
+                  fill=(*pal["primary"],255),outline=ink,width=lw)
+        for dx in (-90,-48,54,104):
+            d.line([robe_point(dx*.63,201),robe_point(dx,313)],fill=(32,38,51,255),width=int(5*s))
+        d.line([robe_point(-73,0),robe_point(0,85)], fill=(*pal["collar"],255),width=int(14*s))
+        d.line([robe_point(73,0),robe_point(-84,181)],fill=(110,122,137,255),width=int(25*s))
+        d.line([robe_point(68,0),robe_point(-89,181)],fill=(*pal["collar"],255),width=int(7*s))
         d.rectangle([tx0,ty0+int(182*s),tx1,ty0+int(209*s)],fill=ink)
         d.rectangle([hx-int(26*s),ty0+int(181*s),hx+int(26*s),ty0+int(211*s)],fill=(174,128,61,255),outline=ink,width=lw//2)
     elif "apron" in costume_key:
@@ -273,8 +284,8 @@ def draw_layered_2d_character(
 
     # 2. 双骨关节手臂与手部动作层（受四阶段 reach 驱动，不再全程抖动）
     dir_sgn = 1 if facing_right else -1
-    sh_act_x, sh_act_y = hx + dir_sgn * int(138 * s), ty0 + int(58 * s)
-    sh_pas_x, sh_pas_y = hx - dir_sgn * int(138 * s), ty0 + int(58 * s)
+    sh_act_x, sh_act_y = hx + dir_sgn * int((half-18) * s), ty0 + int(58 * s)
+    sh_pas_x, sh_pas_y = hx - dir_sgn * int((half-18) * s), ty0 + int(58 * s)
 
     # 被动手自然搭在桌面/身侧
     pas_hand = (sh_pas_x - dir_sgn * int(30 * s), ty0 + int(250 * s))
@@ -307,11 +318,13 @@ def draw_layered_2d_character(
         # 经典熊猫头黑耳
         for ex in (hx - int(124 * s), hx + int(124 * s)):
             d.ellipse([ex - int(44 * s), hy - int(156 * s), ex + int(44 * s), hy - int(68 * s)], fill=ink)
-    # 脸部轮廓（上额椭圆 + 饱满双颊圆角矩形融合）
-    d.rounded_rectangle([hx - int(146 * s), hy - int(128 * s), hx + int(146 * s), hy + int(134 * s)], radius=int(108 * s), fill=(252, 252, 254, 255), outline=ink, width=lw + 1)
-    d.rounded_rectangle([hx - int(154 * s), hy - int(18 * s), hx + int(154 * s), hy + int(132 * s)], radius=int(82 * s), fill=(252, 252, 254, 255))
-    d.arc([hx - int(154 * s), hy - int(32 * s), hx + int(154 * s), hy + int(134 * s)], start=0, end=180, fill=ink, width=lw + 1)
-
+    # Continuous cheek line instead of overlapping opaque layers.
+    d.rounded_rectangle([hx-int(150*s),hy-int(128*s),hx+int(150*s),hy+int(134*s)],
+                        radius=int(118*s),fill=(252,252,254,255),outline=ink,width=lw)
+    if char_id == "XIAREN":
+        for side in (-1,1):
+            x = hx+int(side*102*s)
+            d.ellipse([x-int(21*s),hy+int(14*s),x+int(21*s),hy+int(32*s)],fill=(244,221,209,255))
     if char_id == "XIAREN" and costume_key == "ink_robe":
         d.pieslice([hx-int(130*s),hy-int(181*s),hx+int(130*s),hy-int(27*s)],
                    180,360,fill=(173,130,69,255),outline=ink,width=lw)
@@ -371,6 +384,11 @@ def draw_layered_2d_character(
     my = hy + int(58 * s)
     _draw_viseme_mouth(d, hx, my, s, viseme, openness, emotion)
 
+    if gesture == "facepalm":
+        d.line([*elbow, *hand],fill=ink,width=int(52*s))
+        d.line([*elbow, *hand],fill=(*pal["primary"],255),width=int(42*s))
+        d.ellipse([hand[0]-int(35*s),hand[1]-int(46*s),hand[0]+int(35*s),hand[1]+int(40*s)],
+                  fill=(252,252,254,255),outline=ink,width=lw)
     # 缩小回 1× 贴到主画布
     out_w, out_h = pw // SS, ph // SS
     down = patch.resize((out_w, out_h), Image.Resampling.LANCZOS)
@@ -680,12 +698,20 @@ def render_2d_character_turnaround_card(char_id: str, costume_key: str, out_path
     im = Image.new("RGB", (W, H), (240, 244, 250))
     d = ImageDraw.Draw(im)
     d.rounded_rectangle([36, 48, W - 36, H - 48], radius=28, fill=(255, 255, 255), outline=(32, 38, 52), width=5)
-    d.text((76, 84), f"StoryVision V16 分层定妆与口形设定卡 · {char_id} ({costume_key})", fill=(28, 34, 48), font=_font(36))
-    draw_layered_2d_character(im, char_id=char_id, cx=290, cy=560, scale=0.92, costume_key=costume_key, emotion="calm", viseme="bilabial_closed", openness=0.0, gesture="idle", local_prog=0.5, facing_right=True)
-    draw_layered_2d_character(im, char_id=char_id, cx=790, cy=560, scale=0.92, costume_key=costume_key, emotion="excited", viseme="open_a", openness=0.88, gesture="point_accuse", local_prog=0.3, facing_right=False)
-    draw_layered_2d_character(im, char_id=char_id, cx=290, cy=1320, scale=0.92, costume_key=costume_key, emotion="sarcastic", viseme="spread_i", openness=0.65, gesture="hold_slip", local_prog=0.5, facing_right=True)
-    draw_layered_2d_character(im, char_id=char_id, cx=790, cy=1320, scale=0.92, costume_key=costume_key, emotion="guilty", viseme="round_u", openness=0.58, gesture="facepalm", local_prog=0.6, facing_right=True)
-    d.text((92, 920), "左：双唇闭合(b/p/m)               右：大张口(a) + 爆发手势", fill=(72, 84, 102), font=_font(28))
-    d.text((92, 1720), "左：展唇(i) + 持纸单              右：圆唇(u) + 心虚捂脸", fill=(72, 84, 102), font=_font(28))
+    actor = {"XIAREN":"虾仁","AQIANG":"阿强","BOSS":"老板"}.get(char_id,char_id)
+    outfit = "玄色交领长衫" if costume_key=="ink_robe" else costume_key
+    d.text((84,90),f"{actor}  /  {outfit}",fill=(25,34,46),font=_font(46))
+    d.text((85,162),"表情与口形设定                                    STORYVISION    /    16",fill=(89,106,126),font=_font(25))
+    d.line((84,221,996,221),fill=(208,216,224),width=2)
+    poses = [("calm","bilabial_closed",0.0,"idle","闭唇  ·  平静"),
+             ("excited","open_a",0.88,"point_accuse","开口  ·  质问"),
+             ("sarcastic","spread_i",0.65,"hold_slip","展唇  ·  调侃"),
+             ("guilty","round_u",0.58,"facepalm","圆唇  ·  心虚")]
+    for i,(emotion,viseme,openness,gesture,title) in enumerate(poses):
+        x, y = 289 + (i%2)*502, 570+(i//2)*778
+        draw_layered_2d_character(im,char_id=char_id,cx=x,cy=y,scale=0.77,
+                                  costume_key=costume_key,emotion=emotion,viseme=viseme,openness=openness,
+                                  gesture=gesture,local_prog=0.45,facing_right=i%2==0)
+        d.text((x,y+343),f"0{i+1}    {title}",anchor="mm",fill=(49,63,82),font=_font(30))
     im.save(out_path)
     return out_path
