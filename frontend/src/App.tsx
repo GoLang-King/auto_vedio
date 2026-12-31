@@ -40,7 +40,7 @@ export const App: React.FC = () => {
       if (typeof window === "undefined") return;
       const st = useWorkbenchStore.getState();
       if (window.innerWidth < 1160 && !st.rightCollapsed) st.toggleRight();
-      if (window.innerWidth < 920 && !st.leftCollapsed) st.toggleLeft();
+
     };
     syncPanelsForViewport();
     window.addEventListener("resize", syncPanelsForViewport);
@@ -113,7 +113,7 @@ export const App: React.FC = () => {
       // 移除 URL 中旧项目查询参数
       const basePath =
         activeWorkbench === "novel"
-          ? "/"
+          ? "/novel"
           : activeWorkbench === "materials"
             ? "/materials"
             : "/production";
@@ -138,16 +138,19 @@ export const App: React.FC = () => {
       />
 
       <div className="flex-1 min-h-0 flex overflow-hidden">
-        {!leftCollapsed && (
+        <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
+          <button onClick={toggleLeft} aria-expanded={!leftCollapsed} className="text-left px-4 py-2 text-sm font-medium bg-studio-panel text-teal-300 hover:bg-studio-elevated">
+            {leftCollapsed ? "展开素材中心" : "收起素材中心"} · 搜索视频 / 上传 / 提取人物镜头 / 历史
+          </button>
+        <div hidden={leftCollapsed} className="max-h-[51vh] overflow-auto shrink-0 border-b border-studio-border">
           <AssetSidebar key={"assets-" + activeWorkbench + (activeSessionId || "")}
             tasks={Array.isArray(tasksData) ? tasksData : []}
             onSelectHistoryTask={(id) =>
               setField("statusBanner", `已定位历史项目 ${id}（只读保留，不覆盖当前新建草稿）`)
             }
           />
-        )}
+        </div>
 
-        <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
           <Workbenches key={"workbench-" + activeWorkbench + (activeSessionId || "")} />
           <TimelineDock key={"timeline-" + activeWorkbench + (activeSessionId || "")} />
         </div>
@@ -159,7 +162,7 @@ export const App: React.FC = () => {
         <span data-testid="status-banner" className="truncate">
           {statusBanner}
         </span>
-        <span className="shrink-0">快捷键: [ 左侧栏 · ] 右侧栏</span>
+        <span className="shrink-0">快捷键: [ 素材中心 · ] 右侧栏</span>
       </footer>
     </div>
   );

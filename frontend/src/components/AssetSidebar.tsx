@@ -1,3 +1,5 @@
+import {HistoryBin,useHistoryBin} from "./HistoryBin";
+import {platforms, providerIds, queryText, previewFailure} from "./mediaPolicy";
 import React, { useEffect, useRef, useState } from "react";
 import { HttpError, req } from "../api/client";
 import { action, Asset, base, ensureProject, isCurrent } from "../api/workbench";
@@ -12,39 +14,7 @@ type Card = Record<string, any>;
 const css = "rounded border border-studio-border bg-studio-bg p-2 text-xs w-full";
 const btn = "rounded border border-studio-border bg-studio-elevated px-2 py-1 text-xs disabled:opacity-40";
 
-// V16 修复：生产素材与视觉参考共用抖音、B站、YouTube 与广覆盖开放源，不再误转发至音乐检索！
-const options: Record<string, string[][]> = {
-  image: [
-    ["unsplash_stock", "Unsplash高清"],
-    ["local_semantic_vault", "本地语义库"],
-    ["pexels", "Pexels"],
-    ["pixabay", "Pixabay"],
-    ["openverse_images", "Openverse"],
-    ["wikimedia_images", "Wikimedia"],
-  ],
-  video: [
-    ["bilibili", "B站"],
-    ["douyin", "抖音"],
-    ["youtube", "YouTube"],
-    ["internet_archive_video", "Archive视频"],
-    ["local_semantic_vault", "本地语义库"],
-    ["wikimedia_videos", "Wikimedia"],
-  ],
-  reference: [
-    ["bilibili", "B站"],
-    ["douyin", "抖音"],
-    ["youtube", "YouTube"],
-    ["local_semantic_vault", "本地语义库"],
-  ],
-  music: [
-    ["openverse_audio", "开放音乐"],
-    ["wikimedia_audio", "Wikimedia"],
-    ["netease", "网易云"],
-    ["qq", "QQ音乐"],
-    ["soda", "汽水音乐"],
-    ["bilibili", "B站"],
-  ],
-};
+const options: Record<string,string[][]> = {video:platforms, reference:platforms, music:platforms};
 
 const proxyMedia = (url?: string, platform?: string) => {
   if (!url) return "";
@@ -59,12 +29,14 @@ const proxyMedia = (url?: string, platform?: string) => {
 export const AssetSidebar: React.FC<Props> = () => {
   const s = useWorkbenchStore();
   const [tab, setTab] = useState("materials"),
-    [kind, setKind] = useState("image"),
+    kind: string = "video",
     [query, setQuery] = useState("");
-  const [sources, setSources] = useState<string[]>(["unsplash_stock", "local_semantic_vault"]);
+  const [sources, setSources] = useState<string[]>(providerIds);
   const [items, setItems] = useState<Card[]>([]),
     [library, setLibrary] = useState<Asset[]>([]),
-    [history, setHistory] = useState<Card[]>([]);
+    [allHistory, setHistory] = useState<Card[]>([]);
+  const bin = useHistoryBin(s.activeWorkbench);
+  const history = allHistory.filter(h=>!bin.hidden.includes(h.project_id));
   const [error, setError] = useState(""),
     [searching, setSearching] = useState(false),
     [busy, setBusy] = useState(false);
@@ -185,7 +157,7 @@ export const AssetSidebar: React.FC<Props> = () => {
         data = await req<Card>("/api/v16/search", {
           method: "POST",
           signal: controller.signal,
-          body: JSON.stringify({ kind: type, query, selected_sources: sources, limit_per_source: 8 }),
+          body: JSON.stringify({ kind: type, query: queryText(query), selected_sources: sources, limit_per_source: 8 }),
         });
         found = data.results || data.items || [];
       }
@@ -403,8 +375,8 @@ export const AssetSidebar: React.FC<Props> = () => {
   };
 
   return (
-    <aside className="w-80 shrink-0 border-r border-studio-border bg-studio-panel overflow-y-auto p-3 space-y-3">
-      <div className="grid grid-cols-2 gap-1">
+    <aside className="w-full min-w-0 border-b border-studio-border bg-studio-panel overflow-y-auto p-3 space-y-3">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1">
         {[
           ["materials", "生产素材"],
           ["reference", "视觉参考"],
@@ -418,6 +390,7 @@ export const AssetSidebar: React.FC<Props> = () => {
       </div>
       {tab === "history" ? (
         <div className="space-y-2">
+          <HistoryBin bin={bin} items={allHistory.map(h=>({id:h.project_id,title:h.title||h.project_id}))}/>
           {history.length ? (
             history.map((h) => (
               <button
@@ -437,20 +410,6 @@ export const AssetSidebar: React.FC<Props> = () => {
         </div>
       ) : (
         <>
-          {tab === "materials" && (
-            <select
-              aria-label="素材类型"
-              className={css}
-              value={kind}
-              onChange={(e) => {
-                setKind(e.target.value);
-                setSources(options[e.target.value].slice(0, 3).map((o) => o[0]));
-              }}
-            >
-              <option value="image">图片素材</option>
-              <option value="video">视频素材</option>
-            </select>
-          )}
           <div className="flex flex-wrap gap-2 text-xs">
             {options[type]?.map(([v, l]) => (
               <label key={v}>
@@ -467,7 +426,7 @@ export const AssetSidebar: React.FC<Props> = () => {
             <input
               aria-label="素材搜索关键词"
               className={css}
-              placeholder={type === "music" ? "中文歌名、作者、关键词" : "搜索抖音/B站/YouTube/开放库，或粘贴链接"}
+              placeholder={type === "music" ? "中文歌名、作者、关键词" : "搜索抖音/B站/YouTube，或粘贴链接"}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
@@ -609,8 +568,8 @@ export const AssetSidebar: React.FC<Props> = () => {
                 <audio src={proxyMedia(preview.url || preview.preview_url || preview.stream_url, preview.provider || preview.source)} controls className="w-full" />
               ) : (
                 <video
-                  key={preview.id || preview.url}
-                  src={`/api/v16/preview-stream?url=${encodeURIComponent(preview.page_url || preview.reference_url || preview.url || "")}&provider=${encodeURIComponent(preview.provider || preview.source || "bilibili")}&stream_url=${encodeURIComponent(preview.stream_url || "")}`}
+                  key={preview.id || preview.url} onError={e=>previewFailure(e.currentTarget,setError)}
+                  src={`/api/v16/preview-stream?url=${encodeURIComponent(preview.page_url || preview.reference_url || preview.url || "")}&provider=${encodeURIComponent(preview.provider || preview.source || "bilibili")}&stream_url=${encodeURIComponent(preview.stream_url || preview.stream_urls?.[0] || "")}`}
                   controls
                   autoPlay
                   playsInline
@@ -637,7 +596,7 @@ export const AssetSidebar: React.FC<Props> = () => {
               </div>
             </div>
           )}
-          <div className="space-y-2">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {items.map((card, i) => {
               const thumb = proxyMedia(card.thumbnail || card.cover, card.provider || card.source);
               const sourceUrl = card.page_url || (type !== "music" ? card.reference_url || card.url : "");

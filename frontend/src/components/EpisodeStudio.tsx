@@ -1,3 +1,4 @@
+import {HistoryBin,useHistoryBin} from "./HistoryBin";
 import { useEffect, useState } from "react";
 import { MediaFinder } from "./MediaFinder";
 
@@ -53,7 +54,9 @@ export function EpisodeStudio() {
   const { page, episodeId } = parseRoute(pathname);
   const [ep, setEp] = useState<any>(null);
   const [agentProposal, setAgentProposal] = useState<any>(null);
-  const [history, setHistory] = useState<any[]>([]);
+  const [allHistory, setHistory] = useState<any[]>([]);
+  const bin = useHistoryBin("episodes");
+  const history = allHistory.filter(h=>!bin.hidden.includes(h.episode_id));
   const [seriesList, setSeriesList] = useState<any[]>([]);
   const [selectedSeriesId, setSelectedSeriesId] = useState("xiaren_2d_series");
   const [parentEpisodeId, setParentEpisodeId] = useState("");
@@ -210,7 +213,7 @@ export function EpisodeStudio() {
           >
             {detailOpen ? "收起详情" : "展开详情"}
           </button>
-          <a href="/" className="px-2 py-1 rounded bg-slate-800 border border-slate-700 hover:bg-slate-700">
+          <a href="/materials" className="px-2 py-1 rounded bg-slate-800 border border-slate-700 hover:bg-slate-700">
             传统三工作台
           </a>
         </div>
@@ -243,6 +246,8 @@ export function EpisodeStudio() {
 
           <div className="border-t border-slate-800 pt-3 space-y-1.5">
             <div className="text-[11px] font-semibold text-slate-400 px-1">最近剧集 ({history.length})</div>
+            <HistoryBin bin={bin} items={allHistory.map(h=>({id:h.episode_id,title:h.title||h.episode_id}))}
+              onRemoved={ids=>{if(ids.includes(parentEpisodeId))setParentEpisodeId("");if(ids.includes(episodeId))navigate("/studio");}}/>
             {history.slice(0, 8).map((h) => (
               <button
                 key={h.episode_id}
@@ -330,7 +335,7 @@ export function EpisodeStudio() {
                   >
                     <div className="text-xs font-mono text-sky-300">入口 B · 纯检索与直下</div>
                     <h2 className="text-lg font-semibold">只找素材或下载 →</h2>
-                    <p className="text-xs text-slate-400">勾选抖音、B站、YouTube 与开放图库，在线预览拖动并直接保存文件，全程零新建项目。</p>
+                    <p className="text-xs text-slate-400">勾选抖音、B站、YouTube，在线预览拖动并直接保存文件，全程零新建项目。</p>
                   </button>
                   <div className="rounded-xl border border-amber-600/50 bg-slate-900 p-4 space-y-2">
                     <div className="text-xs font-mono text-amber-300">入口 C · 系列连续剧</div>

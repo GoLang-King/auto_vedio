@@ -18,6 +18,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
+from storyvision.v16.media_service import SITES, history_bin, prepare_preview
 from storyvision.v16 import VERSION, VERSION_DISPLAY
 from storyvision.v16.domain import VersionConflictError
 from storyvision.v16.vault import redact_text
@@ -488,7 +489,7 @@ def bind_asset(episode_id: str, body: BindBody) -> dict[str, Any]:
 
 @router.get("/sources")
 def sources(kind: str = "") -> list[dict[str, Any]]:
-    return get_app().registry.list_sources(kind)
+    return [r for r in get_app().registry.list_sources("video" if kind == "image" else kind) if r["provider_id"] in SITES]
 
 
 class SearchBody(BaseModel):
@@ -502,8 +503,20 @@ class SearchBody(BaseModel):
 def search(body: SearchBody) -> dict[str, Any]:
     from storyvision.v16.sourcing_extraction import unified_federated_search
 
+    if not body.selected_sources or set(body.selected_sources) - SITES.keys():
+        raise HTTPException(422, "请选择抖音、B站或 YouTube")
+    query = body.query.strip()
+    match = re.search(r"https?://[^\s，。！、]+", query)
+    providers = list(dict.fromkeys(body.selected_sources))
+    if match:
+        from urllib.parse import urlsplit
+        query = match.group().rstrip(".,;!?")
+        host = urlsplit(query).hostname or ""
+        providers = [p for p in providers if any(host == h or host.endswith("." + h) for h in SITES[p])]
+        if not providers:
+            raise HTTPException(422, "请勾选链接对应的平台")
     try:
-        return unified_federated_search(get_app().registry, query=body.query, kind=body.kind, selected_sources=body.selected_sources, limit_per_source=body.limit_per_source)
+        return unified_federated_search(get_app().registry, query=query, kind="video" if body.kind == "image" else body.kind, selected_sources=providers, limit_per_source=body.limit_per_source)
     except Exception as exc:
         raise _err(exc) from exc
 
@@ -571,90 +584,34 @@ def download_preview(dl_id: str):
 
 @router.get("/preview-stream")
 def preview_stream(url: str, provider: str = "bilibili", stream_url: str = ""):
-    """为抖音 / B站 / YouTube / 开放库提供支持 HTTP Range 拖动播放的同源预览流（0 项目副作用，不写项目库）。"""
-    import hashlib as _hashlib
-
-    from storyvision.v16.sourcing_extraction import PROXY_URL, validate_external_url_safe
-
-    app = get_app()
-    if url.startswith("/api/"):
-        # 本机语义库路径直接返回对应文件
-        m = re.search(r"/vault/(va_[a-f0-9]+)/", url)
-        if m:
-            rec = app.vault.get(m.group(1))
-            if rec and Path(rec["file_path"]).is_file():
-                return FileResponse(rec["file_path"])
-        raise HTTPException(404, "本地预览源不存在")
-
-    cache_dir = app.data_dir / "preview_cache"
-    cache_dir.mkdir(parents=True, exist_ok=True)
-    key = _hashlib.sha256(f"{provider}:{url}".encode("utf-8")).hexdigest()[:16]
-    cached_mp4 = cache_dir / f"prev_{provider}_{key}.mp4"
-    if cached_mp4.is_file() and cached_mp4.stat().st_size > 1024:
-        return FileResponse(cached_mp4, media_type="video/mp4")
-
-    prov = (provider or "").lower()
     try:
-        if prov == "douyin" or "douyin.com" in url:
-            from storyvision.adapters.crawlers import douyin
-            import urllib.request as _ureq
-
-            cands = [stream_url] if stream_url and stream_url.startswith("http") else []
-            if not cands:
-                resolved = douyin.resolve_url(url)
-                cands = list(resolved.get("stream_urls") or [])
-            last_err = ""
-            for cu in cands:
-                try:
-                    validate_external_url_safe(cu)
-                    opener = _ureq.build_opener(_ureq.ProxyHandler({}))
-                    req = _ureq.Request(cu, headers={"Referer": "https://www.douyin.com/", "User-Agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36"})
-                    tmp = cached_mp4.with_suffix(".part")
-                    with opener.open(req, timeout=25) as resp, tmp.open("wb") as fh:
-                        total = 0
-                        while total < 45 * 1024 * 1024:
-                            chunk = resp.read(256 * 1024)
-                            if not chunk:
-                                break
-                            fh.write(chunk)
-                            total += len(chunk)
-                    if tmp.is_file() and tmp.stat().st_size > 1024:
-                        tmp.replace(cached_mp4)
-                        return FileResponse(cached_mp4, media_type="video/mp4")
-                except Exception as e:
-                    last_err = str(e)
-            raise RuntimeError(f"抖音预览流拉取失败: {last_err}")
-
-        # B站 / YouTube / Internet Archive：用 yt-dlp 缓存轻量 ≤480p 预览片，使 HTML5 <video> 原生支持播放推进与进度条拖动！
-        import yt_dlp
-
-        validate_external_url_safe(url)
-        out_tmpl = str(cache_dir / f"prev_{provider}_{key}.%(ext)s")
-        fmt = "bv*[height<=480]+ba/b[height<=480]/b" if prov == "bilibili" else "best[height<=480][ext=mp4]/best[height<=480]/best"
-        ydl_opts: dict[str, Any] = {
-            "format": fmt,
-            "outtmpl": out_tmpl,
-            "merge_output_format": "mp4",
-            "quiet": True,
-            "no_warnings": True,
-            "socket_timeout": 20,
-            "max_filesize": 60 * 1024 * 1024,
-        }
-        if prov in {"youtube", "internet_archive_video"} and PROXY_URL:
-            ydl_opts["proxy"] = PROXY_URL
-        if prov == "bilibili":
-            ydl_opts["http_headers"] = {"Referer": "https://www.bilibili.com/"}
-        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-            ydl.download([url])
-        matches = sorted(cache_dir.glob(f"prev_{provider}_{key}.*"), key=lambda p: p.stat().st_size, reverse=True)
-        matches = [m for m in matches if not m.name.endswith(".part")]
-        if not matches:
-            raise RuntimeError("未获取到可播放预览流")
-        if matches[0] != cached_mp4:
-            matches[0].replace(cached_mp4)
-        return FileResponse(cached_mp4, media_type="video/mp4")
+        path = prepare_preview(get_app().data_dir / "preview_cache", provider, url, stream_url)
+        return FileResponse(path, media_type="video/mp4")
+    except ValueError as exc:
+        raise HTTPException(422, "预览源不可用，请核对来源或改用仅下载") from exc
     except Exception as exc:
-        raise _err(exc) from exc
+        raise HTTPException(502, "平台未返回可播放流，请检查网络与登录状态") from exc
+
+
+class HistoryChange(BaseModel):
+    ids: list[str] = Field(min_length=1, max_length=500)
+    restore: bool = False
+
+
+@router.get("/history-bin/{scope}")
+def get_bin(scope: str):
+    try:
+        return history_bin(get_app().data_dir, scope)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@router.post("/history-bin/{scope}")
+def change_bin(scope: str, body: HistoryChange):
+    try:
+        return history_bin(get_app().data_dir, scope, body.ids, body.restore)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 class ExtractBody(BaseModel):

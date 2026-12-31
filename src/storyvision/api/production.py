@@ -253,12 +253,13 @@ def production_page():
             dist_index.read_text(encoding="utf-8"),
             headers={"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0", "Pragma": "no-cache", "Expires": "0"},
         )
-    return _file("production.html")
+    raise HTTPException(503, "工作室尚未构建，请在 frontend 运行 npm run build")
 
 
 @router.get("/legacy/production")
 def legacy_production_page():
-    return _file("production.html")
+    from fastapi.responses import RedirectResponse
+    return RedirectResponse("/production", status_code=307)
 
 
 @router.get("/production.js")

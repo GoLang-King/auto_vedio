@@ -1,3 +1,4 @@
+import {readSelection, providerIds, queryText, previewFailure} from "./mediaPolicy";
 import React, { useEffect, useRef, useState } from "react";
 
 type SourceSpec = {
@@ -88,22 +89,11 @@ export const MediaFinder: React.FC<MediaFinderProps> = ({
 }) => {
   const detectedEntry = initialEntry || (window.location.pathname.includes("reference") ? "references" : "materials");
   const [entry, setEntry] = useState<"materials" | "references">(detectedEntry);
-  const [mediaKind, setMediaKind] = useState<"video" | "image">("video");
-  const effectiveKind = entry === "references" ? "reference" : mediaKind;
+  const effectiveKind = entry === "references" ? "reference" : "video";
   const storageKey = `sv16_sources_${entry}_${effectiveKind}`;
 
   const [sources, setSources] = useState<SourceSpec[]>([]);
-  const [selectedSources, setSelectedSources] = useState<string[]>(() => {
-    try {
-      const raw = localStorage.getItem(storageKey);
-      if (raw) return JSON.parse(raw);
-    } catch {
-      /* ignore */
-    }
-    return effectiveKind === "image"
-      ? ["unsplash_stock", "local_semantic_vault"]
-      : ["bilibili", "douyin", "youtube"];
-  });
+  const [selectedSources, setSelectedSources] = useState<string[]>(() => readSelection(storageKey));
 
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
@@ -111,7 +101,7 @@ export const MediaFinder: React.FC<MediaFinderProps> = ({
   const [providerReports, setProviderReports] = useState<any[]>([]);
   const [unselectedProof, setUnselectedProof] = useState<any[]>([]);
   const [queryAnalysis, setQueryAnalysis] = useState<any>(null);
-  const [notice, setNotice] = useState("可多选抖音、B站、YouTube 或开放图库检索；『仅下载』全程零项目创建、零推理消耗。");
+  const [notice, setNotice] = useState("可多选抖音、B站、YouTube检索；『仅下载』全程零项目创建、零推理消耗。");
 
   const [activeCard, setActiveCard] = useState<HitCard | null>(null);
   const [quality, setQuality] = useState("720p");
@@ -133,7 +123,7 @@ export const MediaFinder: React.FC<MediaFinderProps> = ({
 
   useEffect(() => {
     v16Api(`sources?kind=${effectiveKind}`)
-      .then((res) => setSources(Array.isArray(res) ? res : res?.sources || []))
+      .then((res) => setSources((Array.isArray(res) ? res : res?.sources || []).filter((x:SourceSpec)=>providerIds.includes(x.provider_id))))
       .catch((e) => setNotice(e.message));
     v16Api("stats").then((st) => {
       setStatsNow(st);
@@ -146,23 +136,7 @@ export const MediaFinder: React.FC<MediaFinderProps> = ({
     }).catch(() => {});
   }, [effectiveKind]);
 
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(storageKey);
-      if (saved) {
-        setSelectedSources(JSON.parse(saved));
-      } else {
-        setSelectedSources(
-          effectiveKind === "image"
-            ? ["unsplash_stock", "local_semantic_vault"]
-            : ["bilibili", "douyin", "youtube"],
-        );
-      }
-    } catch {
-      /* ignore */
-    }
-  }, [storageKey, effectiveKind]);
-
+  useEffect(()=>setSelectedSources(readSelection(storageKey)),[storageKey]);
   useEffect(() => {
     try {
       localStorage.setItem(storageKey, JSON.stringify(selectedSources));
@@ -251,7 +225,7 @@ export const MediaFinder: React.FC<MediaFinderProps> = ({
     setActiveCard(null);
     try {
       const d = await v16Api("search", {
-        query: query.trim(),
+        query: queryText(query),
         kind: effectiveKind,
         selected_sources: selectedSources,
         limit_per_source: 8,
@@ -402,8 +376,8 @@ export const MediaFinder: React.FC<MediaFinderProps> = ({
               <button type="button" onClick={() => go("/studio")} className="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700">
                 ← 返回剧集工作室首页
               </button>
-              <a href="/" className="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700">
-                传统三工作台 (兼容)
+              <a href="/materials" className="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700">
+                传统三工作台
               </a>
             </nav>
           </header>
@@ -429,17 +403,6 @@ export const MediaFinder: React.FC<MediaFinderProps> = ({
             >
               视觉参考
             </button>
-            {entry === "materials" && (
-              <select
-                aria-label="媒体类型"
-                value={mediaKind}
-                onChange={(e) => setMediaKind(e.target.value as "video" | "image")}
-                className="ml-2 rounded bg-slate-800 border border-slate-700 px-2 py-1 text-xs"
-              >
-                <option value="video">视频素材</option>
-                <option value="image">高清图片素材</option>
-              </select>
-            )}
           </div>
           {statsNow && (
             <div data-testid="zero-side-effect-audit" className="font-mono text-[11px] text-emerald-300 bg-slate-950 px-2.5 py-1 rounded border border-slate-800">
@@ -603,7 +566,7 @@ export const MediaFinder: React.FC<MediaFinderProps> = ({
                     />
                   ) : (
                     <video
-                      ref={videoRef}
+                      ref={videoRef} onError={e=>previewFailure(e.currentTarget,setNotice)}
                       key={activeCard.id + ":" + activeCard.provider}
                       data-testid="v16-preview-video"
                       controls

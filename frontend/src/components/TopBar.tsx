@@ -63,7 +63,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             href="/studio"
             className="text-[11px] px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25"
           >
-            V16 分页面工作室 →
+            分页工作室
           </a>
         </div>
 
@@ -82,7 +82,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                   setActiveWorkbench(tab.id);
                   const path =
                     tab.id === "novel"
-                      ? "/"
+                      ? "/novel"
                       : tab.id === "materials"
                         ? "/materials"
                         : "/production";

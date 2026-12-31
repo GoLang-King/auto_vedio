@@ -18,7 +18,7 @@ const RootRouter: React.FC = () => {
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);
-  const isStudio = pathname === "/studio" || pathname.startsWith("/studio/");
+  const isStudio = pathname === "/" || pathname === "/studio" || pathname.startsWith("/studio/");
   return isStudio ? <EpisodeStudio /> : <App />;
 };
 
