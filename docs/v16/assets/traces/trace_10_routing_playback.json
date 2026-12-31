@@ -1,0 +1,20 @@
+{
+  "run_id": "v16_delivery_20261231_143752",
+  "chrome_binary": "/usr/bin/google-chrome",
+  "section": "10_routing",
+  "data": {
+    "master_video_playback": {
+      "currentTime": 1.160706,
+      "duration": 24.291667,
+      "readyState": 4,
+      "videoWidth": 1080,
+      "videoHeight": 1920
+    },
+    "back_path": "/studio/episodes/ep16_xiaren_2d_4acd142ab4/storyboard",
+    "forward_path": "/studio/episodes/ep16_xiaren_2d_4acd142ab4/timeline",
+    "reload_path": "/studio/episodes/ep16_xiaren_2d_4acd142ab4/timeline",
+    "deep_link_ok": true
+  },
+  "console_errors_count": 22,
+  "network_failures_count": 31
+}

@@ -1,0 +1,175 @@
+{
+  "run_id": "v16_delivery_20261231_143752",
+  "chrome_binary": "/usr/bin/google-chrome",
+  "section": "07_six_cell_direct_download",
+  "data": {
+    "none_selected_notice": "请至少勾选 1 个检索来源；未勾选的来源严格发起 0 次请求。",
+    "stats_before": {
+      "v16_episodes": 10,
+      "legacy_workbench_projects": 0,
+      "inference_requests_total": 114,
+      "direct_download_jobs": 4,
+      "dag_runs": 19
+    },
+    "stats_after": {
+      "v16_episodes": 10,
+      "legacy_workbench_projects": 0,
+      "inference_requests_total": 114,
+      "direct_download_jobs": 7,
+      "dag_runs": 19
+    },
+    "delta_v16_episodes": 0,
+    "delta_legacy_projects": 0,
+    "delta_inference_requests": 0,
+    "cells": [
+      {
+        "cell": "cell1",
+        "entry": "materials",
+        "platform": "douyin",
+        "keyword": "灭霸 小浣熊",
+        "top5_titles": [
+          "灭霸和小浣熊终于关系好了一次 #灭霸 #小浣熊 #漫威恶搞 #ai #诡秘",
+          "替法老疼的人 #灭霸🧤 #埃及神话 #埃及法老王 #替法老疼的人#小浣熊",
+          "灭霸晚上喝了米酒冰啤酒，吃了香瓜，睡着以后直接进化成为香瓜射手，这下宿舍里可惨了#灭霸日常 #小浣熊#香瓜射手 #校园生活 #漫威",
+          "灭霸等人再战自助餐 #灭霸日常 #mj宇宙#搞笑#小浣熊#蚁人去哪了",
+          "官宣啦 #雨天 #官宣 #灭建国 #小浣熊"
+        ],
+        "preview_video": {
+          "played": true,
+          "t1": 2.516897,
+          "t2": 4.999524,
+          "duration": 72.422993,
+          "readyState": 4
+        },
+        "download_status_text": "纯下载任务 dl_61b7a45f995a · 状态：completed (100%) · 字节：10147018 bytes · 实测解码 576×782 (72.4s)\n保存到本地浏览器下载 (灭霸和小浣熊终于关系好了一次_灭霸_小浣熊_漫威恶搞_ai_诡秘.mp4)",
+        "browser_downloaded_file_probe": {
+          "width": 576,
+          "height": 782,
+          "duration_s": 72.42,
+          "has_audio": true,
+          "size_bytes": 10147018
+        }
+      },
+      {
+        "cell": "cell2",
+        "entry": "materials",
+        "platform": "bilibili",
+        "keyword": "雨夜便利店 实拍",
+        "top5_titles": [
+          "也不知道为什么，一个人的时候就想去便利店。",
+          "震惊瘫坐！用GPT 6.3 Astra 20分钟就跑出了一间可交互极致细节的雨夜便利店！带试玩地址！",
+          "震惊瘫坐！！deepseek1017同时开五个子代理一轮做出惊人雨中便利店！",
+          "《JK与便利店店长》",
+          "qwen4 35b 一轮出雨夜便利店，qwen小模型还是太权威了"
+        ],
+        "preview_video": {
+          "played": true,
+          "t1": 1.576544,
+          "t2": 4.039987,
+          "duration": 175.500313,
+          "readyState": 4
+        },
+        "download_status_text": "纯下载任务 dl_61b7a45f995a · 状态：completed (100%) · 字节：10147018 bytes · 实测解码 576×782 (72.4s)\n保存到本地浏览器下载 (灭霸和小浣熊终于关系好了一次_灭霸_小浣熊_漫威恶搞_ai_诡秘.mp4)",
+        "browser_downloaded_file_probe": {
+          "width": 1280,
+          "height": 720,
+          "duration_s": 175.5,
+          "has_audio": true,
+          "size_bytes": 9069125
+        }
+      },
+      {
+        "cell": "cell3",
+        "entry": "materials",
+        "platform": "youtube",
+        "keyword": "convenience store rain night",
+        "top5_titles": [
+          "The Reality of 1AM in Tokyo 🇯🇵 Rainy Night POV (7-Eleven & Matsuya)",
+          "Rainy Night at a Convenience Store | Heavy Rain on Car Windows for Sleep & Relaxation",
+          "Fall Asleep Fast With Heavy Rain Outside a Japanese Convenience Store at Night",
+          "Peaceful Rainy Night at a Warmly Lit Convenience Store for Deep Sleep and Relaxation",
+          "Convenience Store: 3 A.M. in the RainCabin: Rainy Night in a Quiet Forest Cabin"
+        ],
+        "preview_video": {
+          "played": false,
+          "t1": 0,
+          "t2": 0,
+          "duration": NaN,
+          "readyState": 0
+        },
+        "download_status_text": "纯下载任务 dl_cee24e6757c6 · 状态：completed (100%) · 字节：9069125 bytes · 实测解码 1280×720 (175.5s)\n保存到本地浏览器下载 (也不知道为什么_一个人的时候就想去便利店.mp4)",
+        "browser_downloaded_file_probe": {
+          "browser_save_note": "Locator.click: Timeout 30000ms exceeded.\nCall log:\n  - waiting for locator(\"[data-testid=\\\"save-downloaded-file-link\\\"]\")\n"
+        }
+      },
+      {
+        "cell": "cell4",
+        "entry": "references",
+        "platform": "douyin",
+        "keyword": "虾仁 沙雕动画",
+        "top5_titles": [
+          "南陈五帝齐聚地府！杨坚一句“陈叔宝！”亡国皇帝吓得当场下跪 #二次元 #沙雕动画 #虾仁动画 #原创动画 #南朝陈",
+          "琴箫和鸣！虾仁给大家来点高雅的！#虾仁动画#沙雕动画#二次元",
+          "第276集： （主页视频可以提前看25集）第两百七十六集人在大明无人敢惹，朱元璋：你敢跟你老子抢银子，没有老子厚脸皮，你能抄家搂银子吗？#沙雕动画 #虾仁动画 #二次元 #搞笑",
+          "被表扬的搞笑沙雕虾仁动画 #虾仁动画 #虾仁动画搞笑 #虾仁沙雕动画 #搞笑动画#快乐就这么简单",
+          "[主页置顶已更新到78集】 #沙雕动画二次元 #虾仁动画"
+        ],
+        "preview_video": {
+          "played": true,
+          "t1": 1.46292,
+          "t2": 3.915563,
+          "duration": 729.734943,
+          "readyState": 4
+        },
+        "download_status_text": "",
+        "browser_downloaded_file_probe": null
+      },
+      {
+        "cell": "cell5",
+        "entry": "references",
+        "platform": "bilibili",
+        "keyword": "双城之战",
+        "top5_titles": [
+          "【第四届全国大学生配音艺术节】————《双城之战》",
+          "这便是双城之战封神的原因吧！",
+          "班花之争，双城之战",
+          "4K修复/网盘资源分享【英雄联盟：双城之战】1-2季（此视频为4K修复效果片段）",
+          "【双城之战】战斗CUT"
+        ],
+        "preview_video": {
+          "played": true,
+          "t1": 1.460433,
+          "t2": 3.983341,
+          "duration": 295.241519,
+          "readyState": 4
+        },
+        "download_status_text": "",
+        "browser_downloaded_file_probe": null
+      },
+      {
+        "cell": "cell6",
+        "entry": "references",
+        "platform": "youtube",
+        "keyword": "双城之战 金克丝",
+        "top5_titles": [
+          "Arcane Jinx Fanart 双城之战第二季金克丝同人",
+          "【木雕】woodcarving木彫双城之战金克丝jinx战吗？战啊！Arcane: League of Legends",
+          "发明天才金克丝，为什么会成为精神病 #双城之战 #双城之战动画第二季 #lol剧情 #金克丝 #爆爆",
+          "Arcane | Ekko vs. Jinx",
+          "Arcane: Season 2 | Ekko and Jinx Team Up"
+        ],
+        "preview_video": {
+          "played": false,
+          "t1": 0,
+          "t2": 0,
+          "duration": NaN,
+          "readyState": 0
+        },
+        "download_status_text": "",
+        "browser_downloaded_file_probe": null
+      }
+    ]
+  },
+  "console_errors_count": 22,
+  "network_failures_count": 31
+}

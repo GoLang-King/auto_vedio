@@ -1,0 +1,24 @@
+{
+  "run_id": "v16_delivery_20261231_143752",
+  "chrome_binary": "/usr/bin/google-chrome",
+  "section": "09_cross_entry",
+  "data": {
+    "episode_id": "ep16_xiaren_2d_76814d8bb3",
+    "initial_version_from_agent": 1,
+    "version_seen_by_agent_after_web_edit": 3,
+    "web_edit_visible_to_agent": true,
+    "stale_write_http_status": 409,
+    "stale_write_response": {
+      "detail": {
+        "code": "version_conflict",
+        "message": "Episode(ep16_xiaren_2d_76814d8bb3) 版本冲突：请求基于 v1，当前最新为 v3，请刷新后重试",
+        "expected": 1,
+        "actual": 3
+      }
+    },
+    "agent_download_only_exit": 0,
+    "agent_download_only_projects_delta": 0
+  },
+  "console_errors_count": 22,
+  "network_failures_count": 31
+}

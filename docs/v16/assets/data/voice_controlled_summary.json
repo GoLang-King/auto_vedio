@@ -1,0 +1,123 @@
+{
+  "generated_at": "2026-12-30 21:10:54",
+  "evaluation_mode": "machine_verified_no_human_listening_panel",
+  "same_text_same_speaker_4emotions_ref": "artifacts/v16/benchmarks_05/tts_qwen3_06b/qwen3tts_0.6b_same_speaker_4emotions_norm18dbfs.mp3",
+  "same_text_verbatim": "那最后一盘烤紫薯干，真不是我半夜偷吃的。",
+  "multi_turn_exchange_mp3": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/benchmarks_03/voice_controlled/multi_turn_exchange_interrupt_silence_pickup.mp3",
+  "multi_turn_structure": [
+    {
+      "turn": 1,
+      "id": "turn1_prompt",
+      "speaker": "C_RACCOON (Eric)",
+      "duration_s": 4.96
+    },
+    {
+      "gap": "60ms 抢话紧切"
+    },
+    {
+      "turn": 2,
+      "id": "turn2_interrupt",
+      "speaker": "C_THANOS (Uncle_Fu)",
+      "duration_s": 5.2
+    },
+    {
+      "gap": "800ms 沉默停顿留白"
+    },
+    {
+      "turn": 3,
+      "id": "turn3_after_silence",
+      "speaker": "C_THANOS (Uncle_Fu)",
+      "duration_s": 2.48
+    },
+    {
+      "gap": "180ms 弱弱接话"
+    },
+    {
+      "turn": 4,
+      "id": "turn4_reply",
+      "speaker": "C_RACCOON (Eric)",
+      "duration_s": 0.96
+    }
+  ],
+  "takes": [
+    {
+      "line_id": "xiaren_candB_ryan",
+      "voice_engine": "qwen3_tts_06b",
+      "voice_speaker": "Ryan",
+      "publish_scope": "commercial_publishable",
+      "verbatim_script": "A零四二号关东煮，我先拿走，明天再付！",
+      "performance_script": "A零四二号关东煮，我先拿走，明天再付！",
+      "subtitle_script": "A零四二号关东煮，我先拿走，明天再付！",
+      "dry_wav_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/benchmarks_03/voice_controlled/raw_takes/dry_xiaren_candB_ryan_Ryan.48k.wav",
+      "dry_wav_sha256": "f22feebeadc8cfd3b19b126614bea68a3b3f39e75d44402f646d3c701e3f66de",
+      "duration_samples": 318720,
+      "duration_s": 6.64
+    },
+    {
+      "line_id": "aqiang_candB_unclefu",
+      "voice_engine": "qwen3_tts_06b",
+      "voice_speaker": "Uncle_Fu",
+      "publish_scope": "commercial_publishable",
+      "verbatim_script": "上面写着应付六十八块，你手机里明明还有八十七块六。",
+      "performance_script": "上面写着应付六十八块，你手机里明明还有八十七块六。",
+      "subtitle_script": "上面写着应付六十八块，你手机里明明还有八十七块六。",
+      "dry_wav_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/benchmarks_03/voice_controlled/raw_takes/dry_aqiang_candB_unclefu_Uncle_Fu.48k.wav",
+      "dry_wav_sha256": "c7c1b914442a420f51d1304f4b769ef956cead9a1fb261964c129e8abaa9a857",
+      "duration_samples": 337920,
+      "duration_s": 7.04
+    },
+    {
+      "line_id": "turn1_prompt",
+      "voice_engine": "qwen3_tts_06b",
+      "voice_speaker": "Eric",
+      "publish_scope": "commercial_publishable",
+      "verbatim_script": "这包过期一天了，按规定打五折。",
+      "performance_script": "这包过期一天了，按规定打五折。",
+      "subtitle_script": "这包过期一天了，按规定打五折。",
+      "dry_wav_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/benchmarks_03/voice_controlled/raw_takes/dry_turn1_prompt_Eric.48k.wav",
+      "dry_wav_sha256": "e0c862fcb6b9b0efc51a06db417c2f9f220aadca4770f3979c61ebccdfd3b608",
+      "duration_samples": 238080,
+      "duration_s": 4.96
+    },
+    {
+      "line_id": "turn2_interrupt",
+      "voice_engine": "qwen3_tts_06b",
+      "voice_speaker": "Uncle_Fu",
+      "publish_scope": "commercial_publishable",
+      "verbatim_script": "过期的是你上周偷吃的那包。",
+      "performance_script": "过期的是你上周偷吃的那包。",
+      "subtitle_script": "过期的是你上周偷吃的那包。",
+      "dry_wav_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/benchmarks_03/voice_controlled/raw_takes/dry_turn2_interrupt_Uncle_Fu.48k.wav",
+      "dry_wav_sha256": "7aeea787564ae056b2bc88795471b050f67e52bed57c870bcec4dec5c5ea79a1",
+      "duration_samples": 249600,
+      "duration_s": 5.2
+    },
+    {
+      "line_id": "turn3_after_silence",
+      "voice_engine": "qwen3_tts_06b",
+      "voice_speaker": "Uncle_Fu",
+      "publish_scope": "commercial_publishable",
+      "verbatim_script": "全价，十二块。",
+      "performance_script": "全价，十二块。",
+      "subtitle_script": "全价，十二块。",
+      "dry_wav_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/benchmarks_03/voice_controlled/raw_takes/dry_turn3_after_silence_Uncle_Fu.48k.wav",
+      "dry_wav_sha256": "13112afddd7ae257fb08fb084f2a1f908f68e9ce978f19b0d3427d676846280d",
+      "duration_samples": 119040,
+      "duration_s": 2.48
+    },
+    {
+      "line_id": "turn4_reply",
+      "voice_engine": "qwen3_tts_06b",
+      "voice_speaker": "Eric",
+      "publish_scope": "commercial_publishable",
+      "verbatim_script": "我只有这个。",
+      "performance_script": "我只有这个。",
+      "subtitle_script": "我只有这个。",
+      "dry_wav_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/benchmarks_03/voice_controlled/raw_takes/dry_turn4_reply_Eric.48k.wav",
+      "dry_wav_sha256": "aa86d7cd4de9dbc3773a52376b3cbf380d56c024c6199ffdd4bb568bd074ea5a",
+      "duration_samples": 46080,
+      "duration_s": 0.96
+    }
+  ],
+  "old_vs_new_control_variable_note": "V15.2 ChatTTS (CC-BY-NC) 与 V16 Qwen3-TTS 0.6B (Apache-2.0) 说话人音色本身不同；同词同音色同响度 (-18dBFS) 情绪对照严格在同一模型 Qwen3-TTS 0.6B 的同一说话人 Uncle_Fu 上完成，不以换说话人冒充情绪提升。"
+}

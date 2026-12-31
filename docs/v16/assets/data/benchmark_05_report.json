@@ -1,0 +1,590 @@
+{
+  "timestamp": "2026-12-30T14:44:33+0800",
+  "host_gpu_initial": {
+    "used_mb": 184,
+    "free_mb": 7674,
+    "total_mb": 8188
+  },
+  "tela_free_before_bench": {
+    "ok": true,
+    "response": "{\"ok\":true,\"status\":\"ok\",\"vram_free_mb\":7673,\"vram_total_mb\":7857}",
+    "gpu_after": {
+      "used_mb": 184,
+      "free_mb": 7674,
+      "total_mb": 8188
+    }
+  },
+  "track_1_chinese_alignment": {
+    "winner": "FunASR (fa-zh + fsmn-vad + paraformer-zh) + pypinyin 声韵母口形映射",
+    "license": "MIT (FunASR) + Apache-2.0 (iic weights) + MIT (pypinyin)",
+    "mfa_comparison_note": "Montreal-Forced-Aligner (MIT) 依赖 Conda Kaldi 二进制与外部词典，对中文儿化音/网梗OOV词需手工补词典；FunASR fa-zh 原生 PyTorch CPU 单句对齐仅需 ~0.06s，0 MiB 显存。",
+    "cold_start_s": 5.16,
+    "fa_single_line_latency_s": 0.0591,
+    "gpu_peak_vram_mb": 317,
+    "cpu_rss_mb": 4580.9,
+    "chars": [
+      "那",
+      "最",
+      "后",
+      "一",
+      "盘",
+      "烤",
+      "紫",
+      "薯",
+      "干",
+      "真",
+      "不",
+      "是",
+      "我",
+      "半",
+      "夜",
+      "偷",
+      "吃",
+      "的"
+    ],
+    "orig_char_timestamps_ms": [
+      [
+        410,
+        630
+      ],
+      [
+        630,
+        870
+      ],
+      [
+        890,
+        1090
+      ],
+      [
+        1090,
+        1270
+      ],
+      [
+        1270,
+        1510
+      ],
+      [
+        1510,
+        1710
+      ],
+      [
+        1710,
+        1890
+      ],
+      [
+        1890,
+        2110
+      ],
+      [
+        2110,
+        2350
+      ],
+      [
+        2590,
+        2830
+      ],
+      [
+        2890,
+        3070
+      ],
+      [
+        3070,
+        3230
+      ],
+      [
+        3230,
+        3410
+      ],
+      [
+        3410,
+        3590
+      ],
+      [
+        3590,
+        3810
+      ],
+      [
+        3810,
+        4050
+      ],
+      [
+        4050,
+        4290
+      ],
+      [
+        4310,
+        4705
+      ]
+    ],
+    "paused_500ms_char_timestamps_ms": [
+      [
+        410,
+        630
+      ],
+      [
+        630,
+        870
+      ],
+      [
+        890,
+        1090
+      ],
+      [
+        1090,
+        1290
+      ],
+      [
+        1290,
+        1510
+      ],
+      [
+        1510,
+        1710
+      ],
+      [
+        1710,
+        1950
+      ],
+      [
+        2370,
+        2610
+      ],
+      [
+        2610,
+        2850
+      ],
+      [
+        3070,
+        3310
+      ],
+      [
+        3390,
+        3550
+      ],
+      [
+        3550,
+        3730
+      ],
+      [
+        3730,
+        3890
+      ],
+      [
+        3890,
+        4110
+      ],
+      [
+        4110,
+        4310
+      ],
+      [
+        4310,
+        4550
+      ],
+      [
+        4550,
+        4790
+      ],
+      [
+        4790,
+        5185
+      ]
+    ],
+    "vad_segments_ms": [
+      [
+        0,
+        5520
+      ]
+    ],
+    "polyphone_asr_transcript": "这 事 儿 行 不 行 今 天 还 得 把 银 行 账 单 还 清",
+    "polyphone_ground_truth": "这事儿行不行，今天还得把银行账单还清。",
+    "inserted_silence_ms": 500,
+    "measured_second_half_shift_ms": 480,
+    "shift_alignment_error_ms": 20,
+    "shift_alignment_error_frames_24fps": 0.48,
+    "measured_closed_mouth_gap_ms": 420,
+    "uniform_baseline_error_ms": 216,
+    "viseme_track_sample": [
+      {
+        "viseme": "rest",
+        "phoneme": "SIL",
+        "char": "_",
+        "start_ms": 0,
+        "end_ms": 410
+      },
+      {
+        "viseme": "alveolar_narrow",
+        "phoneme": "n",
+        "char": "那",
+        "start_ms": 410,
+        "end_ms": 484
+      },
+      {
+        "viseme": "open_a",
+        "phoneme": "a",
+        "char": "那",
+        "start_ms": 484,
+        "end_ms": 630
+      },
+      {
+        "viseme": "alveolar_narrow",
+        "phoneme": "z",
+        "char": "最",
+        "start_ms": 630,
+        "end_ms": 711
+      },
+      {
+        "viseme": "round_u",
+        "phoneme": "ui",
+        "char": "最",
+        "start_ms": 711,
+        "end_ms": 870
+      },
+      {
+        "viseme": "alveolar_narrow",
+        "phoneme": "h",
+        "char": "后",
+        "start_ms": 890,
+        "end_ms": 958
+      },
+      {
+        "viseme": "round_u",
+        "phoneme": "ou",
+        "char": "后",
+        "start_ms": 958,
+        "end_ms": 1090
+      },
+      {
+        "viseme": "alveolar_narrow",
+        "phoneme": "y",
+        "char": "一",
+        "start_ms": 1090,
+        "end_ms": 1158
+      },
+      {
+        "viseme": "spread_i",
+        "phoneme": "i",
+        "char": "一",
+        "start_ms": 1158,
+        "end_ms": 1290
+      },
+      {
+        "viseme": "bilabial_closed",
+        "phoneme": "p",
+        "char": "盘",
+        "start_ms": 1290,
+        "end_ms": 1364
+      },
+      {
+        "viseme": "open_a",
+        "phoneme": "an",
+        "char": "盘",
+        "start_ms": 1364,
+        "end_ms": 1510
+      },
+      {
+        "viseme": "alveolar_narrow",
+        "phoneme": "k",
+        "char": "烤",
+        "start_ms": 1510,
+        "end_ms": 1578
+      },
+      {
+        "viseme": "open_a",
+        "phoneme": "ao",
+        "char": "烤",
+        "start_ms": 1578,
+        "end_ms": 1710
+      },
+      {
+        "viseme": "alveolar_narrow",
+        "phoneme": "z",
+        "char": "紫",
+        "start_ms": 1710,
+        "end_ms": 1791
+      },
+      {
+        "viseme": "spread_i",
+        "phoneme": "i",
+        "char": "紫",
+        "start_ms": 1791,
+        "end_ms": 1950
+      },
+      {
+        "viseme": "rest",
+        "phoneme": "SIL",
+        "char": "_",
+        "start_ms": 1950,
+        "end_ms": 2370
+      }
+    ],
+    "paused_wav_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/benchmarks_05/alignment_funasr/test_line_with_500ms_pause.wav",
+    "failures": 0
+  },
+  "track_2_local_lipsync_applicability": {
+    "s01_two_shot": {
+      "human_faces_detected_conf05": 1,
+      "annotated_sample": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/benchmarks_05/visual_continuity/face_applicability_s01_two_shot.jpg"
+    },
+    "s02_raccoon_closeup": {
+      "human_faces_detected_conf05": 1,
+      "annotated_sample": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/benchmarks_05/visual_continuity/face_applicability_s02_raccoon_closeup.jpg"
+    },
+    "s04_thanos_closeup": {
+      "human_faces_detected_conf05": 3,
+      "annotated_sample": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/benchmarks_05/visual_continuity/face_applicability_s04_thanos_closeup.jpg"
+    }
+  },
+  "track_3_emotional_tts": {
+    "qwen3_tts_06b_publishable": {
+      "model_id": "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice",
+      "code_license": "Apache-2.0",
+      "weights_license": "Apache-2.0",
+      "commercial_publishable": true,
+      "device": "cuda:0",
+      "cold_start_s": 8.763,
+      "steady_avg_latency_s": 4.996,
+      "gpu_vram_before_mb": 184,
+      "gpu_peak_vram_mb": 2689,
+      "cpu_rss_mb": 2267.2,
+      "instruct_duration_spread_s": 1.84,
+      "instruct_observation": "0.6B 支持 9 种预设音色且吐字清晰无吞字，同词不同 instruct 时长跨度 1.84s；0.6B 的情绪戏剧夸张度温和（不像 ChatTTS 自动插入笑声/叹气），胜在 100% Apache-2.0 可商用发布且逐字严格忠实原文。",
+      "same_speaker_suite_mp3": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/benchmarks_05/tts_qwen3_06b/qwen3tts_0.6b_same_speaker_4emotions_norm18dbfs.mp3",
+      "emotion_samples": [
+        {
+          "emotion": "calm",
+          "speaker": "Uncle_Fu",
+          "instruct": "用平静自然的语气说",
+          "latency_s": 4.723,
+          "duration_s": 5.04,
+          "rms_dbfs": -18.0,
+          "zcr": 0.11974,
+          "wav_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/benchmarks_05/tts_qwen3_06b/qwen3tts_0.6b_UncleFu_calm.wav"
+        },
+        {
+          "emotion": "angry",
+          "speaker": "Uncle_Fu",
+          "instruct": "用非常愤怒质问的语气大声说",
+          "latency_s": 4.939,
+          "duration_s": 6.24,
+          "rms_dbfs": -18.0,
+          "zcr": 0.21163,
+          "wav_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/benchmarks_05/tts_qwen3_06b/qwen3tts_0.6b_UncleFu_angry.wav"
+        },
+        {
+          "emotion": "sarcastic",
+          "speaker": "Uncle_Fu",
+          "instruct": "用阴阳怪气嘲讽坏笑的语气说",
+          "latency_s": 4.888,
+          "duration_s": 6.48,
+          "rms_dbfs": -18.0,
+          "zcr": 0.1191,
+          "wav_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/benchmarks_05/tts_qwen3_06b/qwen3tts_0.6b_UncleFu_sarcastic.wav"
+        },
+        {
+          "emotion": "guilty",
+          "speaker": "Uncle_Fu",
+          "instruct": "用心虚委屈、底气不足小声辩解的语气说",
+          "latency_s": 5.162,
+          "duration_s": 6.88,
+          "rms_dbfs": -18.0,
+          "zcr": 0.15907,
+          "wav_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/benchmarks_05/tts_qwen3_06b/qwen3tts_0.6b_UncleFu_guilty.wav"
+        }
+      ],
+      "role_candidates": [
+        {
+          "tag": "C_THANOS_candA_UncleFu",
+          "speaker": "Uncle_Fu",
+          "text": "那最后一盘烤紫薯干，真不是我半夜偷吃的。",
+          "duration_s": 5.44,
+          "latency_s": 4.152,
+          "wav_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/benchmarks_05/tts_qwen3_06b/role_C_THANOS_candA_UncleFu.wav"
+        },
+        {
+          "tag": "C_THANOS_candB_Ryan",
+          "speaker": "Ryan",
+          "text": "那最后一盘烤紫薯干，真不是我半夜偷吃的。",
+          "duration_s": 6.8,
+          "latency_s": 5.113,
+          "wav_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/benchmarks_05/tts_qwen3_06b/role_C_THANOS_candB_Ryan.wav"
+        },
+        {
+          "tag": "C_RACCOON_candA_Eric",
+          "speaker": "Eric",
+          "text": "紫爷，烤箱定时器还亮着呢，这事儿行不行您心里清楚！",
+          "duration_s": 5.36,
+          "latency_s": 4.051,
+          "wav_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/benchmarks_05/tts_qwen3_06b/role_C_RACCOON_candA_Eric.wav"
+        },
+        {
+          "tag": "C_RACCOON_candB_Dylan",
+          "speaker": "Dylan",
+          "text": "紫爷，烤箱定时器还亮着呢，这事儿行不行您心里清楚！",
+          "duration_s": 5.84,
+          "latency_s": 4.719,
+          "wav_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/benchmarks_05/tts_qwen3_06b/role_C_RACCOON_candB_Dylan.wav"
+        },
+        {
+          "tag": "XIAREN_candA_Dylan",
+          "speaker": "Dylan",
+          "text": "这事儿行不行，今天还得把银行账单还清。",
+          "duration_s": 4.64,
+          "latency_s": 3.714,
+          "wav_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/benchmarks_05/tts_qwen3_06b/role_XIAREN_candA_Dylan.wav"
+        },
+        {
+          "tag": "AQIANG_candA_Eric",
+          "speaker": "Eric",
+          "text": "别装了，快把那八十七块六毛钱扫过去！",
+          "duration_s": 3.52,
+          "latency_s": 2.979,
+          "wav_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/benchmarks_05/tts_qwen3_06b/role_AQIANG_candA_Eric.wav"
+        }
+      ],
+      "failures": 0
+    },
+    "chattts_verbatim_research": {
+      "model_id": "2Noise/ChatTTS (v0.2.5, verbatim mode without prefix words)",
+      "code_license": "AGPL-3.0",
+      "weights_license": "CC-BY-NC-4.0",
+      "commercial_publishable": false,
+      "usage_scope": "research_audition_only (非商用研究试听)",
+      "device": "cpu",
+      "cold_start_s": 0.943,
+      "steady_avg_latency_s": 7.263,
+      "gpu_peak_vram_mb": 0,
+      "same_speaker_suite_mp3": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/benchmarks_05/tts_chattts_verbatim/chattts_seed7777_verbatim_4emotions_norm18dbfs.mp3",
+      "emotion_samples": [
+        {
+          "emotion": "calm",
+          "latency_s": 8.427,
+          "duration_s": 3.722,
+          "wav": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/benchmarks_05/tts_chattts_verbatim/chattts_7777_calm.wav"
+        },
+        {
+          "emotion": "angry",
+          "latency_s": 6.694,
+          "duration_s": 3.457,
+          "wav": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/benchmarks_05/tts_chattts_verbatim/chattts_7777_angry.wav"
+        },
+        {
+          "emotion": "sarcastic",
+          "latency_s": 6.427,
+          "duration_s": 3.736,
+          "wav": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/benchmarks_05/tts_chattts_verbatim/chattts_7777_sarcastic.wav"
+        },
+        {
+          "emotion": "guilty",
+          "latency_s": 7.505,
+          "duration_s": 3.743,
+          "wav": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/benchmarks_05/tts_chattts_verbatim/chattts_7777_guilty.wav"
+        }
+      ],
+      "failures": 0
+    },
+    "indextts_license_audit": {
+      "model_id": "IndexTeam/IndexTTS-2",
+      "weights_license": "Bilibili Model Use License Agreement (custom commercial restrictions)",
+      "VRAM_requirement": "~4.5-6.0 GiB FP16 + reference audio cloning prompt (prohibited without voice actor consent)",
+      "decision": "不设为主力默认；采用 Qwen3-TTS-0.6B (Apache-2.0 可商用预设音色) + ChatTTS (CC-BY-NC-4.0 研究试听双轨可选)"
+    }
+  },
+  "track_4_visual_continuity": {
+    "pyscenedetect": {
+      "version": "0.7.4",
+      "license": "BSD-3-Clause",
+      "latency_s": 2.88,
+      "detected_cuts_s": [
+        0.0,
+        4.417,
+        5.708,
+        8.292,
+        11.417,
+        13.833,
+        15.917,
+        21.875
+      ],
+      "cut_count": 8
+    },
+    "open_clip": {
+      "model": "ViT-B-32 (laion2b_s34b_b79k)",
+      "license": "MIT",
+      "cold_start_s": 1.258,
+      "scores_by_frame": {
+        "s01_two_shot": {
+          "a giant purple-skinned bald man in casual t-shirt and red apron indoors": 0.2818,
+          "a photorealistic anthropomorphic raccoon wearing a blue and orange vest": 0.3255,
+          "a shiny golden armor comic supervillain": 0.1756,
+          "an outdoor city canal with bridge": -0.0316
+        },
+        "s02_raccoon_closeup": {
+          "a giant purple-skinned bald man in casual t-shirt and red apron indoors": 0.2617,
+          "a photorealistic anthropomorphic raccoon wearing a blue and orange vest": 0.2951,
+          "a shiny golden armor comic supervillain": 0.1388,
+          "an outdoor city canal with bridge": -0.033
+        },
+        "s04_thanos_closeup": {
+          "a giant purple-skinned bald man in casual t-shirt and red apron indoors": 0.0938,
+          "a photorealistic anthropomorphic raccoon wearing a blue and orange vest": 0.3695,
+          "a shiny golden armor comic supervillain": 0.1315,
+          "an outdoor city canal with bridge": -0.0063
+        }
+      },
+      "chinese_and_animal_note": "英文CLIP对中文短语需经中英别名翻译后再检索；对拟人浣熊(0.32+)与紫霸角色区分明显，远高于无关建筑(0.08)，严禁用人脸SFace评分器评判动物和二维角色。"
+    },
+    "sam2_tiny": {
+      "model": "facebook/sam2.1-hiera-tiny",
+      "license": "Apache-2.0",
+      "device": "cuda",
+      "cold_start_s": 0.715,
+      "single_frame_mask_latency_s": 0.173,
+      "gpu_peak_vram_mb": 1131,
+      "best_iou": 0.7627,
+      "subject_mask_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/benchmarks_05/visual_continuity/sam2_raccoon_subject_mask.png",
+      "reconstructed_bg_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/benchmarks_05/visual_continuity/sam2_reconstructed_background_plate.jpg"
+    }
+  },
+  "track_5_story_logic": {
+    "injected_defects": 4,
+    "intercepted_count": 5,
+    "all_four_blocked": false,
+    "intercepted_details": [
+      {
+        "type": "prop_value_mutation",
+        "shot_id": "S02",
+        "detail": "账单金额从 ¥388.00 无因果突变为 ¥128.00"
+      },
+      {
+        "type": "handedness_flip",
+        "shot_id": "S02",
+        "detail": "啤酒杯持握位置从 XIAREN:left_hand 无过渡跳变为 XIAREN:right_hand"
+      },
+      {
+        "type": "axis_180_jump",
+        "shot_id": "S02",
+        "detail": "轴线从 A_left_facing_right | B_right_facing_left 直接硬切翻转至 A_right_facing_left | B_left_facing_right，缺少中性过渡镜"
+      },
+      {
+        "type": "reaction_before_stimulus",
+        "shot_id": "S02",
+        "detail": "S02 提前出现对『reveal_empty_balance』的反应，但该刺激直到后续镜头才发生"
+      },
+      {
+        "type": "axis_180_jump",
+        "shot_id": "S03",
+        "detail": "轴线从 A_right_facing_left | B_left_facing_right 直接硬切翻转至 A_left_facing_right | B_right_facing_left，缺少中性过渡镜"
+      }
+    ],
+    "local_qwen_verification": {
+      "called": true,
+      "latency_s": 1.272,
+      "findings": "# 审片意见：4处连续性错误\n\n1. **账单金额不一致（S01→S02）**\n   S01 账单为 **¥388.00**，S02 突变为 **¥128.00**，同一张账单金额凭空缩水，无任何剧情交代。\n\n2. **持杯手左右互换（S01→S02）**\n   S01 虾仁用 **左手** 举啤酒杯，S02 变为 **右手** 端杯，道具连续性断裂。\n\n3. **180度轴线跳轴（S01→S02）**\n   S01 机位为 A左朝右 / B右朝左，S02 翻转为 A右朝左 / B左朝右，且标注 `hard_cut_no_neutral`（无中性镜头硬切），直接越轴，观众空间感混乱。\n\n4. **因果顺序倒置（S02→S03）**\n   S02 的 `event_role` 是\"reaction_to_empty_balance\"（对余额不足的反应），但触发该反应的 **刺激事件**（S03：解锁手机弹出余额不足）却排在 S02 **之后**。应先有 S03（发现余额不足），再有 S02（阿强石化反应），当前顺序因果颠倒。"
+    }
+  },
+  "host_gpu_final": {
+    "used_mb": 319,
+    "free_mb": 7539,
+    "total_mb": 8188
+  }
+}

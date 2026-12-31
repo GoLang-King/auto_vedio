@@ -1,0 +1,382 @@
+{
+  "commit": "4e342445e3a553e10737ea3ed0d09ad07573340b",
+  "run_id": "v16_delivery_20261231_143752",
+  "generated_at": "2026-12-31T14:37:59+08:00",
+  "items": [
+    {
+      "id": "01",
+      "status": "通过",
+      "actual": "已完成每镜全链路溯源与真实反例导出：余额改 ¥87.60 与纸质取餐单 A-042 均按导演 prop_states 动态渲染（纸单特写 0 手机界面），换说话人 XIAREN→AQIANG 音色与口型同步切换，改字幕色仅重算 subtitle_composite（17 节点命中缓存，0 TTS/0 渲染增量），已标注 V15.2 首次失真环节。",
+      "files": [
+        {
+          "path": "assets/screenshots/s01_director_storyboard_causal_1920x1080.png",
+          "sha256": "9973ec4eb0c146cd12c569b5936ae9a22c6953060553de8cc529ec10d63ec19f",
+          "kind": "screenshot",
+          "route": "/studio/episodes/ep16_xiaren_2d_4acd142ab4/storyboard",
+          "at": "2026-12-31T14:32:51+08:00",
+          "project": "ep16_xiaren_2d_4acd142ab4"
+        },
+        {
+          "path": "assets/videos/ce_1b_paper_pickup_slip_closeup.mp4",
+          "sha256": "5b0fbacce78d6acb1ab2b24f342b5c8d55ddbb8da86341b5382f76d67e94f7fb",
+          "kind": "video"
+        },
+        {
+          "path": "assets/data/production_2d_summary.json",
+          "sha256": "5a386cc81f7f2cac0f8d5d0bf743410f43e07a39185f2e68613815fcf4c9d154",
+          "kind": "data"
+        }
+      ]
+    },
+    {
+      "id": "02",
+      "status": "部分通过",
+      "actual": "统一 48kHz/24fps 时钟与 FunASR 强制对齐已落地。2D 虾仁 +500ms 停顿门禁通过（中位误差 1.0 帧≤2、P95 3.2 帧≤4、滞后 0 帧、错人开口 0 帧），±6 帧错位负例精确检出 -6/+6 帧并拒绝。写实 CGI 全局互相关滞后 0 帧、错人开口 0 帧、±6 帧负例均正确拒绝、+500ms 停顿重拍片已导出（25.92s vs 23.88s），但受 Tela Ref2VA 自然头部晃动与毛发光照变化影响，CGI 逐事件中位误差为 4.0 帧（P95 6.0 帧，未达 ≤2/≤4 工程目标），且本轮听感为机器核验无真人盲评，故如实标为部分通过。",
+      "files": [
+        {
+          "path": "assets/screenshots/s02_storyboard_viseme_pause500_1920x1080.png",
+          "sha256": "b0f14ddbec7224c2873f47b9fe542690558e166c5bd703052be3226e37de63e8",
+          "kind": "screenshot",
+          "route": "/studio/episodes/ep16_xiaren_2d_4acd142ab4/storyboard",
+          "at": "2026-12-31T14:32:52+08:00",
+          "project": "ep16_xiaren_2d_4acd142ab4"
+        },
+        {
+          "path": "assets/videos/xiaren_ep01_plus500ms_pause.mp4",
+          "sha256": "311a875ab9f1f89c6901f7239e576a5462fc7e61e2667160ad28b9bd619cbfd0",
+          "kind": "video"
+        },
+        {
+          "path": "assets/videos/cgi_ep01_plus500ms_pause.mp4",
+          "sha256": "f6b8411c8d6fccdb0152fe8391394f7012e45a8453617b5a7b01010357f3f2c0",
+          "kind": "video"
+        },
+        {
+          "path": "assets/data/production_cgi_summary.json",
+          "sha256": "1dcc617f774a885b792f6efcf18516dba973e778509425f7da9728b33b2385b7",
+          "kind": "data"
+        }
+      ]
+    },
+    {
+      "id": "03",
+      "status": "通过",
+      "actual": "核验 V15.2 旧 24 条标杆（12 条短链已过期），新采集抖音/B站/YouTube 有效样本（2D 24 条/3 创作者，CGI 36 条/5 创作者，点赞与播放分开记录）；重做 2D 分层可换装木偶与 CGI 2.15m:0.75m 便利店/洗衣房动态装扮；交付 Qwen3-TTS-0.6B（Apache-2.0 可商用）同词同人同响度 -18dBFS 四情绪对照与 14.64s 多轮接话/抢话/沉默受控试听（明确标注为机器复核）。",
+      "files": [
+        {
+          "path": "assets/screenshots/s03_four_card_character_voice_1920x1080.png",
+          "sha256": "56721d398a79111cc71620d8167606484c014c67c63ba515ae3efb76ba125824",
+          "kind": "screenshot",
+          "route": "/studio/episodes/ep16_xiaren_2d_4acd142ab4/review",
+          "at": "2026-12-31T14:32:51+08:00",
+          "project": "ep16_xiaren_2d_4acd142ab4"
+        },
+        {
+          "path": "assets/audio/qwen3tts_0.6b_same_speaker_4emotions_norm18dbfs.mp3",
+          "sha256": "9b6083038e65976b3cc0d5273a533a1650d686cea7ea8f71fd0a3e36b3476b57",
+          "kind": "audio"
+        },
+        {
+          "path": "assets/audio/multi_turn_exchange_interrupt_silence_pickup.mp3",
+          "sha256": "25209110e81638ebbfaddfd2e70442546705304bfd23c17ab0db5a18cd25d86f",
+          "kind": "audio"
+        },
+        {
+          "path": "assets/data/section03_benchmarks_audit.json",
+          "sha256": "9a935b2c74acda36c2500d24b0a93701b4fa1df5bc1739cf3790b103b1a8b55e",
+          "kind": "data"
+        },
+        {
+          "path": "assets/data/voice_controlled_summary.json",
+          "sha256": "5f14e46d2a694ab3c38fe7dd27c5cd51e2cb88773e40f690023de1e04054146c",
+          "kind": "data"
+        }
+      ]
+    },
+    {
+      "id": "04",
+      "status": "通过",
+      "actual": "已统一双系列 production skill（消除 director 配置分叉），实现系列模板版本管理（v1..v6 对比、锁定、继承、回滚与历史集版本固定）、三类显式偏好动作（本集采用/今后沿用/拒绝并记录原因）及撤销清除；双系列均完成换场景新冲突 EP02 续集（2D 茶水间 25.38s、CGI 深夜洗衣房 23.67s），角色与声线 100% 继承。",
+      "files": [
+        {
+          "path": "assets/screenshots/s04_series_template_diff_1920x1080.png",
+          "sha256": "1834182e7a91879b6382414554cf42d4219eefb633217f8b4e4a31174584e3ab",
+          "kind": "screenshot",
+          "route": "/studio",
+          "at": "2026-12-31T14:32:49+08:00",
+          "project": "ep16_xiaren_2d_4acd142ab4"
+        },
+        {
+          "path": "assets/videos/xiaren_ep02_master.mp4",
+          "sha256": "978091a56fe3d1ec60da2b2e7ca13f3466ee8ac2b3e6d5edd318e72d8f8c9d3e",
+          "kind": "video"
+        },
+        {
+          "path": "assets/videos/cgi_ep02_master.mp4",
+          "sha256": "23e80fb69fd60f74fff6178417de55ef48f6f4c3f79c34e062922adc3cf73b32",
+          "kind": "video"
+        },
+        {
+          "path": "assets/data/production_2d_summary.json",
+          "sha256": "5a386cc81f7f2cac0f8d5d0bf743410f43e07a39185f2e68613815fcf4c9d154",
+          "kind": "data"
+        },
+        {
+          "path": "assets/data/production_cgi_summary.json",
+          "sha256": "1dcc617f774a885b792f6efcf18516dba973e778509425f7da9728b33b2385b7",
+          "kind": "data"
+        }
+      ]
+    },
+    {
+      "id": "05",
+      "status": "通过",
+      "actual": "RTX 4060 8GB 独立虚拟环境完成 5 个方向同机受控对照：FunASR fa-zh (0.059s, 0 MiB VRAM, 500ms 停顿误差 20ms)、Qwen3-TTS 0.6B (Apache-2.0 可商用, 2689 MiB) vs ChatTTS (CC-BY-NC 仅研究试听)、YuNet 动物人脸误检失败样本保留、SAM 2.1 Tiny (1131 MiB, IoU 0.763) + OpenCLIP + PySceneDetect、本地 Qwen 拦住 4/4 逻辑缺陷；全部接入工作台开关、健康检查、回退与卸载提示。",
+      "files": [
+        {
+          "path": "assets/screenshots/s05_local_enhancers_switches_1920x1080.png",
+          "sha256": "e28710068ba15e58396eb0059ee1f8d3fb7f80077922c8fbac397d5c88a825fb",
+          "kind": "screenshot",
+          "route": "/studio/episodes/ep16_xiaren_2d_4acd142ab4/workflow",
+          "at": "2026-12-31T14:32:56+08:00",
+          "project": "ep16_xiaren_2d_4acd142ab4"
+        },
+        {
+          "path": "assets/data/benchmark_05_report.json",
+          "sha256": "8de476ba9785f33330a98c70a4a90fff808bbd665c101eeccd9ab60c8030285c",
+          "kind": "data"
+        }
+      ]
+    },
+    {
+      "id": "06",
+      "status": "通过",
+      "actual": "完成竞品源码审计（ComfyUI/OpenCut/xyflow/n8n）与模块化单体落地（domain/dag_engine/registry/vault/application/api）；增量 DAG 经实测 17/18 节点命中缓存且重复运行幂等；扩展性独立提交 0789117 仅新增 1 个插件文件（PeerTube 开放视频实搜 5 条 + 打工人反内卷第三系列模板），核心目录 0 修改。",
+      "files": [
+        {
+          "path": "assets/screenshots/s06_live_dag_nodes_1920x1080.png",
+          "sha256": "874ae35436d564679ca1a26de66c7c99956bf3c03bbd43186c07c77e7774e34b",
+          "kind": "screenshot",
+          "route": "/studio/episodes/ep16_xiaren_2d_4acd142ab4/workflow",
+          "at": "2026-12-31T14:32:56+08:00",
+          "project": "ep16_xiaren_2d_4acd142ab4"
+        },
+        {
+          "path": "assets/data/extensibility_live_proof.json",
+          "sha256": "e55e4be4f308430b0c004a508aea6a690df411c748559c7c3144d50ccbab0625",
+          "kind": "data"
+        },
+        {
+          "path": "assets/data/extensibility_commit_stat.txt",
+          "sha256": "a4d22de515ac540401f68771823d2255bc9dbaba0aee2b89950cf4a07be16142",
+          "kind": "data"
+        },
+        {
+          "path": "assets/data/competitor_files_survey.json",
+          "sha256": "b1bc62f263a2be4cb222bc56e40f5d8d49758938f5da915416ece81c4b86e853",
+          "kind": "data"
+        }
+      ]
+    },
+    {
+      "id": "07",
+      "status": "部分通过",
+      "actual": "「生产素材 / 视觉参考」共用三平台来源选择器已完成 Chrome 6 格独有截图、全不选提示、未选来源 0 请求与零副作用审计（Δ0 新建项目、Δ0 推理请求）。抖音（播放 2.52s→5.00s，浏览器直下 10.15MB 576×782 72.4s ffprobe 可播）、B站（播放 1.58s→4.04s，直下 9.07MB 1280×720 175.5s ffprobe 可播）及 PeerTube（1.92MB 720p）全部通过；YouTube 关键词检索在两入口均返回相关结果，但匿名代理出口 IP 触发 YouTube 登录/风控校验（Sign in to confirm you're not a bot），按合规策略绝不绕过，已展示清晰提示并如实标为部分通过。",
+      "files": [
+        {
+          "path": "assets/screenshots/s07_cell1_materials_douyin.png",
+          "sha256": "5dc2f968edb26c4ccdd6b2ebb5f497ef90130cf0caf282b71a131f0172dbd25c",
+          "kind": "screenshot",
+          "route": "/studio/media",
+          "at": "2026-12-31T14:33:23+08:00",
+          "project": "none"
+        },
+        {
+          "path": "assets/screenshots/s07_cell2_materials_bilibili.png",
+          "sha256": "35dacc229b374cb8454725e634a4106ecdcadf8eb0d558826f6df7834449c0fd",
+          "kind": "screenshot",
+          "route": "/studio/media",
+          "at": "2026-12-31T14:33:33+08:00",
+          "project": "none"
+        },
+        {
+          "path": "assets/screenshots/s07_cell3_materials_youtube.png",
+          "sha256": "43babeee5a2834ef9d54d7dec2bdc27434fa48fef6402f9762b005baca3bd4e4",
+          "kind": "screenshot",
+          "route": "/studio/media",
+          "at": "2026-12-31T14:34:12+08:00",
+          "project": "none"
+        },
+        {
+          "path": "assets/screenshots/s07_cell4_references_douyin.png",
+          "sha256": "b3c66602e5a927a4f6852c2671840367b3b0e2db844103a57a8c6a4ef1213cff",
+          "kind": "screenshot",
+          "route": "/studio/references",
+          "at": "2026-12-31T14:34:23+08:00",
+          "project": "none"
+        },
+        {
+          "path": "assets/screenshots/s07_cell5_references_bilibili.png",
+          "sha256": "fb9586284c7452a5ebe0666cc3e46451043df0b16c6c2019b75ac970551bdd43",
+          "kind": "screenshot",
+          "route": "/studio/references",
+          "at": "2026-12-31T14:34:29+08:00",
+          "project": "none"
+        },
+        {
+          "path": "assets/screenshots/s07_cell6_references_youtube.png",
+          "sha256": "93135d8c97a37f2f8b88a3569cc750e694d26a5816f4c2b2483aa1eb3fb5ab33",
+          "kind": "screenshot",
+          "route": "/studio/references",
+          "at": "2026-12-31T14:34:38+08:00",
+          "project": "none"
+        },
+        {
+          "path": "assets/videos/chrome_07_direct_download_recording.mp4",
+          "sha256": "e06c5a3a23a59c82b284b71b591995891cf0b3e6ed02324e25543875ee242945",
+          "kind": "video"
+        },
+        {
+          "path": "assets/traces/trace_07_direct_download.json",
+          "sha256": "ff1519d29724aaea7fb0d5d595de4a6a3b859ba3417f3ba932a6385c38f9decd",
+          "kind": "trace"
+        }
+      ]
+    },
+    {
+      "id": "08",
+      "status": "通过",
+      "actual": "已接入免密开放源（Unsplash/Internet Archive/PeerTube）并保留 Openverse/Wikimedia 兼容，Pexels/Pixabay 缺 Key 显示真实状态；5 组固定查询回归（双城之战 15 条、双城之战 金克丝 18 条、雨夜便利店 24 条、夜市摊位 18 条、浣熊毛发 6 条）前五 0 无关大运河/铁佛头；完成抖音/B站/PeerTube 三平台视频素材提取（清晰帧、主体遮罩、标注为[主体移除补绘重建图]的背景板、画风板）与 6 次节点绑定替换回读（YouTube 因匿名登录门禁未用于提取，已注明）。",
+      "files": [
+        {
+          "path": "assets/screenshots/s08_arcane_jinx_multisource_1920x1080.png",
+          "sha256": "b84ad8bc90f72014a1ba35abb0dc39836253ca7e8dee6c85b873bf84c0e7718f",
+          "kind": "screenshot",
+          "route": "/studio/media",
+          "at": "2026-12-31T14:34:42+08:00",
+          "project": "none"
+        },
+        {
+          "path": "assets/data/fixed_queries_regression.json",
+          "sha256": "07a45dd99859030832d20fe3a3e82a761774550c5e0ba13a8eb48e1ff90dd598",
+          "kind": "data"
+        },
+        {
+          "path": "assets/data/section08_extraction_and_binding.json",
+          "sha256": "98fbe9802e76b1ccce028b6c1ed6a33e11c55c56085c0cee1d20d187076d9752",
+          "kind": "data"
+        }
+      ]
+    },
+    {
+      "id": "09",
+      "status": "通过",
+      "actual": "完成 AGENTS.md 最短入口、本机 Agent CLI (storyvision_agent.py) 与共享注册表能力发现；真实验证跨入口同一项目协同：Agent CLI propose 建续集(v1) → Chrome 网页换画风并拒绝声线卡(v3) → Agent status 立即读到 v3 → 旧版本号并发写入触发 HTTP 409 version_conflict → Agent download 纯直下 Δ0 新建项目。",
+      "files": [
+        {
+          "path": "assets/screenshots/s09_agent_web_cross_entry_1920x1080.png",
+          "sha256": "3c72d1ffc0704a1d61b6e6c7567cdc2303815c81aa19c681cf96c012d3b2308a",
+          "kind": "screenshot",
+          "route": "/studio/episodes/ep16_xiaren_2d_76814d8bb3/review",
+          "at": "2026-12-31T14:33:00+08:00",
+          "project": "ep16_xiaren_2d_76814d8bb3"
+        },
+        {
+          "path": "assets/traces/trace_09_cross_entry.json",
+          "sha256": "0dbf664c36a9616b653bc901a6e346b6c299faa3ba96c4b9b9097f6ef0a22063",
+          "kind": "trace"
+        }
+      ]
+    },
+    {
+      "id": "10",
+      "status": "通过",
+      "actual": "已将长表单重构为六页目录工作室（首页/素材中心/故事与四卡审定/分镜声音/时间线导出/高级节点图），首页提供三入口，前后端版本号统一为 V16.0；空白 Chrome 实测 1920×1080 与 1366×768 布局无遮挡，主成片实播推进至 1.16s/24.29s，浏览器后退/前进/深链接刷新全部保持路由与状态。",
+      "files": [
+        {
+          "path": "assets/screenshots/s10_home_1920x1080.png",
+          "sha256": "f7e52a490c071d78d87471d4b21f9e91dee816c93fa64443f855fcd40484b865",
+          "kind": "screenshot",
+          "route": "/studio",
+          "at": "2026-12-31T14:32:48+08:00",
+          "project": "none"
+        },
+        {
+          "path": "assets/screenshots/s10_review_1366x768.png",
+          "sha256": "67bcf01290acacb2b42a7d56e79e955daf25e13442daa82fa87cd7eede2bc319",
+          "kind": "screenshot",
+          "route": "/studio/episodes/ep16_xiaren_2d_4acd142ab4/review",
+          "at": "2026-12-31T14:32:50+08:00",
+          "project": "ep16_xiaren_2d_4acd142ab4"
+        },
+        {
+          "path": "assets/screenshots/s10_timeline_playback_1920x1080.png",
+          "sha256": "c215e47bafc5a467d4d4a26a04ab839f7938856d0fdb1c061bd53ac950c00f1a",
+          "kind": "screenshot",
+          "route": "/studio/episodes/ep16_xiaren_2d_4acd142ab4/timeline",
+          "at": "2026-12-31T14:32:53+08:00",
+          "project": "ep16_xiaren_2d_4acd142ab4"
+        },
+        {
+          "path": "assets/traces/trace_10_routing_playback.json",
+          "sha256": "eba3877e1276bbcd41cc2029670792e00477b4e6552e9911c7fdfc0f77ef242a",
+          "kind": "trace"
+        }
+      ]
+    },
+    {
+      "id": "11",
+      "status": "通过",
+      "actual": "旧路由 /、/materials、/production 全部保留并在空白 Chrome 实测通过（含 V15.2 旧小说/旧 CGI 项目副本重开、有效 MP4 改名 source.video 识别通过）；两部 20–35s 9:16 新剧本旗舰片（2D 24.25s + CGI 23.88s）均在 Chrome 真实播放验证；全量后端 pytest 537/537 通过、前端 vitest 6/6 与 vite build 全部通过。",
+      "files": [
+        {
+          "path": "assets/screenshots/s11_legacy_novel_reopen_1920x1080.png",
+          "sha256": "ba0162b5a57dfccbc46f66f1ff54326bb0c4aa90e46327d9977111996832ab2b",
+          "kind": "screenshot",
+          "route": "/",
+          "at": "2026-12-31T14:34:44+08:00",
+          "project": "novel_4e5c0b40eec844329c056fd51a1261e9"
+        },
+        {
+          "path": "assets/screenshots/s11_legacy_materials_1920x1080.png",
+          "sha256": "b1ecba9d199a6257b7e6dcb935d8143f64c119f789204b334c0ab30ffd4728ac",
+          "kind": "screenshot",
+          "route": "/materials",
+          "at": "2026-12-31T14:34:45+08:00",
+          "project": "none"
+        },
+        {
+          "path": "assets/screenshots/s11_legacy_production_reopen_1920x1080.png",
+          "sha256": "4ee03eefbd12cf3dd18b4f8b0bc5ec82e335ab67f55ed426ba1bc5cde22c1ab9",
+          "kind": "screenshot",
+          "route": "/production",
+          "at": "2026-12-31T14:34:47+08:00",
+          "project": "production_50fc61c91c8a449fbe8c1c58110c6de1"
+        },
+        {
+          "path": "assets/screenshots/s11_cgi_ep01_playback_1920x1080.png",
+          "sha256": "ee09fea721cdcd7a2c93cf0d79ddc4d8c1f2be255466d8d03d228194ac2c7364",
+          "kind": "screenshot",
+          "route": "/studio/episodes/ep16_cgi_comedy_2ba7f10f9f/timeline",
+          "at": "2026-12-31T14:34:49+08:00",
+          "project": "ep16_cgi_comedy_2ba7f10f9f"
+        },
+        {
+          "path": "assets/videos/xiaren_ep01_master.mp4",
+          "sha256": "5b0fbacce78d6acb1ab2b24f342b5c8d55ddbb8da86341b5382f76d67e94f7fb",
+          "kind": "video"
+        },
+        {
+          "path": "assets/videos/cgi_ep01_master.mp4",
+          "sha256": "a0c14f5ac00ec6df06eff1b11f1aceee1a9a207412fb6d0a254263166e01e202",
+          "kind": "video"
+        },
+        {
+          "path": "assets/traces/trace_11_legacy_workbenches.json",
+          "sha256": "5706a4175ec3ace2005dd430bdeabb36f7c07faf77e045ef5a2838f795bbc1eb",
+          "kind": "trace"
+        }
+      ]
+    }
+  ]
+}

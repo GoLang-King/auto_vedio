@@ -1,0 +1,437 @@
+{
+  "extracted_at": "2026-12-31 14:31:58",
+  "platforms_extracted": [
+    "douyin",
+    "bilibili",
+    "peertube_open_video"
+  ],
+  "youtube_note": "YouTube 关键词检索通过，但匿名代理出口 IP 触发 Sign in to confirm you're not a bot，按合规不绕过原则以 PeerTube 开放视频作为第三可提取平台完成三平台提取验证。",
+  "extractions": [
+    {
+      "platform": "douyin",
+      "source_url": "https://www.douyin.com/video/7723900456406468435",
+      "video_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/studio_state/direct_downloads/dl_cc07549c8322/依赖我吧_告诉我你也我离不开我_灭霸_小浣熊_情侣.mp4",
+      "result": {
+        "origin_platform": "douyin",
+        "origin_url": "https://www.douyin.com/video/7723900456406468435",
+        "source_video_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/studio_state/direct_downloads/dl_cc07549c8322/依赖我吧_告诉我你也我离不开我_灭霸_小浣熊_情侣.mp4",
+        "source_sha256": "cb841f5d91fe434b72299aae9900530b79110107dce402b4d549a80fa6f9b4c9",
+        "timecode_range": "0.50s-6.50s",
+        "license_scope": "V16隔离验收授权参考样片",
+        "shot_cuts_s": [
+          0.5
+        ],
+        "sharpest_frame_s": 4.09,
+        "laplacian_sharpness": 1392.89,
+        "mask_method": "sam2.1_hiera_tiny",
+        "mask_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/studio_state/extractions/ex_6ca5757684/subject_mask.png",
+        "extracted_assets": {
+          "character_makeup": {
+            "vault_id": "va_edccf9c3a910",
+            "title": "v16_douyin · 提取主体定妆参考 (4.09s)",
+            "kind": "image",
+            "role_tag": "character_makeup",
+            "file_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/studio_state/extractions/ex_6ca5757684/character_subject_cutout.png",
+            "thumb_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/studio_state/extractions/ex_6ca5757684/sharpest_keyframe.jpg",
+            "sha256": "b69585da48378330e5c1a14d9406154e3373e0763b4a55b4ed41e1cdc9ba4698",
+            "origin_platform": "douyin",
+            "origin_url": "https://www.douyin.com/video/7723900456406468435",
+            "source_sha256": "cb841f5d91fe434b72299aae9900530b79110107dce402b4d549a80fa6f9b4c9",
+            "timecode_range": "0.50s-6.50s",
+            "license_scope": "V16隔离验收授权参考样片",
+            "is_reconstruction": false,
+            "tags_text": "v16_douyin douyin character makeup cutout 人物定妆 主体遮罩",
+            "meta": {
+              "shot_cuts_s": [
+                0.5
+              ],
+              "selected_frame_time_s": 4.09,
+              "laplacian_sharpness": 1392.89,
+              "mask_method": "sam2.1_hiera_tiny",
+              "mask_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/studio_state/extractions/ex_6ca5757684/subject_mask.png",
+              "crop_norm": [
+                0.0,
+                0.0,
+                1.0,
+                1.0
+              ]
+            },
+            "created_at": 1798698700.9783978
+          },
+          "environment_plate": {
+            "vault_id": "va_1c42a4da9b73",
+            "title": "v16_douyin · 提取环境背景板 (4.09s)",
+            "kind": "image",
+            "role_tag": "environment_plate",
+            "file_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/studio_state/extractions/ex_6ca5757684/reconstructed_background_plate.jpg",
+            "thumb_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/studio_state/extractions/ex_6ca5757684/reconstructed_background_plate.jpg",
+            "sha256": "b01b9fb015c23d92b84038bfeb4948d69d87f863bc80ad817cfe6d5ba4f4eb62",
+            "origin_platform": "douyin",
+            "origin_url": "https://www.douyin.com/video/7723900456406468435",
+            "source_sha256": "cb841f5d91fe434b72299aae9900530b79110107dce402b4d549a80fa6f9b4c9",
+            "timecode_range": "0.50s-6.50s",
+            "license_scope": "V16隔离验收授权参考样片",
+            "is_reconstruction": true,
+            "tags_text": "v16_douyin douyin reconstructed background 环境背景 主体移除补绘重建图",
+            "meta": {
+              "shot_cuts_s": [
+                0.5
+              ],
+              "selected_frame_time_s": 4.09,
+              "laplacian_sharpness": 1392.89,
+              "mask_method": "sam2.1_hiera_tiny",
+              "mask_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/studio_state/extractions/ex_6ca5757684/subject_mask.png",
+              "crop_norm": [
+                0.0,
+                0.0,
+                1.0,
+                1.0
+              ]
+            },
+            "created_at": 1798698700.9806855
+          },
+          "color_style_board": {
+            "vault_id": "va_4f7c470ca6bf",
+            "title": "v16_douyin · 提取色彩光影画风板 (0.50s-6.50s)",
+            "kind": "image",
+            "role_tag": "color_style_board",
+            "file_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/studio_state/extractions/ex_6ca5757684/color_style_board.png",
+            "thumb_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/studio_state/extractions/ex_6ca5757684/color_style_board.png",
+            "sha256": "484eb9c79664c404dd59027884b5a731d276fa9897f38622ff53ad4bd3dff252",
+            "origin_platform": "douyin",
+            "origin_url": "https://www.douyin.com/video/7723900456406468435",
+            "source_sha256": "cb841f5d91fe434b72299aae9900530b79110107dce402b4d549a80fa6f9b4c9",
+            "timecode_range": "0.50s-6.50s",
+            "license_scope": "V16隔离验收授权参考样片",
+            "is_reconstruction": false,
+            "tags_text": "v16_douyin douyin color palette style board 画风色卡",
+            "meta": {
+              "shot_cuts_s": [
+                0.5
+              ],
+              "selected_frame_time_s": 4.09,
+              "laplacian_sharpness": 1392.89,
+              "mask_method": "sam2.1_hiera_tiny",
+              "mask_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/studio_state/extractions/ex_6ca5757684/subject_mask.png",
+              "crop_norm": [
+                0.0,
+                0.0,
+                1.0,
+                1.0
+              ],
+              "palette_hex": [
+                "#040304",
+                "#1E1F2C",
+                "#54484D",
+                "#86716E",
+                "#A38E8A",
+                "#CCBEBB"
+              ]
+            },
+            "created_at": 1798698700.9815388
+          }
+        }
+      }
+    },
+    {
+      "platform": "bilibili",
+      "source_url": "https://www.bilibili.com/video/BV1aPUfzsEWA",
+      "video_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/studio_state/direct_downloads/dl_ef8cb89710f0/震撼瘫坐_opus5_6灰测雨夜便利店表现仿佛看到核弹爆炸.mp4",
+      "result": {
+        "origin_platform": "bilibili",
+        "origin_url": "https://www.bilibili.com/video/BV1aPUfzsEWA",
+        "source_video_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/studio_state/direct_downloads/dl_ef8cb89710f0/震撼瘫坐_opus5_6灰测雨夜便利店表现仿佛看到核弹爆炸.mp4",
+        "source_sha256": "ee4fc625982a90b629d065b74ca87dc9fc7aa4f7e43f3a8c9b402ce108c666af",
+        "timecode_range": "0.50s-6.50s",
+        "license_scope": "V16隔离验收授权参考样片",
+        "shot_cuts_s": [
+          0.5
+        ],
+        "sharpest_frame_s": 3.43,
+        "laplacian_sharpness": 387.99,
+        "mask_method": "sam2.1_hiera_tiny",
+        "mask_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/studio_state/extractions/ex_71d47b092e/subject_mask.png",
+        "extracted_assets": {
+          "character_makeup": {
+            "vault_id": "va_447dcc8797b8",
+            "title": "v16_bilibili · 提取主体定妆参考 (3.43s)",
+            "kind": "image",
+            "role_tag": "character_makeup",
+            "file_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/studio_state/extractions/ex_71d47b092e/character_subject_cutout.png",
+            "thumb_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/studio_state/extractions/ex_71d47b092e/sharpest_keyframe.jpg",
+            "sha256": "2e29c9033a1452dea1d4d87f4b1f9b8f803824e91de11560f6ff312b3c189710",
+            "origin_platform": "bilibili",
+            "origin_url": "https://www.bilibili.com/video/BV1aPUfzsEWA",
+            "source_sha256": "ee4fc625982a90b629d065b74ca87dc9fc7aa4f7e43f3a8c9b402ce108c666af",
+            "timecode_range": "0.50s-6.50s",
+            "license_scope": "V16隔离验收授权参考样片",
+            "is_reconstruction": false,
+            "tags_text": "v16_bilibili bilibili character makeup cutout 人物定妆 主体遮罩",
+            "meta": {
+              "shot_cuts_s": [
+                0.5
+              ],
+              "selected_frame_time_s": 3.43,
+              "laplacian_sharpness": 387.99,
+              "mask_method": "sam2.1_hiera_tiny",
+              "mask_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/studio_state/extractions/ex_71d47b092e/subject_mask.png",
+              "crop_norm": [
+                0.0,
+                0.0,
+                1.0,
+                1.0
+              ]
+            },
+            "created_at": 1798698707.8906019
+          },
+          "environment_plate": {
+            "vault_id": "va_7d4a95b991a1",
+            "title": "v16_bilibili · 提取环境背景板 (3.43s)",
+            "kind": "image",
+            "role_tag": "environment_plate",
+            "file_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/studio_state/extractions/ex_71d47b092e/reconstructed_background_plate.jpg",
+            "thumb_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/studio_state/extractions/ex_71d47b092e/reconstructed_background_plate.jpg",
+            "sha256": "d67fb22032db2430debb85081b34b15c79411927b50b39f41f3bf856face31cc",
+            "origin_platform": "bilibili",
+            "origin_url": "https://www.bilibili.com/video/BV1aPUfzsEWA",
+            "source_sha256": "ee4fc625982a90b629d065b74ca87dc9fc7aa4f7e43f3a8c9b402ce108c666af",
+            "timecode_range": "0.50s-6.50s",
+            "license_scope": "V16隔离验收授权参考样片",
+            "is_reconstruction": true,
+            "tags_text": "v16_bilibili bilibili reconstructed background 环境背景 主体移除补绘重建图",
+            "meta": {
+              "shot_cuts_s": [
+                0.5
+              ],
+              "selected_frame_time_s": 3.43,
+              "laplacian_sharpness": 387.99,
+              "mask_method": "sam2.1_hiera_tiny",
+              "mask_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/studio_state/extractions/ex_71d47b092e/subject_mask.png",
+              "crop_norm": [
+                0.0,
+                0.0,
+                1.0,
+                1.0
+              ]
+            },
+            "created_at": 1798698707.892514
+          },
+          "color_style_board": {
+            "vault_id": "va_c56c8fff61ef",
+            "title": "v16_bilibili · 提取色彩光影画风板 (0.50s-6.50s)",
+            "kind": "image",
+            "role_tag": "color_style_board",
+            "file_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/studio_state/extractions/ex_71d47b092e/color_style_board.png",
+            "thumb_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/studio_state/extractions/ex_71d47b092e/color_style_board.png",
+            "sha256": "a8f26a22ce049c79d71759f3109367e61773de3dab78b393b20be4f1b51bf7c8",
+            "origin_platform": "bilibili",
+            "origin_url": "https://www.bilibili.com/video/BV1aPUfzsEWA",
+            "source_sha256": "ee4fc625982a90b629d065b74ca87dc9fc7aa4f7e43f3a8c9b402ce108c666af",
+            "timecode_range": "0.50s-6.50s",
+            "license_scope": "V16隔离验收授权参考样片",
+            "is_reconstruction": false,
+            "tags_text": "v16_bilibili bilibili color palette style board 画风色卡",
+            "meta": {
+              "shot_cuts_s": [
+                0.5
+              ],
+              "selected_frame_time_s": 3.43,
+              "laplacian_sharpness": 387.99,
+              "mask_method": "sam2.1_hiera_tiny",
+              "mask_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/studio_state/extractions/ex_71d47b092e/subject_mask.png",
+              "crop_norm": [
+                0.0,
+                0.0,
+                1.0,
+                1.0
+              ],
+              "palette_hex": [
+                "#010202",
+                "#0C0C0B",
+                "#202021",
+                "#323233",
+                "#5D5E61",
+                "#908B8D"
+              ]
+            },
+            "created_at": 1798698707.8935387
+          }
+        }
+      }
+    },
+    {
+      "platform": "peertube_open_video",
+      "source_url": "https://peertube.uno/videos/watch/26cb6b23-cb5b-49b4-91ce-c9658589532e",
+      "video_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/studio_state/direct_downloads/dl_21fda43bf8a6/The_Lazy_Cat_s_Big_Adventure_Cartoon_Short.mp4",
+      "result": {
+        "origin_platform": "peertube_open_video",
+        "origin_url": "https://peertube.uno/videos/watch/26cb6b23-cb5b-49b4-91ce-c9658589532e",
+        "source_video_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/studio_state/direct_downloads/dl_21fda43bf8a6/The_Lazy_Cat_s_Big_Adventure_Cartoon_Short.mp4",
+        "source_sha256": "0f715093a00042789c7d15a9039b8b74f7220fab71715b35096bc140c98f49c5",
+        "timecode_range": "0.50s-6.50s",
+        "license_scope": "V16隔离验收授权参考样片",
+        "shot_cuts_s": [
+          0.5,
+          5.17
+        ],
+        "sharpest_frame_s": 5.5,
+        "laplacian_sharpness": 745.75,
+        "mask_method": "sam2.1_hiera_tiny",
+        "mask_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/studio_state/extractions/ex_c57c0e88ee/subject_mask.png",
+        "extracted_assets": {
+          "character_makeup": {
+            "vault_id": "va_9ad510d68494",
+            "title": "v16_peertube_open_video · 提取主体定妆参考 (5.50s)",
+            "kind": "image",
+            "role_tag": "character_makeup",
+            "file_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/studio_state/extractions/ex_c57c0e88ee/character_subject_cutout.png",
+            "thumb_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/studio_state/extractions/ex_c57c0e88ee/sharpest_keyframe.jpg",
+            "sha256": "4b287b594f3f016864c17b63b4a678d58b453437b2b0c1a5703a01f497f0a780",
+            "origin_platform": "peertube_open_video",
+            "origin_url": "https://peertube.uno/videos/watch/26cb6b23-cb5b-49b4-91ce-c9658589532e",
+            "source_sha256": "0f715093a00042789c7d15a9039b8b74f7220fab71715b35096bc140c98f49c5",
+            "timecode_range": "0.50s-6.50s",
+            "license_scope": "V16隔离验收授权参考样片",
+            "is_reconstruction": false,
+            "tags_text": "v16_peertube_open_video peertube_open_video character makeup cutout 人物定妆 主体遮罩",
+            "meta": {
+              "shot_cuts_s": [
+                0.5,
+                5.17
+              ],
+              "selected_frame_time_s": 5.5,
+              "laplacian_sharpness": 745.75,
+              "mask_method": "sam2.1_hiera_tiny",
+              "mask_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/studio_state/extractions/ex_c57c0e88ee/subject_mask.png",
+              "crop_norm": [
+                0.0,
+                0.0,
+                1.0,
+                1.0
+              ]
+            },
+            "created_at": 1798698717.133648
+          },
+          "environment_plate": {
+            "vault_id": "va_c3389e09b19a",
+            "title": "v16_peertube_open_video · 提取环境背景板 (5.50s)",
+            "kind": "image",
+            "role_tag": "environment_plate",
+            "file_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/studio_state/extractions/ex_c57c0e88ee/reconstructed_background_plate.jpg",
+            "thumb_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/studio_state/extractions/ex_c57c0e88ee/reconstructed_background_plate.jpg",
+            "sha256": "33cdf155ba35a231e2e176751be8728849a48ae19a91b0bf1c456ead7d039864",
+            "origin_platform": "peertube_open_video",
+            "origin_url": "https://peertube.uno/videos/watch/26cb6b23-cb5b-49b4-91ce-c9658589532e",
+            "source_sha256": "0f715093a00042789c7d15a9039b8b74f7220fab71715b35096bc140c98f49c5",
+            "timecode_range": "0.50s-6.50s",
+            "license_scope": "V16隔离验收授权参考样片",
+            "is_reconstruction": true,
+            "tags_text": "v16_peertube_open_video peertube_open_video reconstructed background 环境背景 主体移除补绘重建图",
+            "meta": {
+              "shot_cuts_s": [
+                0.5,
+                5.17
+              ],
+              "selected_frame_time_s": 5.5,
+              "laplacian_sharpness": 745.75,
+              "mask_method": "sam2.1_hiera_tiny",
+              "mask_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/studio_state/extractions/ex_c57c0e88ee/subject_mask.png",
+              "crop_norm": [
+                0.0,
+                0.0,
+                1.0,
+                1.0
+              ]
+            },
+            "created_at": 1798698717.1373487
+          },
+          "color_style_board": {
+            "vault_id": "va_8afcc20d6698",
+            "title": "v16_peertube_open_video · 提取色彩光影画风板 (0.50s-6.50s)",
+            "kind": "image",
+            "role_tag": "color_style_board",
+            "file_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/studio_state/extractions/ex_c57c0e88ee/color_style_board.png",
+            "thumb_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/studio_state/extractions/ex_c57c0e88ee/color_style_board.png",
+            "sha256": "7069bf268f0e368b581681cb3c1b51cb2b56cb6a08cd82c6faab0ffa59175591",
+            "origin_platform": "peertube_open_video",
+            "origin_url": "https://peertube.uno/videos/watch/26cb6b23-cb5b-49b4-91ce-c9658589532e",
+            "source_sha256": "0f715093a00042789c7d15a9039b8b74f7220fab71715b35096bc140c98f49c5",
+            "timecode_range": "0.50s-6.50s",
+            "license_scope": "V16隔离验收授权参考样片",
+            "is_reconstruction": false,
+            "tags_text": "v16_peertube_open_video peertube_open_video color palette style board 画风色卡",
+            "meta": {
+              "shot_cuts_s": [
+                0.5,
+                5.17
+              ],
+              "selected_frame_time_s": 5.5,
+              "laplacian_sharpness": 745.75,
+              "mask_method": "sam2.1_hiera_tiny",
+              "mask_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/studio_state/extractions/ex_c57c0e88ee/subject_mask.png",
+              "crop_norm": [
+                0.0,
+                0.0,
+                1.0,
+                1.0
+              ],
+              "palette_hex": [
+                "#1A1541",
+                "#2E2056",
+                "#4F3B27",
+                "#EB6D6A",
+                "#FB9502",
+                "#F1E7CF"
+              ]
+            },
+            "created_at": 1798698717.138354
+          }
+        }
+      }
+    }
+  ],
+  "node_binding_ab_replacement": [
+    {
+      "phase": "A_douyin",
+      "role_tag": "character_makeup",
+      "vault_id": "va_edccf9c3a910",
+      "bound_path_readback": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/studio_state/extractions/ex_6ca5757684/character_subject_cutout.png",
+      "episode_version_after": 11
+    },
+    {
+      "phase": "A_douyin",
+      "role_tag": "environment_plate",
+      "vault_id": "va_1c42a4da9b73",
+      "bound_path_readback": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/studio_state/extractions/ex_6ca5757684/reconstructed_background_plate.jpg",
+      "episode_version_after": 12
+    },
+    {
+      "phase": "A_douyin",
+      "role_tag": "color_style_board",
+      "vault_id": "va_4f7c470ca6bf",
+      "bound_path_readback": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/studio_state/extractions/ex_6ca5757684/color_style_board.png",
+      "episode_version_after": 13
+    },
+    {
+      "phase": "B_bilibili_replacement",
+      "role_tag": "character_makeup",
+      "vault_id": "va_447dcc8797b8",
+      "bound_path_readback": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/studio_state/extractions/ex_71d47b092e/character_subject_cutout.png",
+      "episode_version_after": 14
+    },
+    {
+      "phase": "B_bilibili_replacement",
+      "role_tag": "environment_plate",
+      "vault_id": "va_7d4a95b991a1",
+      "bound_path_readback": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/studio_state/extractions/ex_71d47b092e/reconstructed_background_plate.jpg",
+      "episode_version_after": 15
+    },
+    {
+      "phase": "B_bilibili_replacement",
+      "role_tag": "color_style_board",
+      "vault_id": "va_c56c8fff61ef",
+      "bound_path_readback": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/studio_state/extractions/ex_71d47b092e/color_style_board.png",
+      "episode_version_after": 16
+    }
+  ]
+}

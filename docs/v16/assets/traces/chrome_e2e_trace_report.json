@@ -1,0 +1,690 @@
+{
+  "started_at": "2026-12-31T14:32:47+08:00",
+  "chrome_binary": "/usr/bin/google-chrome",
+  "clean_profile_dir": "/tmp/sv16_clean_chrome_profile_hl8hk5yq",
+  "base_url": "http://127.0.0.1:8768",
+  "sections": {
+    "10_routing": {
+      "master_video_playback": {
+        "currentTime": 1.160706,
+        "duration": 24.291667,
+        "readyState": 4,
+        "videoWidth": 1080,
+        "videoHeight": 1920
+      },
+      "back_path": "/studio/episodes/ep16_xiaren_2d_4acd142ab4/storyboard",
+      "forward_path": "/studio/episodes/ep16_xiaren_2d_4acd142ab4/timeline",
+      "reload_path": "/studio/episodes/ep16_xiaren_2d_4acd142ab4/timeline",
+      "deep_link_ok": true
+    },
+    "09_cross_entry": {
+      "episode_id": "ep16_xiaren_2d_76814d8bb3",
+      "initial_version_from_agent": 1,
+      "version_seen_by_agent_after_web_edit": 3,
+      "web_edit_visible_to_agent": true,
+      "stale_write_http_status": 409,
+      "stale_write_response": {
+        "detail": {
+          "code": "version_conflict",
+          "message": "Episode(ep16_xiaren_2d_76814d8bb3) 版本冲突：请求基于 v1，当前最新为 v3，请刷新后重试",
+          "expected": 1,
+          "actual": 3
+        }
+      },
+      "agent_download_only_exit": 0,
+      "agent_download_only_projects_delta": 0
+    },
+    "07_six_cell_direct_download": {
+      "none_selected_notice": "请至少勾选 1 个检索来源；未勾选的来源严格发起 0 次请求。",
+      "stats_before": {
+        "v16_episodes": 10,
+        "legacy_workbench_projects": 0,
+        "inference_requests_total": 114,
+        "direct_download_jobs": 4,
+        "dag_runs": 19
+      },
+      "stats_after": {
+        "v16_episodes": 10,
+        "legacy_workbench_projects": 0,
+        "inference_requests_total": 114,
+        "direct_download_jobs": 7,
+        "dag_runs": 19
+      },
+      "delta_v16_episodes": 0,
+      "delta_legacy_projects": 0,
+      "delta_inference_requests": 0,
+      "cells": [
+        {
+          "cell": "cell1",
+          "entry": "materials",
+          "platform": "douyin",
+          "keyword": "灭霸 小浣熊",
+          "top5_titles": [
+            "灭霸和小浣熊终于关系好了一次 #灭霸 #小浣熊 #漫威恶搞 #ai #诡秘",
+            "替法老疼的人 #灭霸🧤 #埃及神话 #埃及法老王 #替法老疼的人#小浣熊",
+            "灭霸晚上喝了米酒冰啤酒，吃了香瓜，睡着以后直接进化成为香瓜射手，这下宿舍里可惨了#灭霸日常 #小浣熊#香瓜射手 #校园生活 #漫威",
+            "灭霸等人再战自助餐 #灭霸日常 #mj宇宙#搞笑#小浣熊#蚁人去哪了",
+            "官宣啦 #雨天 #官宣 #灭建国 #小浣熊"
+          ],
+          "preview_video": {
+            "played": true,
+            "t1": 2.516897,
+            "t2": 4.999524,
+            "duration": 72.422993,
+            "readyState": 4
+          },
+          "download_status_text": "纯下载任务 dl_61b7a45f995a · 状态：completed (100%) · 字节：10147018 bytes · 实测解码 576×782 (72.4s)\n保存到本地浏览器下载 (灭霸和小浣熊终于关系好了一次_灭霸_小浣熊_漫威恶搞_ai_诡秘.mp4)",
+          "browser_downloaded_file_probe": {
+            "width": 576,
+            "height": 782,
+            "duration_s": 72.42,
+            "has_audio": true,
+            "size_bytes": 10147018
+          }
+        },
+        {
+          "cell": "cell2",
+          "entry": "materials",
+          "platform": "bilibili",
+          "keyword": "雨夜便利店 实拍",
+          "top5_titles": [
+            "也不知道为什么，一个人的时候就想去便利店。",
+            "震惊瘫坐！用GPT 6.3 Astra 20分钟就跑出了一间可交互极致细节的雨夜便利店！带试玩地址！",
+            "震惊瘫坐！！deepseek1017同时开五个子代理一轮做出惊人雨中便利店！",
+            "《JK与便利店店长》",
+            "qwen4 35b 一轮出雨夜便利店，qwen小模型还是太权威了"
+          ],
+          "preview_video": {
+            "played": true,
+            "t1": 1.576544,
+            "t2": 4.039987,
+            "duration": 175.500313,
+            "readyState": 4
+          },
+          "download_status_text": "纯下载任务 dl_61b7a45f995a · 状态：completed (100%) · 字节：10147018 bytes · 实测解码 576×782 (72.4s)\n保存到本地浏览器下载 (灭霸和小浣熊终于关系好了一次_灭霸_小浣熊_漫威恶搞_ai_诡秘.mp4)",
+          "browser_downloaded_file_probe": {
+            "width": 1280,
+            "height": 720,
+            "duration_s": 175.5,
+            "has_audio": true,
+            "size_bytes": 9069125
+          }
+        },
+        {
+          "cell": "cell3",
+          "entry": "materials",
+          "platform": "youtube",
+          "keyword": "convenience store rain night",
+          "top5_titles": [
+            "The Reality of 1AM in Tokyo 🇯🇵 Rainy Night POV (7-Eleven & Matsuya)",
+            "Rainy Night at a Convenience Store | Heavy Rain on Car Windows for Sleep & Relaxation",
+            "Fall Asleep Fast With Heavy Rain Outside a Japanese Convenience Store at Night",
+            "Peaceful Rainy Night at a Warmly Lit Convenience Store for Deep Sleep and Relaxation",
+            "Convenience Store: 3 A.M. in the RainCabin: Rainy Night in a Quiet Forest Cabin"
+          ],
+          "preview_video": {
+            "played": false,
+            "t1": 0,
+            "t2": 0,
+            "duration": NaN,
+            "readyState": 0
+          },
+          "download_status_text": "纯下载任务 dl_cee24e6757c6 · 状态：completed (100%) · 字节：9069125 bytes · 实测解码 1280×720 (175.5s)\n保存到本地浏览器下载 (也不知道为什么_一个人的时候就想去便利店.mp4)",
+          "browser_downloaded_file_probe": {
+            "browser_save_note": "Locator.click: Timeout 30000ms exceeded.\nCall log:\n  - waiting for locator(\"[data-testid=\\\"save-downloaded-file-link\\\"]\")\n"
+          }
+        },
+        {
+          "cell": "cell4",
+          "entry": "references",
+          "platform": "douyin",
+          "keyword": "虾仁 沙雕动画",
+          "top5_titles": [
+            "南陈五帝齐聚地府！杨坚一句“陈叔宝！”亡国皇帝吓得当场下跪 #二次元 #沙雕动画 #虾仁动画 #原创动画 #南朝陈",
+            "琴箫和鸣！虾仁给大家来点高雅的！#虾仁动画#沙雕动画#二次元",
+            "第276集： （主页视频可以提前看25集）第两百七十六集人在大明无人敢惹，朱元璋：你敢跟你老子抢银子，没有老子厚脸皮，你能抄家搂银子吗？#沙雕动画 #虾仁动画 #二次元 #搞笑",
+            "被表扬的搞笑沙雕虾仁动画 #虾仁动画 #虾仁动画搞笑 #虾仁沙雕动画 #搞笑动画#快乐就这么简单",
+            "[主页置顶已更新到78集】 #沙雕动画二次元 #虾仁动画"
+          ],
+          "preview_video": {
+            "played": true,
+            "t1": 1.46292,
+            "t2": 3.915563,
+            "duration": 729.734943,
+            "readyState": 4
+          },
+          "download_status_text": "",
+          "browser_downloaded_file_probe": null
+        },
+        {
+          "cell": "cell5",
+          "entry": "references",
+          "platform": "bilibili",
+          "keyword": "双城之战",
+          "top5_titles": [
+            "【第四届全国大学生配音艺术节】————《双城之战》",
+            "这便是双城之战封神的原因吧！",
+            "班花之争，双城之战",
+            "4K修复/网盘资源分享【英雄联盟：双城之战】1-2季（此视频为4K修复效果片段）",
+            "【双城之战】战斗CUT"
+          ],
+          "preview_video": {
+            "played": true,
+            "t1": 1.460433,
+            "t2": 3.983341,
+            "duration": 295.241519,
+            "readyState": 4
+          },
+          "download_status_text": "",
+          "browser_downloaded_file_probe": null
+        },
+        {
+          "cell": "cell6",
+          "entry": "references",
+          "platform": "youtube",
+          "keyword": "双城之战 金克丝",
+          "top5_titles": [
+            "Arcane Jinx Fanart 双城之战第二季金克丝同人",
+            "【木雕】woodcarving木彫双城之战金克丝jinx战吗？战啊！Arcane: League of Legends",
+            "发明天才金克丝，为什么会成为精神病 #双城之战 #双城之战动画第二季 #lol剧情 #金克丝 #爆爆",
+            "Arcane | Ekko vs. Jinx",
+            "Arcane: Season 2 | Ekko and Jinx Team Up"
+          ],
+          "preview_video": {
+            "played": false,
+            "t1": 0,
+            "t2": 0,
+            "duration": NaN,
+            "readyState": 0
+          },
+          "download_status_text": "",
+          "browser_downloaded_file_probe": null
+        }
+      ]
+    },
+    "11_legacy_workbenches": {
+      "novel_short_text_status_banner": "",
+      "novel_route_ok": true,
+      "materials_route_ok": true,
+      "production_route_ok": true,
+      "cgi_ep01_chrome_playback": {
+        "currentTime": 1.160669,
+        "duration": 25.916667,
+        "readyState": 4,
+        "videoWidth": 1080,
+        "videoHeight": 1920
+      },
+      "renamed_source_video_recognized": true,
+      "renamed_source_video_probe": {
+        "width": 1080,
+        "height": 1920,
+        "duration_s": 24.29,
+        "has_audio": true,
+        "size_bytes": 2253289
+      }
+    }
+  },
+  "finished_at": "2026-12-31T14:34:56+08:00",
+  "screenshots": [
+    {
+      "file": "s10_home_1920x1080.png",
+      "path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/chrome_e2e/s10_home_1920x1080.png",
+      "route": "/studio",
+      "at": "2026-12-31T14:32:48+08:00",
+      "project": "none",
+      "viewport": "1920x1080",
+      "note": "首页三入口与六页目录 (V16.0)"
+    },
+    {
+      "file": "s04_series_template_diff_1920x1080.png",
+      "path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/chrome_e2e/s04_series_template_diff_1920x1080.png",
+      "route": "/studio",
+      "at": "2026-12-31T14:32:49+08:00",
+      "project": "ep16_xiaren_2d_4acd142ab4",
+      "viewport": "1920x1080",
+      "note": "双系列模板版本对比、偏好治理与续集继承"
+    },
+    {
+      "file": "s10_review_1366x768.png",
+      "path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/chrome_e2e/s10_review_1366x768.png",
+      "route": "/studio/episodes/ep16_xiaren_2d_4acd142ab4/review",
+      "at": "2026-12-31T14:32:50+08:00",
+      "project": "ep16_xiaren_2d_4acd142ab4",
+      "viewport": "1366x768",
+      "note": "1366x768 窄屏四卡确认与声音试听布局验收"
+    },
+    {
+      "file": "s03_four_card_character_voice_1920x1080.png",
+      "path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/chrome_e2e/s03_four_card_character_voice_1920x1080.png",
+      "route": "/studio/episodes/ep16_xiaren_2d_4acd142ab4/review",
+      "at": "2026-12-31T14:32:51+08:00",
+      "project": "ep16_xiaren_2d_4acd142ab4",
+      "viewport": "1920x1080",
+      "note": "定妆照/建模比例/画风/可商用音色四卡同屏审定"
+    },
+    {
+      "file": "s01_director_storyboard_causal_1920x1080.png",
+      "path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/chrome_e2e/s01_director_storyboard_causal_1920x1080.png",
+      "route": "/studio/episodes/ep16_xiaren_2d_4acd142ab4/storyboard",
+      "at": "2026-12-31T14:32:51+08:00",
+      "project": "ep16_xiaren_2d_4acd142ab4",
+      "viewport": "1920x1080",
+      "note": "导演因果分镜、道具状态与实际模型请求溯源"
+    },
+    {
+      "file": "s02_storyboard_viseme_pause500_1920x1080.png",
+      "path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/chrome_e2e/s02_storyboard_viseme_pause500_1920x1080.png",
+      "route": "/studio/episodes/ep16_xiaren_2d_4acd142ab4/storyboard",
+      "at": "2026-12-31T14:32:52+08:00",
+      "project": "ep16_xiaren_2d_4acd142ab4",
+      "viewport": "1920x1080",
+      "note": "分镜口形关键帧、+500ms 停顿重拍与独立音画核验入口"
+    },
+    {
+      "file": "s10_timeline_playback_1920x1080.png",
+      "path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/chrome_e2e/s10_timeline_playback_1920x1080.png",
+      "route": "/studio/episodes/ep16_xiaren_2d_4acd142ab4/timeline",
+      "at": "2026-12-31T14:32:53+08:00",
+      "project": "ep16_xiaren_2d_4acd142ab4",
+      "viewport": "1920x1080",
+      "note": "时间线主成片实播 (1.16s / 24.29s)"
+    },
+    {
+      "file": "s06_live_dag_nodes_1920x1080.png",
+      "path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/chrome_e2e/s06_live_dag_nodes_1920x1080.png",
+      "route": "/studio/episodes/ep16_xiaren_2d_4acd142ab4/workflow",
+      "at": "2026-12-31T14:32:56+08:00",
+      "project": "ep16_xiaren_2d_4acd142ab4",
+      "viewport": "1920x1080",
+      "note": "真实可运行 DAG 节点图、缓存键与执行到此控制"
+    },
+    {
+      "file": "s05_local_enhancers_switches_1920x1080.png",
+      "path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/chrome_e2e/s05_local_enhancers_switches_1920x1080.png",
+      "route": "/studio/episodes/ep16_xiaren_2d_4acd142ab4/workflow",
+      "at": "2026-12-31T14:32:56+08:00",
+      "project": "ep16_xiaren_2d_4acd142ab4",
+      "viewport": "1920x1080",
+      "note": "本机补强模型开关、许可范围、健康状态与卸载说明"
+    },
+    {
+      "file": "s09_agent_web_cross_entry_1920x1080.png",
+      "path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/chrome_e2e/s09_agent_web_cross_entry_1920x1080.png",
+      "route": "/studio/episodes/ep16_xiaren_2d_76814d8bb3/review",
+      "at": "2026-12-31T14:33:00+08:00",
+      "project": "ep16_xiaren_2d_76814d8bb3",
+      "viewport": "1920x1080",
+      "note": "Agent发起→网页换画风与单卡拒绝→同项目共享状态"
+    },
+    {
+      "file": "s07_cell1_materials_douyin.png",
+      "path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/chrome_e2e/s07_cell1_materials_douyin.png",
+      "route": "/studio/media",
+      "at": "2026-12-31T14:33:23+08:00",
+      "project": "none",
+      "viewport": "1920x1080",
+      "note": "07六格实测 materials×douyin 词=灭霸 小浣熊"
+    },
+    {
+      "file": "s07_cell2_materials_bilibili.png",
+      "path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/chrome_e2e/s07_cell2_materials_bilibili.png",
+      "route": "/studio/media",
+      "at": "2026-12-31T14:33:33+08:00",
+      "project": "none",
+      "viewport": "1920x1080",
+      "note": "07六格实测 materials×bilibili 词=雨夜便利店 实拍"
+    },
+    {
+      "file": "s07_cell3_materials_youtube.png",
+      "path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/chrome_e2e/s07_cell3_materials_youtube.png",
+      "route": "/studio/media",
+      "at": "2026-12-31T14:34:12+08:00",
+      "project": "none",
+      "viewport": "1920x1080",
+      "note": "07六格实测 materials×youtube 词=convenience store rain night"
+    },
+    {
+      "file": "s07_cell4_references_douyin.png",
+      "path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/chrome_e2e/s07_cell4_references_douyin.png",
+      "route": "/studio/references",
+      "at": "2026-12-31T14:34:23+08:00",
+      "project": "none",
+      "viewport": "1920x1080",
+      "note": "07六格实测 references×douyin 词=虾仁 沙雕动画"
+    },
+    {
+      "file": "s07_cell5_references_bilibili.png",
+      "path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/chrome_e2e/s07_cell5_references_bilibili.png",
+      "route": "/studio/references",
+      "at": "2026-12-31T14:34:29+08:00",
+      "project": "none",
+      "viewport": "1920x1080",
+      "note": "07六格实测 references×bilibili 词=双城之战"
+    },
+    {
+      "file": "s07_cell6_references_youtube.png",
+      "path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/chrome_e2e/s07_cell6_references_youtube.png",
+      "route": "/studio/references",
+      "at": "2026-12-31T14:34:38+08:00",
+      "project": "none",
+      "viewport": "1920x1080",
+      "note": "07六格实测 references×youtube 词=双城之战 金克丝"
+    },
+    {
+      "file": "s08_arcane_jinx_multisource_1920x1080.png",
+      "path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/chrome_e2e/s08_arcane_jinx_multisource_1920x1080.png",
+      "route": "/studio/media",
+      "at": "2026-12-31T14:34:42+08:00",
+      "project": "none",
+      "viewport": "1920x1080",
+      "note": "08作品意图展开 双城之战 金克丝 多源相关性排序（0大运河/铁佛头）"
+    },
+    {
+      "file": "s11_legacy_novel_reopen_1920x1080.png",
+      "path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/chrome_e2e/s11_legacy_novel_reopen_1920x1080.png",
+      "route": "/",
+      "at": "2026-12-31T14:34:44+08:00",
+      "project": "novel_4e5c0b40eec844329c056fd51a1261e9",
+      "viewport": "1920x1080",
+      "note": "11旧版小说工作台兼容+短文中文报错+旧项目重开"
+    },
+    {
+      "file": "s11_legacy_materials_1920x1080.png",
+      "path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/chrome_e2e/s11_legacy_materials_1920x1080.png",
+      "route": "/materials",
+      "at": "2026-12-31T14:34:45+08:00",
+      "project": "none",
+      "viewport": "1920x1080",
+      "note": "11旧版自动剪辑工作台与修复后侧边栏素材源"
+    },
+    {
+      "file": "s11_legacy_production_reopen_1920x1080.png",
+      "path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/chrome_e2e/s11_legacy_production_reopen_1920x1080.png",
+      "route": "/production",
+      "at": "2026-12-31T14:34:47+08:00",
+      "project": "production_50fc61c91c8a449fbe8c1c58110c6de1",
+      "viewport": "1920x1080",
+      "note": "11旧版素材生成工作台与V15.2旧CGI项目重开"
+    },
+    {
+      "file": "s11_cgi_ep01_playback_1920x1080.png",
+      "path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/chrome_e2e/s11_cgi_ep01_playback_1920x1080.png",
+      "route": "/studio/episodes/ep16_cgi_comedy_2ba7f10f9f/timeline",
+      "at": "2026-12-31T14:34:49+08:00",
+      "project": "ep16_cgi_comedy_2ba7f10f9f",
+      "viewport": "1920x1080",
+      "note": "11写实CGI旗舰片在Chrome实播 (1.16s / 25.92s)"
+    }
+  ],
+  "console_errors": [
+    {
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "url": "http://127.0.0.1:8768/studio"
+    },
+    {
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "url": "http://127.0.0.1:8768/studio/media"
+    },
+    {
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://127.0.0.1:8768/studio/media"
+    },
+    {
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://127.0.0.1:8768/studio/media"
+    },
+    {
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://127.0.0.1:8768/studio/media"
+    },
+    {
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://127.0.0.1:8768/studio/media"
+    },
+    {
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://127.0.0.1:8768/studio/media"
+    },
+    {
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://127.0.0.1:8768/studio/media"
+    },
+    {
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://127.0.0.1:8768/studio/media"
+    },
+    {
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://127.0.0.1:8768/studio/media"
+    },
+    {
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+      "url": "http://127.0.0.1:8768/studio/media"
+    },
+    {
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://127.0.0.1:8768/studio/references"
+    },
+    {
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://127.0.0.1:8768/studio/references"
+    },
+    {
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://127.0.0.1:8768/studio/references"
+    },
+    {
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://127.0.0.1:8768/studio/references"
+    },
+    {
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://127.0.0.1:8768/studio/references"
+    },
+    {
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://127.0.0.1:8768/studio/references"
+    },
+    {
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://127.0.0.1:8768/studio/references"
+    },
+    {
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://127.0.0.1:8768/studio/references"
+    },
+    {
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+      "url": "http://127.0.0.1:8768/studio/references"
+    },
+    {
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://127.0.0.1:8768/studio/media"
+    },
+    {
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)",
+      "url": "http://127.0.0.1:8768/studio/media"
+    }
+  ],
+  "network_failures": [
+    {
+      "url": "http://127.0.0.1:8768/api/v16/episodes/ep16_xiaren_2d_4acd142ab4/media/ep16_xiaren_2d_4acd142ab4_master.mp4?v=16",
+      "method": "GET",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "url": "http://127.0.0.1:8768/api/v16/episodes/ep16_xiaren_2d_4acd142ab4/media/review_cdb4ac379d44f1e7.mp4",
+      "method": "GET",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "url": "http://127.0.0.1:8768/api/v16/episodes/ep16_xiaren_2d_4acd142ab4/media/review_cdb4ac379d44f1e7.mp4",
+      "method": "GET",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "url": "http://127.0.0.1:8768/api/v16/episodes/ep16_xiaren_2d_4acd142ab4/media/ep16_xiaren_2d_4acd142ab4_master.mp4?v=16",
+      "method": "GET",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "url": "http://127.0.0.1:8768/api/v16/episodes/ep16_xiaren_2d_4acd142ab4/media/ep16_xiaren_2d_4acd142ab4_master.mp4?v=16",
+      "method": "GET",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "url": "http://127.0.0.1:8768/api/v16/preview-stream?url=https%3A%2F%2Fwww.douyin.com%2Fvideo%2F7711060744973123776&provider=douyin&stream_url=https%3A%2F%2Fv26-dymsearch.douyinvod.com%2F74f71bcad8afaef1816410188a9cd26c%2F6b360584%2Fvideo%2Ftos%2Fcn%2Ftos-cn-ve-15%2FoEDk4JxB7EfAUEPe0UIQuHGWrQeLIB9lCAc9rB%2F%3Fa%3D581610%26ch%3D11%26cr%3D3%26dr%3D0%26lr%3Dall%26cd%3D0%257C0%257C0%257C3%26cv%3D1%26br%3D1094%26bt%3D1094%26cs%3D0%26ds%3D6%26ft%3Dp6mWGRBrffPdHK~2N12NvAq-antLjrKbabY6RkaQph0SejVhWL6%26mime_type%3Dvideo_mp4%26qs%3D0%26rc%3DNTw7ZmllNGQ4NjszZDNlOEBpM3Zpd3c5cmlsZjMzNGkzM0AxMjI1Yy9fXmMxMTEwNi9fYSNjMWw0MmRrcy5hLS1kLS9zcw%253D%253D%26btag%3Dc0000e00028000%26dy_q%3D1798698796%26feature_id%3Df0150a16a324336cda5d6dd0b69ed299%26l%3D2026123114331532FC13F7BF9280E84EB3",
+      "method": "GET",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "url": "http://127.0.0.1:8768/api/v16/preview-stream?url=https%3A%2F%2Fwww.bilibili.com%2Fvideo%2FBV1DW5pzKETr&provider=bilibili&stream_url=",
+      "method": "GET",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "url": "http://127.0.0.1:8768/api/v16/preview-stream?url=https%3A%2F%2Fwww.douyin.com%2Fvideo%2F7723460182088404258&provider=douyin&stream_url=https%3A%2F%2Fv26-dymsearch.douyinvod.com%2F6692f85268f1774e056495c8b379124f%2F6b360852%2Fvideo%2Ftos%2Fcn%2Ftos-cn-ve-15%2FoMnBoXRABLfaACEgCWer70AaVIIAeBzGEvP0hb%2F%3Fa%3D581610%26ch%3D11%26cr%3D3%26dr%3D0%26lr%3Dall%26cd%3D0%257C0%257C0%257C3%26cv%3D1%26br%3D1015%26bt%3D1015%26cs%3D0%26ds%3D6%26ft%3DAHZhtx6LRR0sWrC12D12Nc0iPMgzbLkbt5WU_4n92e_2Nv7TGW%26mime_type%3Dvideo_mp4%26qs%3D0%26rc%3DOzk7OzlpMzRkaDg6ZDloO0BpM204Z3k5cmdtZjMzNGkzM0A0MTEzLjZiXjYxMmAuMDBgYSNhcy0tMmRjaWthLS1kLS9zcw%253D%253D%26btag%3Dc0000e00038000%26dy_q%3D1798698857%26feature_id%3Df0150a16a324336cda5d6dd0b69ed299%26l%3D20261231143416A2A508A80BE3BEFCF624",
+      "method": "GET",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "url": "http://127.0.0.1:8768/api/v16/preview-stream?url=https%3A%2F%2Fwww.bilibili.com%2Fvideo%2FBV1PC41187jH&provider=bilibili&stream_url=",
+      "method": "GET",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "url": "http://127.0.0.1:8768/api/media/proxy?url=https%3A%2F%2Fp26-sign.douyinpic.com%2Ftos-cn-p-0015%2F5a86214e2e5a4bcda0adb15367ec6a2e~tplv-dy-resize-walign-adapt-aq%3A540%3Aq75.webp%3Flk3s%3D138a59ce%26x-expires%3D1799906400%26x-signature%3DxJDPsSjiqnJImbApmHeC2gkq5Ec%253D%26from%3D327834062%26s%3DPackSourceEnum_SEARCH%26se%3Dfalse%26sc%3Dcover%26biz_tag%3Daweme_video%26l%3D20261231143440689D5435AAED07F242F9&platform=douyin",
+      "method": "GET",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "url": "http://127.0.0.1:8768/api/media/proxy?url=https%3A%2F%2Fi1.hdslb.com%2Fbfs%2Farchive%2F51b0515138820fa9bbad0d7aaf2814c0a9a621c0.jpg&platform=bilibili",
+      "method": "GET",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "url": "http://127.0.0.1:8768/api/media/proxy?url=https%3A%2F%2Fp11-sign.douyinpic.com%2Ftos-cn-i-dy%2Fe5a03be611e540eea0dbf132430db73b~tplv-dy-resize-walign-adapt-aq%3A540%3Aq75.webp%3Flk3s%3D138a59ce%26x-expires%3D1799906400%26x-signature%3DVMCg6w%252Bo9DTmUMqIHOJRMQ39Ipw%253D%26from%3D327834062%26s%3DPackSourceEnum_SEARCH%26se%3Dfalse%26sc%3Dcover%26biz_tag%3Daweme_video%26l%3D20261231143440689D5435AAED07F242F9&platform=douyin",
+      "method": "GET",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "url": "http://127.0.0.1:8768/api/media/proxy?url=https%3A%2F%2Fi0.hdslb.com%2Fbfs%2Farchive%2F8312c57f36bc025b9d3caa60325aa1e5e3e4a771.jpg&platform=bilibili",
+      "method": "GET",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "url": "http://127.0.0.1:8768/api/media/proxy?url=https%3A%2F%2Fp5-sign.douyinpic.com%2Ftos-cn-p-0015%2Fo4KwaZiIEAgzCuyfGKiCSjKwdQSRJAA5BBReC3~tplv-dy-resize-walign-adapt-aq%3A540%3Aq75.webp%3Flk3s%3D138a59ce%26x-expires%3D1799906400%26x-signature%3DViZCtG7qlbxMpF8NUC0FNW2hvDk%253D%26from%3D327834062%26s%3DPackSourceEnum_SEARCH%26se%3Dfalse%26sc%3Dcover%26biz_tag%3Daweme_video%26l%3D20261231143440689D5435AAED07F242F9&platform=douyin",
+      "method": "GET",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "url": "http://127.0.0.1:8768/api/media/proxy?url=https%3A%2F%2Fp5-ex-gddgtc-sign.douyinpic.com%2Ftos-cn-i-0813c001%2Fo8puowAQEEO07HAAcynA9DiCPIjfNOAfgAyFA9~tplv-dy-resize-walign-adapt-aq%3A540%3Aq75.webp%3Flk3s%3D138a59ce%26x-expires%3D1799906400%26x-signature%3DLvpweiTPgQalREnhRi7fWcOHrbw%253D%26from%3D327834062%26s%3DPackSourceEnum_SEARCH%26se%3Dfalse%26sc%3Dcover%26biz_tag%3Daweme_video%26l%3D20261231143440689D5435AAED07F242F9&platform=douyin",
+      "method": "GET",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "url": "http://127.0.0.1:8768/api/media/proxy?url=https%3A%2F%2Fi1.hdslb.com%2Fbfs%2Farchive%2F68d36fee92668feeffbc7bb89b88052788f9f8ae.jpg&platform=bilibili",
+      "method": "GET",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "url": "http://127.0.0.1:8768/api/media/proxy?url=https%3A%2F%2Fp5-ex-gddgtc-sign.douyinpic.com%2Ftos-cn-i-dy%2Fd281006c0ca0438080b20ca107abd37b~tplv-dy-resize-walign-adapt-aq%3A540%3Aq75.webp%3Flk3s%3D138a59ce%26x-expires%3D1799906400%26x-signature%3DC32kGXa%252FgSDcY2JfSOUJMw2JyQQ%253D%26from%3D327834062%26s%3DPackSourceEnum_SEARCH%26se%3Dfalse%26sc%3Dcover%26biz_tag%3Daweme_video%26l%3D20261231143440689D5435AAED07F242F9&platform=douyin",
+      "method": "GET",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "url": "http://127.0.0.1:8768/api/media/proxy?url=https%3A%2F%2Fp5-ex-gddgtc-sign.douyinpic.com%2Ftos-cn-i-0813%2FooNrD5ecIAOkEeNBEtAWMBAuA7LjaEeU9AzGRI~tplv-dy-resize-walign-adapt-aq%3A540%3Aq75.webp%3Flk3s%3D138a59ce%26x-expires%3D1799906400%26x-signature%3D9P5GN9bSUCo%252Fjq5J2G7eFK99hI0%253D%26from%3D327834062%26s%3DPackSourceEnum_SEARCH%26se%3Dfalse%26sc%3Dcover%26biz_tag%3Daweme_video%26l%3D20261231143440689D5435AAED07F242F9&platform=douyin",
+      "method": "GET",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "url": "http://127.0.0.1:8768/api/media/proxy?url=https%3A%2F%2Fi.ytimg.com%2Fvi%2FTPEF0DXWk3g%2Fhq720.jpg%3Fsqp%3D-oaymwEcCNAFEJQDSFXyq4qpAw4IARUAAIhCGAFwAcABBg%3D%3D%26rs%3DAOn4CLDj-80PusU098NJDjGDFU7TRG4UDw&platform=youtube",
+      "method": "GET",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "url": "http://127.0.0.1:8768/api/media/proxy?url=https%3A%2F%2Fi.ytimg.com%2Fvi%2FB_KSH6w-gps%2Fhq720.jpg%3Fsqp%3D-oaymwEcCNAFEJQDSFXyq4qpAw4IARUAAIhCGAFwAcABBg%3D%3D%26rs%3DAOn4CLA9CizZvFstBBLQrDYKKQ979epnBQ&platform=youtube",
+      "method": "GET",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "url": "http://127.0.0.1:8768/api/media/proxy?url=https%3A%2F%2Fi.ytimg.com%2Fvi%2FOkscEokV238%2Fhq720.jpg%3Fsqp%3D-oaymwEcCNAFEJQDSFXyq4qpAw4IARUAAIhCGAFwAcABBg%3D%3D%26rs%3DAOn4CLDDSy02TDKQsGKbGsufjqf4xIYeHg&platform=youtube",
+      "method": "GET",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "url": "http://127.0.0.1:8768/api/media/proxy?url=https%3A%2F%2Fi.ytimg.com%2Fvi%2F8PU2iKx0YtQ%2Fhq720.jpg%3Fsqp%3D-oaymwEcCNAFEJQDSFXyq4qpAw4IARUAAIhCGAFwAcABBg%3D%3D%26rs%3DAOn4CLApPOL8VO1YJLNYwYAQ0iFSnMiiFg&platform=youtube",
+      "method": "GET",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "url": "http://127.0.0.1:8768/api/media/proxy?url=https%3A%2F%2Fi.ytimg.com%2Fvi%2FIZNmqR0z5xs%2Fhq720.jpg%3Fsqp%3D-oaymwEcCNAFEJQDSFXyq4qpAw4IARUAAIhCGAFwAcABBg%3D%3D%26rs%3DAOn4CLCYCObgpQX0c4SmvssmtLDktZRYDQ&platform=youtube",
+      "method": "GET",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "url": "http://127.0.0.1:8768/api/media/proxy?url=https%3A%2F%2Fi2.hdslb.com%2Fbfs%2Farchive%2F805470907d73d4e380de3e9ecadc503d3a687848.jpg&platform=bilibili",
+      "method": "GET",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "url": "http://127.0.0.1:8768/api/media/proxy?url=https%3A%2F%2Fi.ytimg.com%2Fvi%2FlGNk-OD5TSk%2Fhq720.jpg%3Fsqp%3D-oaymwEcCNAFEJQDSFXyq4qpAw4IARUAAIhCGAFwAcABBg%3D%3D%26rs%3DAOn4CLBk27o_FPM0v4vQcJ2ZgO1OYuSpAQ&platform=youtube",
+      "method": "GET",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "url": "http://127.0.0.1:8768/api/sessions/sess_novel_3578c3cc5fe640f8/events",
+      "method": "GET",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "url": "http://127.0.0.1:8768/api/sessions/sess_materials_18b47bd8accb4ef0/events",
+      "method": "GET",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "url": "http://127.0.0.1:8768/api/sessions/sess_production_54f75e92d5b24bce/events",
+      "method": "GET",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "url": "http://127.0.0.1:8768/api/v16/episodes/ep16_cgi_comedy_2ba7f10f9f/media/ep16_cgi_comedy_2ba7f10f9f_master.mp4?v=6",
+      "method": "GET",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "url": "http://127.0.0.1:8768/api/v16/episodes/ep16_cgi_comedy_2ba7f10f9f/media/ep16_cgi_comedy_2ba7f10f9f_master.mp4?v=6",
+      "method": "GET",
+      "failure": "net::ERR_ABORTED"
+    },
+    {
+      "url": "http://127.0.0.1:8768/api/v16/episodes/ep16_cgi_comedy_2ba7f10f9f/media/ep16_cgi_comedy_2ba7f10f9f_master.mp4?v=6",
+      "method": "GET",
+      "failure": "net::ERR_ABORTED"
+    }
+  ],
+  "trace_zip": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/chrome_e2e/v16_chrome_e2e_trace.zip",
+  "recording_mp4": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/chrome_e2e/v16_chrome_07_direct_download_recording.mp4"
+}

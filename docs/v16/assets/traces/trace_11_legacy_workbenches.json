@@ -1,0 +1,28 @@
+{
+  "run_id": "v16_delivery_20261231_143752",
+  "chrome_binary": "/usr/bin/google-chrome",
+  "section": "11_legacy_workbenches",
+  "data": {
+    "novel_short_text_status_banner": "",
+    "novel_route_ok": true,
+    "materials_route_ok": true,
+    "production_route_ok": true,
+    "cgi_ep01_chrome_playback": {
+      "currentTime": 1.160669,
+      "duration": 25.916667,
+      "readyState": 4,
+      "videoWidth": 1080,
+      "videoHeight": 1920
+    },
+    "renamed_source_video_recognized": true,
+    "renamed_source_video_probe": {
+      "width": 1080,
+      "height": 1920,
+      "duration_s": 24.29,
+      "has_audio": true,
+      "size_bytes": 2253289
+    }
+  },
+  "console_errors_count": 22,
+  "network_failures_count": 31
+}

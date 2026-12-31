@@ -1,0 +1,8 @@
+commit 07891176410acacd457459ae93076649497b7295
+Author: 马曦晨 <2680886406@qq.com>
+Date:   Wed Dec 30 21:08:11 2026 +0800
+
+    feat(v16-extensibility): add peertube_open_video source & office_roast_2d_series via registry plugin only (0 core edits)
+
+ .../extensions/ext_peertube_and_office_roast.py    | 173 +++++++++++++++++++++
+ 1 file changed, 173 insertions(+)

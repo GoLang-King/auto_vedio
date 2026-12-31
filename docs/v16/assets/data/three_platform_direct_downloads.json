@@ -1,0 +1,182 @@
+{
+  "stats_before": {
+    "v16_episodes": 1,
+    "legacy_workbench_projects": 0,
+    "inference_requests_total": 0,
+    "direct_download_jobs": 0,
+    "dag_runs": 1
+  },
+  "stats_after": {
+    "v16_episodes": 1,
+    "legacy_workbench_projects": 0,
+    "inference_requests_total": 0,
+    "direct_download_jobs": 9,
+    "dag_runs": 1
+  },
+  "zero_new_projects_verified": true,
+  "platforms": [
+    {
+      "platform": "douyin",
+      "query": "灭霸 小浣熊",
+      "hit": null,
+      "download": {
+        "download_id": "dl_cc07549c8322",
+        "provider": "douyin",
+        "title": "依赖我吧，告诉我你也我离不开我 #灭霸 #小浣熊 #情侣",
+        "kind": "video",
+        "quality": "480p",
+        "source_url": "https://www.douyin.com/video/7723900456406468435",
+        "stream_url": "https://v26-dymsearch.douyinvod.com/81a3e07d19751a6f60fc00fd73066487/6b3512cf/video/tos/cn/tos-cn-ve-15/oAR7zEWAZleqelcHGBgx6YLT2FACOAe4INBskD/?a=581610&ch=11&cr=3&dr=0&lr=all&cd=0%7C0%7C0%7C3&cv=1&br=883&bt=883&cs=0&ds=6&ft=p6mWGRBrffPdHK~2N12NvAq-antLjrKw_AY6RkaQph0SejVhWL6&mime_type=video_mp4&qs=0&rc=OTQzMzhlOmU0OTVlOjhkNUBpanhoZHg5cnZmZjMzNGkzM0AuYy9iYDJiNTExNV8wNGEwYSNnbDUyMmRrcGxhLS1kLS9zcw%3D%3D&btag=c0000e00008000&dy_q=1798636722&feature_id=f0150a16a324336cda5d6dd0b69ed299&l=20261230211841B8DA7202F70F25A4B6FC",
+        "stream_urls": [],
+        "status": "completed",
+        "progress_pct": 100,
+        "downloaded_bytes": 1492493,
+        "cancel_requested": false,
+        "file_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/studio_state/direct_downloads/dl_cc07549c8322/依赖我吧_告诉我你也我离不开我_灭霸_小浣熊_情侣.mp4",
+        "filename": "依赖我吧_告诉我你也我离不开我_灭霸_小浣熊_情侣.mp4",
+        "media_info": {
+          "codec": "h264",
+          "width": 576,
+          "height": 1024,
+          "duration_s": 13.2,
+          "has_audio": true,
+          "sha256": "cb841f5d91fe434b72299aae9900530b79110107dce402b4d549a80fa6f9b4c9"
+        },
+        "error": "",
+        "project_side_effects": {
+          "ensure_project_called": false,
+          "projects_created": 0,
+          "inference_requests": 0
+        },
+        "created_at": 1798636725.1333401,
+        "updated_at": 1798636725.39622
+      }
+    },
+    {
+      "platform": "bilibili",
+      "query": "雨夜便利店 实拍",
+      "hit": null,
+      "download": {
+        "download_id": "dl_ef8cb89710f0",
+        "provider": "bilibili",
+        "title": "震撼瘫坐，opus5.6灰测雨夜便利店表现仿佛看到核弹爆炸",
+        "kind": "video",
+        "quality": "480p",
+        "source_url": "https://www.bilibili.com/video/BV1aPUfzsEWA",
+        "stream_url": "",
+        "stream_urls": [],
+        "status": "completed",
+        "progress_pct": 100,
+        "downloaded_bytes": 10873242,
+        "cancel_requested": false,
+        "file_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/studio_state/direct_downloads/dl_ef8cb89710f0/震撼瘫坐_opus5_6灰测雨夜便利店表现仿佛看到核弹爆炸.mp4",
+        "filename": "震撼瘫坐_opus5_6灰测雨夜便利店表现仿佛看到核弹爆炸.mp4",
+        "media_info": {
+          "codec": "av1",
+          "width": 852,
+          "height": 480,
+          "duration_s": 194.867,
+          "has_audio": true,
+          "sha256": "ee4fc625982a90b629d065b74ca87dc9fc7aa4f7e43f3a8c9b402ce108c666af"
+        },
+        "error": "",
+        "project_side_effects": {
+          "ensure_project_called": false,
+          "projects_created": 0,
+          "inference_requests": 0
+        },
+        "created_at": 1798636731.885219,
+        "updated_at": 1798636733.5457113
+      }
+    },
+    {
+      "platform": "youtube",
+      "query": "convenience store rain night",
+      "hit": null,
+      "download": {
+        "download_id": "dl_e808e05d242a",
+        "provider": "youtube",
+        "title": "Convenience Store: 3 A.M. in the RainCabin: Rainy Night in a Quiet Forest Cabin",
+        "kind": "video",
+        "quality": "480p",
+        "source_url": "https://www.youtube.com/watch?v=BSIdR1hTm_4",
+        "stream_url": "",
+        "stream_urls": [],
+        "status": "failed",
+        "progress_pct": 3,
+        "downloaded_bytes": 0,
+        "cancel_requested": false,
+        "file_path": "",
+        "filename": "",
+        "media_info": {},
+        "error": "ERROR: [youtube] BSIdR1hTm_4: Sign in to confirm you’re not a bot. This helps protect our community. Use --cookies-from-browser or --cookies for the authentication. See  https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp  for how to manually pass cookies. Also see  https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies  for tips on effectively exporting Y",
+        "project_side_effects": {
+          "ensure_project_called": false,
+          "projects_created": 0,
+          "inference_requests": 0
+        },
+        "created_at": 1798636740.9161072,
+        "updated_at": 1798636742.942767
+      }
+    }
+  ],
+  "peertube_open_video_fallback": {
+    "hit": {
+      "id": "pt_26cb6b23-cb5b-49b4-91ce-c9658589532e",
+      "title": "The Lazy Cat's Big Adventure 🐱 | Cartoon Short",
+      "provider": "peertube_open_video",
+      "source": "peertube_open_video",
+      "source_label": "PeerTube 开放视频",
+      "license": "Attribution - Share Alike",
+      "page_url": "https://peertube.uno/videos/watch/26cb6b23-cb5b-49b4-91ce-c9658589532e",
+      "reference_url": "https://peertube.uno/videos/watch/26cb6b23-cb5b-49b4-91ce-c9658589532e",
+      "url": "https://peertube.uno/videos/watch/26cb6b23-cb5b-49b4-91ce-c9658589532e",
+      "stream_url": "",
+      "thumbnail": "https://sepiasearch.org/images-proxy/bHQXiYfE-x-8VOBUHr6NPQ/cGVlcnR1YmUudW5v/aHR0cHM6Ly9wZWVydHViZS51bm8vbGF6eS1zdGF0aWMvdGh1bWJuYWlscy9kYjI0ZGViYS1lN2JkLTRjZGQtOTY4Ny04ZjBlMzYxZmZiZjIuanBn",
+      "cover": "https://sepiasearch.org/images-proxy/bHQXiYfE-x-8VOBUHr6NPQ/cGVlcnR1YmUudW5v/aHR0cHM6Ly9wZWVydHViZS51bm8vbGF6eS1zdGF0aWMvdGh1bWJuYWlscy9kYjI0ZGViYS1lN2JkLTRjZGQtOTY4Ny04ZjBlMzYxZmZiZjIuanBn",
+      "kind": "video",
+      "duration": "1:36",
+      "creator": "Mochi Cat Animations",
+      "play": 5,
+      "digg_count": 0,
+      "capabilities": {
+        "preview": true,
+        "direct_download": true,
+        "extract": true
+      },
+      "relevance_score": 8.41
+    },
+    "download": {
+      "download_id": "dl_21fda43bf8a6",
+      "provider": "peertube_open_video",
+      "title": "The Lazy Cat's Big Adventure 🐱 | Cartoon Short",
+      "kind": "video",
+      "quality": "480p",
+      "source_url": "https://peertube.uno/videos/watch/26cb6b23-cb5b-49b4-91ce-c9658589532e",
+      "stream_url": "",
+      "stream_urls": [],
+      "status": "completed",
+      "progress_pct": 100,
+      "downloaded_bytes": 1921736,
+      "cancel_requested": false,
+      "file_path": "/home/user/projects/pyproject/auto_vedio_v16/artifacts/v16/studio_state/direct_downloads/dl_21fda43bf8a6/The_Lazy_Cat_s_Big_Adventure_Cartoon_Short.mp4",
+      "filename": "The_Lazy_Cat_s_Big_Adventure_Cartoon_Short.mp4",
+      "media_info": {
+        "codec": "h264",
+        "width": 1280,
+        "height": 720,
+        "duration_s": 96.0,
+        "has_audio": false,
+        "sha256": "0f715093a00042789c7d15a9039b8b74f7220fab71715b35096bc140c98f49c5"
+      },
+      "error": "",
+      "project_side_effects": {
+        "ensure_project_called": false,
+        "projects_created": 0,
+        "inference_requests": 0
+      },
+      "created_at": 1798636765.0230753,
+      "updated_at": 1798636770.740728
+    }
+  }
+}

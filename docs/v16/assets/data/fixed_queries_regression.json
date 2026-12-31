@@ -1,0 +1,938 @@
+{
+  "ran_at": "2026-12-30 21:10:34",
+  "queries": [
+    {
+      "query": "双城之战",
+      "kind": "video",
+      "selected_sources": [
+        "bilibili",
+        "douyin",
+        "youtube",
+        "local_semantic_vault"
+      ],
+      "elapsed_s": 6.31,
+      "query_analysis": {
+        "raw_query": "双城之战",
+        "intent": "named_work",
+        "zh_queries": [
+          "双城之战",
+          "英雄联盟双城之战",
+          "金克丝",
+          "蔚"
+        ],
+        "en_queries": [
+          "Arcane",
+          "Arcane League of Legends",
+          "Riot Games Arcane",
+          "Piltover Zaun"
+        ],
+        "must_match_any": [
+          "双城之战",
+          "arcane",
+          "jinx",
+          "金克丝",
+          "英雄联盟",
+          "league of legends",
+          "riot",
+          "piltover",
+          "zaun",
+          "vi",
+          "caitlyn",
+          "ekko",
+          "silco",
+          "viktor",
+          "jayce"
+        ],
+        "forbid_generic_stock_backfill": true
+      },
+      "providers": [
+        {
+          "provider": "bilibili",
+          "key": "bilibili",
+          "label": "哔哩哔哩",
+          "status": "ok",
+          "count": 6,
+          "message": "",
+          "label_zh": "B站",
+          "requests_sent": 1,
+          "elapsed_s": 1.849
+        },
+        {
+          "provider": "douyin",
+          "key": "douyin",
+          "label": "抖音",
+          "status": "ok",
+          "count": 6,
+          "message": "",
+          "transport": "h5-item-ssr-a_bogus",
+          "signed": true,
+          "label_zh": "抖音",
+          "requests_sent": 1,
+          "elapsed_s": 4.306
+        },
+        {
+          "provider": "youtube",
+          "status": "ok",
+          "count": 6,
+          "label_zh": "YouTube",
+          "requests_sent": 1,
+          "elapsed_s": 0.0
+        },
+        {
+          "provider": "local_semantic_vault",
+          "status": "ok",
+          "label_zh": "本地语义资产库 (Immich CLIP)",
+          "requests_sent": 1,
+          "elapsed_s": 0.0,
+          "count": 0
+        }
+      ],
+      "unselected_zero_request_proof": [
+        {
+          "provider": "unsplash_stock",
+          "requests_sent": 0
+        },
+        {
+          "provider": "internet_archive_video",
+          "requests_sent": 0
+        },
+        {
+          "provider": "pexels",
+          "requests_sent": 0
+        },
+        {
+          "provider": "pixabay",
+          "requests_sent": 0
+        },
+        {
+          "provider": "openverse_images",
+          "requests_sent": 0
+        },
+        {
+          "provider": "wikimedia_images",
+          "requests_sent": 0
+        },
+        {
+          "provider": "wikimedia_videos",
+          "requests_sent": 0
+        },
+        {
+          "provider": "peertube_open_video",
+          "requests_sent": 0
+        }
+      ],
+      "total_count": 15,
+      "top5_irrelevant_building_count": 0,
+      "top10": [
+        {
+          "rank": 1,
+          "provider": "douyin",
+          "title": "金克丝和蔚从亲生姐妹走到敌对#游戏杂谈 #lol #英雄联盟宇宙 #双城之战",
+          "url": "https://www.douyin.com/video/7437732820635651362",
+          "thumbnail": "https://p11-sign.douyinpic.com/tos-cn-i-0813/ooVtiKZngF2eAEWqzAIAltiMA8A4CBfICiAqBA~tplv-dy-resize-walign-adapt-aq:540:q75.webp?lk3s=138a59ce&x-expires=1799845200&x-signature=njRwxwhKQf30siFt5Lb1Pw%2BNR8M%3D&from=327834062&s=PackSourceEnum_SEARCH&se=false&sc=cover&biz_tag=aweme_video&l=20261230211039B10D1697C04B02876F30",
+          "relevance_score": 16.9
+        },
+        {
+          "rank": 2,
+          "provider": "douyin",
+          "title": "拍摄了10小时 就为了这超帅的几秒钟#金克丝 #双城之战",
+          "url": "https://www.douyin.com/video/7441792774556437814",
+          "thumbnail": "https://p11-sign.douyinpic.com/tos-cn-i-0813c001/o4AKAAaOINPBIAzPavgZPEBY60GHjii7AgPhv~tplv-dy-resize-walign-adapt-aq:540:q75.webp?lk3s=138a59ce&x-expires=1799845200&x-signature=gV7fBEsHcMt3azUOhBsGV1kdOzg%3D&from=327834062&s=PackSourceEnum_SEARCH&se=false&sc=cover&biz_tag=aweme_video&l=20261230211039B10D1697C04B02876F30",
+          "relevance_score": 13.71
+        },
+        {
+          "rank": 3,
+          "provider": "douyin",
+          "title": "#希尔科看哭了 在金克丝面前，希尔科不过是一个想保护女儿的父亲呐#双城之战 #双城之战大结局",
+          "url": "https://www.douyin.com/video/7033973899792485667",
+          "thumbnail": "https://p3-sign.douyinpic.com/tos-cn-p-0015/cf2ec53660f448dba30eaf6cf35a31a9~tplv-dy-resize-walign-adapt-aq:540:q75.webp?lk3s=138a59ce&x-expires=1799845200&x-signature=GdwPtmzuAliDIjTnSW6YdYgzXY4%3D&from=327834062&s=PackSourceEnum_SEARCH&se=false&sc=cover&biz_tag=aweme_video&l=20261230211039B10D1697C04B02876F30",
+          "relevance_score": 13.46
+        },
+        {
+          "rank": 4,
+          "provider": "douyin",
+          "title": "没有人比金克丝更懂三颗宝石的威力 #LOL #双城之战 #金克丝 #伊莎",
+          "url": "https://www.douyin.com/video/7600719351284616511",
+          "thumbnail": "https://p5-ex-gddgtc-sign.douyinpic.com/tos-cn-i-dy/fde3be0e388f4075a4b15cb7e328fd76~tplv-dy-resize-walign-adapt-aq:540:q75.webp?lk3s=138a59ce&x-expires=1799845200&x-signature=uAWTakgIvCmF5h187YbrtCksza0%3D&from=327834062&s=PackSourceEnum_SEARCH&se=false&sc=cover&biz_tag=aweme_video&l=20261230211039B10D1697C04B02876F30",
+          "relevance_score": 13.11
+        },
+        {
+          "rank": 5,
+          "provider": "bilibili",
+          "title": "双城之战第六集安妮奖获奖分镜（故事板）",
+          "url": "https://www.bilibili.com/video/BV11Y411n7TJ",
+          "thumbnail": "https://i1.hdslb.com/bfs/archive/2e316b14fea12a2e5c713076e4a52e42063037c6.jpg",
+          "relevance_score": 12.92
+        },
+        {
+          "rank": 6,
+          "provider": "douyin",
+          "title": "金姐的日常 #双城之战 #金克丝",
+          "url": "https://www.douyin.com/video/7460587831363145011",
+          "thumbnail": "https://p5-sign.douyinpic.com/tos-cn-p-0015/o4KwaZiIEAgzCuyfGKiCSjKwdQSRJAA5BBReC3~tplv-dy-resize-walign-adapt-aq:540:q75.webp?lk3s=138a59ce&x-expires=1799845200&x-signature=kQ9oDKQuAmg%2FQHpGCQyN56lI%2FUw%3D&from=327834062&s=PackSourceEnum_SEARCH&se=false&sc=cover&biz_tag=aweme_video&l=20261230211039B10D1697C04B02876F30",
+          "relevance_score": 12.86
+        },
+        {
+          "rank": 7,
+          "provider": "youtube",
+          "title": "IGN 10分,《双城之战/奧術》影視評測:打破遊改作品爛片詛咒 Arcane Review",
+          "url": "https://www.youtube.com/watch?v=-UZa5xQNdfs",
+          "thumbnail": "https://i.ytimg.com/vi/-UZa5xQNdfs/hqdefault.jpg?sqp=-oaymwEcCOADEI4CSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLCUpQJdPqbcjMebqP-nN-eAgHsOWA",
+          "relevance_score": 12.43
+        },
+        {
+          "rank": 8,
+          "provider": "bilibili",
+          "title": "这便是双城之战封神的原因吧！",
+          "url": "https://www.bilibili.com/video/BV1AKihB7E9d",
+          "thumbnail": "https://i1.hdslb.com/bfs/archive/694c376c18f1c47b72ffa2436d6a9a04e30f28b0.jpg",
+          "relevance_score": 9.58
+        },
+        {
+          "rank": 9,
+          "provider": "youtube",
+          "title": "[4K AI] | Arcane Season 2 | Caitlyn and Vi vs Jinx and Sevika 1/2 | UPSCALED",
+          "url": "https://www.youtube.com/watch?v=8PU2iKx0YtQ",
+          "thumbnail": "https://i.ytimg.com/vi/8PU2iKx0YtQ/hq720.jpg?sqp=-oaymwEcCNAFEJQDSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLApPOL8VO1YJLNYwYAQ0iFSnMiiFg",
+          "relevance_score": 9.23
+        },
+        {
+          "rank": 10,
+          "provider": "bilibili",
+          "title": "班花之争，双城之战",
+          "url": "https://www.bilibili.com/video/BV1im421T7Jw",
+          "thumbnail": "https://i2.hdslb.com/bfs/archive/50dfaed8d3b1ca5d6e2ac467054ff3dda6b303e0.png",
+          "relevance_score": 9.21
+        }
+      ]
+    },
+    {
+      "query": "双城之战 金克丝",
+      "kind": "video",
+      "selected_sources": [
+        "bilibili",
+        "douyin",
+        "youtube",
+        "local_semantic_vault"
+      ],
+      "elapsed_s": 3.34,
+      "query_analysis": {
+        "raw_query": "双城之战 金克丝",
+        "intent": "named_work",
+        "zh_queries": [
+          "双城之战 金克丝",
+          "双城之战",
+          "英雄联盟双城之战",
+          "金克丝",
+          "蔚",
+          "暴走萝莉"
+        ],
+        "en_queries": [
+          "Arcane Jinx",
+          "Arcane",
+          "Arcane League of Legends",
+          "Riot Games Arcane",
+          "Piltover Zaun",
+          "Jinx League of Legends",
+          "Riot Games Jinx"
+        ],
+        "must_match_any": [
+          "双城之战",
+          "arcane",
+          "jinx",
+          "金克丝",
+          "英雄联盟",
+          "league of legends",
+          "riot",
+          "piltover",
+          "zaun",
+          "vi",
+          "caitlyn",
+          "ekko",
+          "silco",
+          "viktor",
+          "jayce",
+          "powder"
+        ],
+        "forbid_generic_stock_backfill": true
+      },
+      "providers": [
+        {
+          "provider": "bilibili",
+          "key": "bilibili",
+          "label": "哔哩哔哩",
+          "status": "ok",
+          "count": 6,
+          "message": "",
+          "label_zh": "B站",
+          "requests_sent": 1,
+          "elapsed_s": 0.45
+        },
+        {
+          "provider": "douyin",
+          "key": "douyin",
+          "label": "抖音",
+          "status": "ok",
+          "count": 6,
+          "message": "",
+          "transport": "h5-item-ssr-a_bogus",
+          "signed": true,
+          "label_zh": "抖音",
+          "requests_sent": 1,
+          "elapsed_s": 2.87
+        },
+        {
+          "provider": "youtube",
+          "status": "ok",
+          "count": 6,
+          "label_zh": "YouTube",
+          "requests_sent": 1,
+          "elapsed_s": 0.0
+        },
+        {
+          "provider": "local_semantic_vault",
+          "status": "ok",
+          "label_zh": "本地语义资产库 (Immich CLIP)",
+          "requests_sent": 1,
+          "elapsed_s": 0.0,
+          "count": 0
+        }
+      ],
+      "unselected_zero_request_proof": [
+        {
+          "provider": "unsplash_stock",
+          "requests_sent": 0
+        },
+        {
+          "provider": "internet_archive_video",
+          "requests_sent": 0
+        },
+        {
+          "provider": "pexels",
+          "requests_sent": 0
+        },
+        {
+          "provider": "pixabay",
+          "requests_sent": 0
+        },
+        {
+          "provider": "openverse_images",
+          "requests_sent": 0
+        },
+        {
+          "provider": "wikimedia_images",
+          "requests_sent": 0
+        },
+        {
+          "provider": "wikimedia_videos",
+          "requests_sent": 0
+        },
+        {
+          "provider": "peertube_open_video",
+          "requests_sent": 0
+        }
+      ],
+      "total_count": 18,
+      "top5_irrelevant_building_count": 0,
+      "top10": [
+        {
+          "rank": 1,
+          "provider": "youtube",
+          "title": "Arcane Jinx Fanart 双城之战第二季金克丝同人",
+          "url": "https://www.youtube.com/watch?v=L1txnnUPhaw",
+          "thumbnail": "https://i.ytimg.com/vi/L1txnnUPhaw/hq720.jpg?sqp=-oaymwE2CNAFEJQDSFXyq4qpAygIARUAAIhCGAFwAcABBvABAfgB7AmAAtAFigIMCAAQARhGIE4ocjAP&rs=AOn4CLCZafVPdELtboV6ux0kGPOVnihtMA",
+          "relevance_score": 19.98
+        },
+        {
+          "rank": 2,
+          "provider": "bilibili",
+          "title": "双城之战：天资金克丝皮肤预览 - 英雄联盟手游 | Arcane Prodigy Jinx Skin Spotlight",
+          "url": "https://www.bilibili.com/video/BV1qhzPY1ECx",
+          "thumbnail": "https://i1.hdslb.com/bfs/archive/2baec5d7931c3daba3f68d70328d6e3596f6bc6a.jpg",
+          "relevance_score": 17.4
+        },
+        {
+          "rank": 3,
+          "provider": "bilibili",
+          "title": "【皮肤对比：金克丝】暴走萝莉（原皮）VS 双城之战",
+          "url": "https://www.bilibili.com/video/BV18q4y1u7XA",
+          "thumbnail": "https://i0.hdslb.com/bfs/archive/574bf085afa9e3d7f149c5ddd7ceb5563ace2dc0.jpg",
+          "relevance_score": 17.08
+        },
+        {
+          "rank": 4,
+          "provider": "douyin",
+          "title": "“我曾盼你，会像从前那般爱我” #了不起的混剪团 #共鸣叙事家 #双城之战 #金克丝 #蔚",
+          "url": "https://www.douyin.com/video/7698673599850286386",
+          "thumbnail": "https://p5-ex-gddgtc-sign.douyinpic.com/tos-cn-i-dy/f6936ce1414c4bf5b77bbcd95e7741e3~tplv-dy-resize-walign-adapt-aq:540:q75.webp?lk3s=138a59ce&x-expires=1799845200&x-signature=jY0JTbd92dQyXKegLH94enG1Bpo%3D&from=327834062&s=PackSourceEnum_SEARCH&se=false&sc=cover&biz_tag=aweme_video&l=202612302110429680A05A4735A6DF8A5B",
+          "relevance_score": 16.66
+        },
+        {
+          "rank": 5,
+          "provider": "youtube",
+          "title": "【木雕】woodcarving木彫双城之战金克丝jinx战吗？战啊！Arcane: League of Legends",
+          "url": "https://www.youtube.com/watch?v=p8-Ma4evvPM",
+          "thumbnail": "https://i.ytimg.com/vi/p8-Ma4evvPM/hq720.jpg?sqp=-oaymwEcCNAFEJQDSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLAUxyEie90WF1svFl2VamdXSL3fkw",
+          "relevance_score": 15.84
+        },
+        {
+          "rank": 6,
+          "provider": "bilibili",
+          "title": "从天真到疯癫，金克丝的前世今生！《双城之战》",
+          "url": "https://www.bilibili.com/video/BV1XF411h78J",
+          "thumbnail": "https://i0.hdslb.com/bfs/archive/501c6c42e7e3c02ae9e260552e2804787917defb.jpg",
+          "relevance_score": 13.7
+        },
+        {
+          "rank": 7,
+          "provider": "douyin",
+          "title": "#希尔科看哭了 在金克丝面前，希尔科不过是一个想保护女儿的父亲呐#双城之战 #双城之战大结局",
+          "url": "https://www.douyin.com/video/7033973899792485667",
+          "thumbnail": "https://p3-sign.douyinpic.com/tos-cn-p-0015/cf2ec53660f448dba30eaf6cf35a31a9~tplv-dy-resize-walign-adapt-aq:540:q75.webp?lk3s=138a59ce&x-expires=1799845200&x-signature=GdwPtmzuAliDIjTnSW6YdYgzXY4%3D&from=327834062&s=PackSourceEnum_SEARCH&se=false&sc=cover&biz_tag=aweme_video&l=202612302110429680A05A4735A6DF8A5B",
+          "relevance_score": 13.54
+        },
+        {
+          "rank": 8,
+          "provider": "douyin",
+          "title": "鱼骨头发射的那一刻，是结束也是开始，所以，庆祝我们的新生吧！#双城之战 #双城之战大结局 #艾克已重新连接 #金克丝希尔科父女看哭了",
+          "url": "https://www.douyin.com/video/7033338567338347812",
+          "thumbnail": "https://p26-sign.douyinpic.com/tos-cn-p-0015/5a86214e2e5a4bcda0adb15367ec6a2e~tplv-dy-resize-walign-adapt-aq:540:q75.webp?lk3s=138a59ce&x-expires=1799845200&x-signature=bntlzf2jFUXeycHDyxoOpu%2BO1%2BI%3D&from=327834062&s=PackSourceEnum_SEARCH&se=false&sc=cover&biz_tag=aweme_video&l=202612302110429680A05A4735A6DF8A5B",
+          "relevance_score": 13.37
+        },
+        {
+          "rank": 9,
+          "provider": "bilibili",
+          "title": "金克丝双城之战皮肤与原皮特效对比",
+          "url": "https://www.bilibili.com/video/BV1NL4y1i7UN",
+          "thumbnail": "https://i0.hdslb.com/bfs/archive/5b839f6b5cfbf8672b6e14d10216a68e8cdd9a1d.jpg",
+          "relevance_score": 13.32
+        },
+        {
+          "rank": 10,
+          "provider": "douyin",
+          "title": "没有人比金克丝更懂三颗宝石的威力 #LOL #双城之战 #金克丝 #伊莎",
+          "url": "https://www.douyin.com/video/7600719351284616511",
+          "thumbnail": "https://p5-ex-gddgtc-sign.douyinpic.com/tos-cn-i-dy/fde3be0e388f4075a4b15cb7e328fd76~tplv-dy-resize-walign-adapt-aq:540:q75.webp?lk3s=138a59ce&x-expires=1799845200&x-signature=uAWTakgIvCmF5h187YbrtCksza0%3D&from=327834062&s=PackSourceEnum_SEARCH&se=false&sc=cover&biz_tag=aweme_video&l=202612302110429680A05A4735A6DF8A5B",
+          "relevance_score": 13.19
+        }
+      ]
+    },
+    {
+      "query": "雨夜便利店",
+      "kind": "video",
+      "selected_sources": [
+        "bilibili",
+        "douyin",
+        "youtube",
+        "internet_archive_video"
+      ],
+      "elapsed_s": 3.24,
+      "query_analysis": {
+        "raw_query": "雨夜便利店",
+        "intent": "scene_environment",
+        "zh_queries": [
+          "雨夜便利店"
+        ],
+        "en_queries": [
+          "convenience store night rain",
+          "neon storefront rainy night",
+          "7-eleven rain night"
+        ],
+        "must_match_any": [],
+        "forbid_generic_stock_backfill": false
+      },
+      "providers": [
+        {
+          "provider": "bilibili",
+          "key": "bilibili",
+          "label": "哔哩哔哩",
+          "status": "ok",
+          "count": 6,
+          "message": "",
+          "label_zh": "B站",
+          "requests_sent": 1,
+          "elapsed_s": 0.467
+        },
+        {
+          "provider": "douyin",
+          "key": "douyin",
+          "label": "抖音",
+          "status": "ok",
+          "count": 6,
+          "message": "",
+          "transport": "h5-item-ssr-a_bogus",
+          "signed": true,
+          "label_zh": "抖音",
+          "requests_sent": 1,
+          "elapsed_s": 2.749
+        },
+        {
+          "provider": "youtube",
+          "status": "ok",
+          "count": 6,
+          "label_zh": "YouTube",
+          "requests_sent": 1,
+          "elapsed_s": 0.0
+        },
+        {
+          "provider": "internet_archive_video",
+          "status": "ok",
+          "count": 6,
+          "label_zh": "Internet Archive 视频库",
+          "requests_sent": 1,
+          "elapsed_s": 0.0
+        }
+      ],
+      "unselected_zero_request_proof": [
+        {
+          "provider": "unsplash_stock",
+          "requests_sent": 0
+        },
+        {
+          "provider": "local_semantic_vault",
+          "requests_sent": 0
+        },
+        {
+          "provider": "pexels",
+          "requests_sent": 0
+        },
+        {
+          "provider": "pixabay",
+          "requests_sent": 0
+        },
+        {
+          "provider": "openverse_images",
+          "requests_sent": 0
+        },
+        {
+          "provider": "wikimedia_images",
+          "requests_sent": 0
+        },
+        {
+          "provider": "wikimedia_videos",
+          "requests_sent": 0
+        },
+        {
+          "provider": "peertube_open_video",
+          "requests_sent": 0
+        }
+      ],
+      "total_count": 24,
+      "top5_irrelevant_building_count": 0,
+      "top10": [
+        {
+          "rank": 1,
+          "provider": "bilibili",
+          "title": "震惊瘫坐！用GPT 6.3 Astra 20分钟就跑出了一间可交互极致细节的雨夜便利店！带试玩地址！",
+          "url": "https://www.bilibili.com/video/BV1APUDzHEmW",
+          "thumbnail": "https://i1.hdslb.com/bfs/archive/9b0108022e3d5226f0444d23d3d8bbcb831ad5a8.jpg",
+          "relevance_score": 5.46
+        },
+        {
+          "rank": 2,
+          "provider": "bilibili",
+          "title": "震撼瘫坐，opus5.6灰测雨夜便利店表现仿佛看到核弹爆炸",
+          "url": "https://www.bilibili.com/video/BV1aPUfzsEWA",
+          "thumbnail": "https://i0.hdslb.com/bfs/archive/557e1dd8d359560540965262a08f2843e59f749d.jpg",
+          "relevance_score": 5.29
+        },
+        {
+          "rank": 3,
+          "provider": "bilibili",
+          "title": "qwen4 35b 一轮出雨夜便利店，qwen小模型还是太权威了",
+          "url": "https://www.bilibili.com/video/BV1g9kWzkEXo",
+          "thumbnail": "https://i0.hdslb.com/bfs/archive/ee376e3057fce431811538320ea053560f58afdb.jpg",
+          "relevance_score": 5.14
+        },
+        {
+          "rank": 4,
+          "provider": "douyin",
+          "title": "雨夜便利店干货满满！ #模拟经营游戏日常 #雨夜便利店",
+          "url": "https://www.douyin.com/video/7719804505555211944",
+          "thumbnail": "https://p26-sign.douyinpic.com/tos-cn-p-0015/oMkBbVpfpEfrFAAvACpq9gODgEQAN3EcKyIrQR~tplv-dy-resize-walign-adapt-aq:720:q75.webp?lk3s=138a59ce&x-expires=1799845200&x-signature=SeSC%2BqdX6BLT25kCZ6YcY%2Bq%2Bokg%3D&from=327834062&s=PackSourceEnum_SEARCH&se=false&sc=cover&biz_tag=aweme_video&l=20261230211046616037F501F0227B743A",
+          "relevance_score": 5.13
+        },
+        {
+          "rank": 5,
+          "provider": "bilibili",
+          "title": "DeepSeek 1214对比GPT 6.3 Astra最强persistent模式雨夜便利店",
+          "url": "https://www.bilibili.com/video/BV1VQmfzbEca",
+          "thumbnail": "https://i0.hdslb.com/bfs/archive/21b1fd1e517f8deb5ee38aa46ae40465158480bc.jpg",
+          "relevance_score": 5.02
+        },
+        {
+          "rank": 6,
+          "provider": "douyin",
+          "title": "重生之我在便利店打工 #模拟游戏 #雨夜便利店 #便利店的那些事儿 #小游戏 #游戏",
+          "url": "https://www.douyin.com/video/7708761474893670393",
+          "thumbnail": "https://p5-ex-gddgtc-sign.douyinpic.com/tos-cn-i-0813c000-ce/oUH9QIvQGCStgFCagIe2AfAAeL4PAVJB9MG7i2~tplv-dy-resize-walign-adapt-aq:720:q75.webp?lk3s=138a59ce&x-expires=1799845200&x-signature=mExnKe0RU5rDrc2dkqD%2FnYb6p%2B8%3D&from=327834062&s=PackSourceEnum_SEARCH&se=false&sc=cover&biz_tag=aweme_video&l=20261230211046616037F501F0227B743A",
+          "relevance_score": 4.96
+        },
+        {
+          "rank": 7,
+          "provider": "douyin",
+          "title": "#AI雨夜便利店的互动 #随变ai随便玩 #随变app #明日方舟 #羽毛笔",
+          "url": "https://www.douyin.com/video/7614035270380594930",
+          "thumbnail": "https://p11-sign.douyinpic.com/tos-cn-p-0015/oIyDFBYcnA9Fj9yUICHLEf2aDfq3pQA9ZAT9gz~tplv-dy-resize-walign-adapt-aq:540:q75.webp?lk3s=138a59ce&x-expires=1799845200&x-signature=Kz1SnVPXbZafEUm4gG7xq38xtVs%3D&from=327834062&s=PackSourceEnum_SEARCH&se=false&sc=cover&biz_tag=aweme_video&l=20261230211046616037F501F0227B743A",
+          "relevance_score": 4.77
+        },
+        {
+          "rank": 8,
+          "provider": "bilibili",
+          "title": "雨夜便利店｜沉浸式体验便利店夜班，还有可爱的团子陪着我",
+          "url": "https://www.bilibili.com/video/BV1pRx96xE1k",
+          "thumbnail": "https://i0.hdslb.com/bfs/archive/c957edf799c3703c7abb65684a125937f6a45b93.jpg",
+          "relevance_score": 4.68
+        },
+        {
+          "rank": 9,
+          "provider": "bilibili",
+          "title": "雨夜便利店 / 浮屿 / 空中花园｜ Qwen4-35B-A3B (Basalt+dsh) 4070S+32G内存",
+          "url": "https://www.bilibili.com/video/BV1Xb27zuESY",
+          "thumbnail": "https://i2.hdslb.com/bfs/archive/9ffd525fbcb4d07e64b5c599d89475969f42be08.jpg",
+          "relevance_score": 4.62
+        },
+        {
+          "rank": 10,
+          "provider": "douyin",
+          "title": "被Deepseek V4.1 flash 1017震惊到，几句话就能生成全网爆火的雨夜便利店，效果超出预期 #deepseek #threejs #vibecoding #ai",
+          "url": "https://www.douyin.com/video/7704128648425834226",
+          "thumbnail": "https://p26-sign.douyinpic.com/tos-cn-p-0015/ogEfkQ9AIAAfFQHVBq0giOhvDBF2LI6Do7g7Xp~tplv-dy-resize-walign-adapt-aq:720:q75.webp?lk3s=138a59ce&x-expires=1799845200&x-signature=j%2BSV6A0gN%2B3jFwJlBffezCcT9zc%3D&from=327834062&s=PackSourceEnum_SEARCH&se=false&sc=cover&biz_tag=aweme_video&l=20261230211046616037F501F0227B743A",
+          "relevance_score": 4.57
+        }
+      ]
+    },
+    {
+      "query": "夜市摊位",
+      "kind": "video",
+      "selected_sources": [
+        "bilibili",
+        "douyin",
+        "youtube",
+        "unsplash_stock"
+      ],
+      "elapsed_s": 3.44,
+      "query_analysis": {
+        "raw_query": "夜市摊位",
+        "intent": "scene_environment",
+        "zh_queries": [
+          "夜市摊位"
+        ],
+        "en_queries": [
+          "night market food stall",
+          "street food stall night",
+          "asian night market bbq"
+        ],
+        "must_match_any": [],
+        "forbid_generic_stock_backfill": false
+      },
+      "providers": [
+        {
+          "provider": "bilibili",
+          "key": "bilibili",
+          "label": "哔哩哔哩",
+          "status": "ok",
+          "count": 6,
+          "message": "",
+          "label_zh": "B站",
+          "requests_sent": 1,
+          "elapsed_s": 0.403
+        },
+        {
+          "provider": "douyin",
+          "key": "douyin",
+          "label": "抖音",
+          "status": "ok",
+          "count": 6,
+          "message": "",
+          "transport": "h5-item-ssr-a_bogus",
+          "signed": true,
+          "label_zh": "抖音",
+          "requests_sent": 1,
+          "elapsed_s": 3.015
+        },
+        {
+          "provider": "youtube",
+          "status": "ok",
+          "count": 6,
+          "label_zh": "YouTube",
+          "requests_sent": 1,
+          "elapsed_s": 0.0
+        },
+        {
+          "provider": "unsplash_stock",
+          "status": "unsupported_kind",
+          "count": 0,
+          "message": "Unsplash 仅提供高清摄影图片",
+          "label_zh": "Unsplash 高清图库",
+          "requests_sent": 0,
+          "elapsed_s": 0.0
+        }
+      ],
+      "unselected_zero_request_proof": [
+        {
+          "provider": "internet_archive_video",
+          "requests_sent": 0
+        },
+        {
+          "provider": "local_semantic_vault",
+          "requests_sent": 0
+        },
+        {
+          "provider": "pexels",
+          "requests_sent": 0
+        },
+        {
+          "provider": "pixabay",
+          "requests_sent": 0
+        },
+        {
+          "provider": "openverse_images",
+          "requests_sent": 0
+        },
+        {
+          "provider": "wikimedia_images",
+          "requests_sent": 0
+        },
+        {
+          "provider": "wikimedia_videos",
+          "requests_sent": 0
+        },
+        {
+          "provider": "peertube_open_video",
+          "requests_sent": 0
+        }
+      ],
+      "total_count": 18,
+      "top5_irrelevant_building_count": 0,
+      "top10": [
+        {
+          "rank": 1,
+          "provider": "douyin",
+          "title": "郑州七里河夜市实测｜3公里10万人的摆摊真相 #真实生活分享计划 #郑州夜市美食 #感受夜市里的人间烟火气 #郑州夜市摊位 #美食夜市摆摊",
+          "url": "https://www.douyin.com/video/7645257064612367601",
+          "thumbnail": "https://p9-sign.douyinpic.com/tos-cn-p-0015c000-ce/oUoCClsxIEPcMPYDAMaiAZBXMpiEhuhroJaAo~tplv-dy-resize-walign-adapt-aq:540:q75.webp?lk3s=138a59ce&x-expires=1799845200&x-signature=oLVNz3%2FNjUQuD5KmvpCMGqCDijQ%3D&from=327834062&s=PackSourceEnum_SEARCH&se=false&sc=cover&biz_tag=aweme_video&l=20261230211049128F36760B53990183F6",
+          "relevance_score": 5.12
+        },
+        {
+          "rank": 2,
+          "provider": "bilibili",
+          "title": "湛江新晋网红夜市街？在这个路段会扰民吗？这样的繁华夜市怎么样如果有规划好的夜市摊位，你会来摆摊吗？",
+          "url": "https://www.bilibili.com/video/BV1Cg411a7HD",
+          "thumbnail": "https://i2.hdslb.com/bfs/archive/df2fcc257df69d91271916270d0a72c735492072.jpg",
+          "relevance_score": 5.06
+        },
+        {
+          "rank": 3,
+          "provider": "youtube",
+          "title": "Korean Street Food at Night!! (Best Food at Jeju Night Market)",
+          "url": "https://www.youtube.com/watch?v=210INFhkofE",
+          "thumbnail": "https://i.ytimg.com/vi/210INFhkofE/hq720.jpg?sqp=-oaymwEcCNAFEJQDSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLAzk6JkFJR--GIq-heBlpCV_nuFtg",
+          "relevance_score": 2.15
+        },
+        {
+          "rank": 4,
+          "provider": "bilibili",
+          "title": "永远不要质疑夜市摊老板的实力，蛋炒饭还是夜市路边炒的的有灵魂！",
+          "url": "https://www.bilibili.com/video/BV1ZX4y127pp",
+          "thumbnail": "https://i0.hdslb.com/bfs/archive/9dd45ad902e81c7d286596bcb8b7ce99fa803c1b.jpg",
+          "relevance_score": 1.79
+        },
+        {
+          "rank": 5,
+          "provider": "youtube",
+          "title": "500+ Stalls in ONE Market! 😍 North India’s CRAZIEST Late Night Street Food",
+          "url": "https://www.youtube.com/watch?v=dQM_696E0tU",
+          "thumbnail": "https://i.ytimg.com/vi/dQM_696E0tU/hq720.jpg?sqp=-oaymwEcCNAFEJQDSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLAC7FaghGY1VEzmMSJ0U3UpkRkoaA",
+          "relevance_score": 1.73
+        },
+        {
+          "rank": 6,
+          "provider": "youtube",
+          "title": "Liab Duan Night Market Thailand Street Food",
+          "url": "https://www.youtube.com/watch?v=CJFq3SLFubw",
+          "thumbnail": "https://i.ytimg.com/vi/CJFq3SLFubw/hq720.jpg?sqp=-oaymwEcCNAFEJQDSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLDxadcQZrMduWt3c8Soae41sCdS3A",
+          "relevance_score": 1.68
+        },
+        {
+          "rank": 7,
+          "provider": "bilibili",
+          "title": "三兄弟夜市吃饭，老弟鸭货摊生意稳定，打算再开找摊位，真不错！",
+          "url": "https://www.bilibili.com/video/BV1Uh4y1x7k8",
+          "thumbnail": "https://i1.hdslb.com/bfs/archive/5fc03efd8c10033849e5690d8817dea1b5c8a1c2.jpg",
+          "relevance_score": 1.57
+        },
+        {
+          "rank": 8,
+          "provider": "bilibili",
+          "title": "【夜市】夜市一元一串的关东煮🍢没想到我的必点竟然是…",
+          "url": "https://www.bilibili.com/video/BV1Z8411K7y8",
+          "thumbnail": "https://i1.hdslb.com/bfs/archive/407d2d264c53b050f58e77c328abea9f4d63abc6.jpg",
+          "relevance_score": 1.54
+        },
+        {
+          "rank": 9,
+          "provider": "youtube",
+          "title": "Inside a Chinese Night Market Where Every Stall Serves a CRAVING",
+          "url": "https://www.youtube.com/watch?v=ZKuN7XDUxik",
+          "thumbnail": "https://i.ytimg.com/vi/ZKuN7XDUxik/hq720.jpg?sqp=-oaymwEcCNAFEJQDSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLDU05JQUpOa89vT7xv5x1acMP5Cbg",
+          "relevance_score": 1.41
+        },
+        {
+          "rank": 10,
+          "provider": "youtube",
+          "title": "Street Food in the Heart of Bangkok! 😋 SW1 Night Market Sukhumvit [4K HDR]",
+          "url": "https://www.youtube.com/watch?v=fu5nd5ufol0",
+          "thumbnail": "https://i.ytimg.com/vi/fu5nd5ufol0/hq720.jpg?sqp=-oaymwEcCNAFEJQDSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLApUHOFgGeXj3jEe6lz79gFYifwaA",
+          "relevance_score": 1.19
+        }
+      ]
+    },
+    {
+      "query": "浣熊毛发",
+      "kind": "image",
+      "selected_sources": [
+        "unsplash_stock",
+        "openverse_images",
+        "wikimedia_images",
+        "local_semantic_vault"
+      ],
+      "elapsed_s": 0.65,
+      "query_analysis": {
+        "raw_query": "浣熊毛发",
+        "intent": "material_subject",
+        "zh_queries": [
+          "浣熊毛发"
+        ],
+        "en_queries": [
+          "raccoon fur closeup",
+          "procyon lotor fur",
+          "raccoon portrait detail"
+        ],
+        "must_match_any": [],
+        "forbid_generic_stock_backfill": false
+      },
+      "providers": [
+        {
+          "provider": "unsplash_stock",
+          "status": "error",
+          "count": 0,
+          "message": "HTTP Error 403: Forbidden",
+          "label_zh": "Unsplash 高清图库",
+          "requests_sent": 1,
+          "elapsed_s": 0.467
+        },
+        {
+          "provider": "openverse_images",
+          "status": "ok",
+          "count": 6,
+          "label_zh": "Openverse (兼容)",
+          "requests_sent": 1,
+          "elapsed_s": 1.655
+        },
+        {
+          "provider": "wikimedia_images",
+          "status": "ok",
+          "count": 0,
+          "label_zh": "Wikimedia 图片 (兼容)",
+          "requests_sent": 1,
+          "elapsed_s": 0.0
+        },
+        {
+          "provider": "local_semantic_vault",
+          "status": "ok",
+          "label_zh": "本地语义资产库 (Immich CLIP)",
+          "requests_sent": 1,
+          "elapsed_s": 0.0,
+          "count": 0
+        }
+      ],
+      "unselected_zero_request_proof": [
+        {
+          "provider": "douyin",
+          "requests_sent": 0
+        },
+        {
+          "provider": "bilibili",
+          "requests_sent": 0
+        },
+        {
+          "provider": "youtube",
+          "requests_sent": 0
+        },
+        {
+          "provider": "internet_archive_video",
+          "requests_sent": 0
+        },
+        {
+          "provider": "pexels",
+          "requests_sent": 0
+        },
+        {
+          "provider": "pixabay",
+          "requests_sent": 0
+        },
+        {
+          "provider": "wikimedia_videos",
+          "requests_sent": 0
+        },
+        {
+          "provider": "peertube_open_video",
+          "requests_sent": 0
+        }
+      ],
+      "total_count": 6,
+      "top5_irrelevant_building_count": 0,
+      "top10": [
+        {
+          "rank": 1,
+          "provider": "openverse_images",
+          "title": "Raccoon Dog",
+          "url": "https://www.flickr.com/photos/28442317@N06/5046463553",
+          "thumbnail": "https://api.openverse.org/v1/images/81544a43-389f-4996-b0f0-6bcad00b53d1/thumb/",
+          "relevance_score": 0.0
+        },
+        {
+          "rank": 2,
+          "provider": "openverse_images",
+          "title": "Road-killed Raccoon",
+          "url": "https://www.flickr.com/photos/13907834@N00/4528894193",
+          "thumbnail": "https://api.openverse.org/v1/images/eeb47ca1-4075-4501-be69-cc5dc3023dc6/thumb/",
+          "relevance_score": -0.08
+        },
+        {
+          "rank": 3,
+          "provider": "openverse_images",
+          "title": "Dead Procyon among the Live Oaks",
+          "url": "https://www.flickr.com/photos/31867959@N04/5331957429",
+          "thumbnail": "https://api.openverse.org/v1/images/68774c64-0969-4f07-9966-b09450843f73/thumb/",
+          "relevance_score": -0.16
+        },
+        {
+          "rank": 4,
+          "provider": "openverse_images",
+          "title": "Da Faq Are You Lookin' At?",
+          "url": "https://www.flickr.com/photos/27869077@N05/7174396517",
+          "thumbnail": "https://api.openverse.org/v1/images/96454730-0146-4dee-ab92-09316ffbdeee/thumb/",
+          "relevance_score": -0.24
+        },
+        {
+          "rank": 5,
+          "provider": "openverse_images",
+          "title": "Raccoon 0509",
+          "url": "https://www.flickr.com/photos/56266875@N04/50161341423",
+          "thumbnail": "https://api.openverse.org/v1/images/1e20947e-dcf2-4937-8328-8061a5b0fb90/thumb/",
+          "relevance_score": -0.32
+        },
+        {
+          "rank": 6,
+          "provider": "openverse_images",
+          "title": "Raccoon",
+          "url": "https://www.flickr.com/photos/133406846@N06/42699800611",
+          "thumbnail": "https://api.openverse.org/v1/images/1f3aac9c-4045-46b1-bc40-48a50e600251/thumb/",
+          "relevance_score": -0.4
+        }
+      ]
+    }
+  ]
+}
