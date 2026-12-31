@@ -1,0 +1,38 @@
+{
+  "elapsed_s": 1.72,
+  "usage": {
+    "profile_id": "hybrid_qwen_vision_deepseek",
+    "provider": "opencode_hybrid",
+    "model": "deepseek-v4.1-flash",
+    "elapsed_s": 1.721,
+    "usage": {
+      "prompt_tokens": 73,
+      "completion_tokens": 138,
+      "total_tokens": 211,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 138
+      },
+      "cost": 0,
+      "opencode": {
+        "billing_source": "go",
+        "list_cost": 0.0001875,
+        "allowance": 0.0001125,
+        "tokens": {
+          "input": 73,
+          "output": 138,
+          "reasoning": 138,
+          "cache_read": 0,
+          "cache_write_5m": 0,
+          "cache_write_1h": 0
+        }
+      }
+    },
+    "fallback_used": false,
+    "prior_errors": []
+  },
+  "response_excerpt": "中近景，虾仁举着外卖单逼至阿强胸前，阿强后仰躲闪，镜头微微手持晃动，透出深夜对峙的紧绷与窘迫。",
+  "passed": true
+}

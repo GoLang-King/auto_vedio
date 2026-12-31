@@ -1,0 +1,20 @@
+{
+  "endpoint": "http://127.0.0.1:8899/v1/chat/completions",
+  "image_source": "/home/user/projects/pyproject/auto_vedio/outputs/lie_20261227/analysis/crop_s25_face.png",
+  "model_returned": "qwen4-35b-a3b",
+  "elapsed_s": 0.46,
+  "response_excerpt": "这是一张面部特写，在冷色调的夜景光线下，人物双眼圆瞪、面目狰狞，呈现出极度愤怒或激动的神态。",
+  "usage": {
+    "prompt_tokens": 1511,
+    "total_tokens": 1542,
+    "completion_tokens": 31,
+    "prompt_tokens_details": {
+      "cached_tokens": 1088,
+      "created_cache_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 0
+    }
+  },
+  "passed": true
+}

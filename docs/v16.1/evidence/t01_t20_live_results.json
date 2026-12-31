@@ -1,0 +1,199 @@
+{
+  "T11": {
+    "endpoint": "http://127.0.0.1:8899/v1/chat/completions",
+    "image_source": "/home/user/projects/pyproject/auto_vedio/outputs/lie_20261227/analysis/crop_s25_face.png",
+    "model_returned": "qwen4-35b-a3b",
+    "elapsed_s": 0.46,
+    "response_excerpt": "这是一张面部特写，在冷色调的夜景光线下，人物双眼圆瞪、面目狰狞，呈现出极度愤怒或激动的神态。",
+    "usage": {
+      "prompt_tokens": 1511,
+      "total_tokens": 1542,
+      "completion_tokens": 31,
+      "prompt_tokens_details": {
+        "cached_tokens": 1088,
+        "created_cache_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0
+      }
+    },
+    "passed": true
+  },
+  "T12": {
+    "elapsed_s": 1.72,
+    "usage": {
+      "profile_id": "hybrid_qwen_vision_deepseek",
+      "provider": "opencode_hybrid",
+      "model": "deepseek-v4.1-flash",
+      "elapsed_s": 1.721,
+      "usage": {
+        "prompt_tokens": 73,
+        "completion_tokens": 138,
+        "total_tokens": 211,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 138
+        },
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.0001875,
+          "allowance": 0.0001125,
+          "tokens": {
+            "input": 73,
+            "output": 138,
+            "reasoning": 138,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "fallback_used": false,
+      "prior_errors": []
+    },
+    "response_excerpt": "中近景，虾仁举着外卖单逼至阿强胸前，阿强后仰躲闪，镜头微微手持晃动，透出深夜对峙的紧绷与窘迫。",
+    "passed": true
+  },
+  "T06": {
+    "bilibili": {
+      "query": "雨夜便利店",
+      "count": 3,
+      "provider_status": "ok",
+      "requests_sent": 1,
+      "message": "",
+      "sample_titles": [
+        "震惊瘫坐！用GPT 6.3 Astra 20分钟就跑出了一间可交互极致细节的雨夜便利店！带试玩地址！",
+        "雨夜便利店｜沉浸式体验便利店夜班，还有可爱的团子陪着我"
+      ]
+    },
+    "douyin": {
+      "query": "雨夜便利店",
+      "count": 3,
+      "provider_status": "ok",
+      "requests_sent": 1,
+      "message": "",
+      "sample_titles": [
+        "雨夜便利店干货满满！ #模拟经营游戏日常 #雨夜便利店",
+        "重生之我在便利店打工 #模拟游戏 #雨夜便利店 #便利店的那些事儿 #小游戏 #游戏"
+      ]
+    },
+    "youtube": {
+      "query": "rainy street night",
+      "count": 3,
+      "provider_status": "ok",
+      "requests_sent": 1,
+      "message": "",
+      "sample_titles": [
+        "Quiet Night in the Park with Relaxing Sounds of Rain Falling",
+        "Get Instant Sleep with Beautiful Heavy Rain & Terrible Thund"
+      ]
+    }
+  },
+  "T01": {
+    "url": "http://127.0.0.1:8767/studio/create",
+    "reload_url": "http://127.0.0.1:8767/studio/create",
+    "draft_restored": true,
+    "passed": true
+  },
+  "T02": {
+    "url": "http://127.0.0.1:8767/studio/media",
+    "all_7_tabs_visible": true,
+    "passed": true
+  },
+  "T05": {
+    "providers_by_type": {
+      "music": [
+        "Openverse 开放音乐 (CC)",
+        "Internet Archive 开放音频",
+        "Wikimedia 开放音乐",
+        "本地音乐库 / 音频导入",
+        "Pixabay Music (需Key)\n(requires_api_key (PIXABAY_API_KEY))"
+      ],
+      "novel": [
+        "公版小说库 (Project Gutenberg / IA)",
+        "本地小说文件 (TXT / EPUB / Markdown)",
+        "小说正文直接粘贴"
+      ],
+      "movie": [
+        "本地合法电影原片导入",
+        "公版完整电影库 (Internet Archive)",
+        "已授权本地电影路径索引"
+      ],
+      "sfx": [
+        "Openverse 开放音效",
+        "Internet Archive 音效库",
+        "Freesound 专业音效 (需Key)\n(requires_api_key (FREESOUND_API_KEY))",
+        "本地音效导入"
+      ],
+      "image": [
+        "本地图片导入",
+        "视频抽帧提取"
+      ],
+      "character_portrait": [
+        "视频抽帧提取",
+        "角色定妆资产库",
+        "本地定妆参考图导入"
+      ]
+    },
+    "video_platform_leak": {
+      "music": [],
+      "novel": [],
+      "movie": [],
+      "sfx": [],
+      "image": [],
+      "character_portrait": []
+    },
+    "passed": true
+  },
+  "T07": {
+    "audio_src": "https://cdn.freesound.org/previews/186/186942_2594536-hq.mp3",
+    "waveform_and_repo_saved": true,
+    "passed": true
+  },
+  "T08": {
+    "chapter_2_loaded": true,
+    "character_detected": true,
+    "passed": true
+  },
+  "T09": {
+    "movie_preview_src": "/api/v16/assets/items/ast_mov_1fcf3206e9/file#t=0",
+    "passed": true
+  },
+  "T10": {
+    "result_summary": "指定人物检索结果：命中 3 / 6 镜（SFace 阈值 0.363）\nM001 (0–2.57s) · 相似度 0.4459 · 命中\nM003 (5.97–9.07s) · 相似度 0.5983 · 命中\nM006 (13.37–14s) · 相似度 0.3969 · 命中",
+    "passed": true
+  },
+  "T04": {
+    "classic_url": "http://127.0.0.1:8767/materials",
+    "returned_studio_url": "http://127.0.0.1:8767/studio",
+    "classic_music_fixed": true,
+    "passed": true
+  },
+  "T03": {
+    "url": "http://127.0.0.1:8767/studio/sequel",
+    "reload_url": "http://127.0.0.1:8767/studio/sequel",
+    "passed": true
+  },
+  "T20": {
+    "episode_id": "ep16_xiaren_2d_5af8c02471",
+    "shots_count": 6,
+    "probe": {
+      "file": "/home/user/projects/pyproject/auto_vedio/artifacts/v16/studio_state/episodes/ep16_xiaren_2d_5af8c02471/ep16_xiaren_2d_5af8c02471_master.mp4",
+      "size_bytes": 1967820,
+      "duration_s": 23.54,
+      "has_video": true,
+      "has_audio": true
+    },
+    "passed": true
+  },
+  "T18": {
+    "episode_id": "ep16_xiaren_2d_5af8c02471",
+    "hidden_after_delete": true,
+    "visible_after_restore": true,
+    "passed": true
+  },
+  "console_errors": []
+}

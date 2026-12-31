@@ -1,0 +1,35 @@
+{
+  "bilibili": {
+    "query": "雨夜便利店",
+    "count": 3,
+    "provider_status": "ok",
+    "requests_sent": 1,
+    "message": "",
+    "sample_titles": [
+      "震惊瘫坐！用GPT 6.3 Astra 20分钟就跑出了一间可交互极致细节的雨夜便利店！带试玩地址！",
+      "雨夜便利店｜沉浸式体验便利店夜班，还有可爱的团子陪着我"
+    ]
+  },
+  "douyin": {
+    "query": "雨夜便利店",
+    "count": 3,
+    "provider_status": "ok",
+    "requests_sent": 1,
+    "message": "",
+    "sample_titles": [
+      "雨夜便利店干货满满！ #模拟经营游戏日常 #雨夜便利店",
+      "重生之我在便利店打工 #模拟游戏 #雨夜便利店 #便利店的那些事儿 #小游戏 #游戏"
+    ]
+  },
+  "youtube": {
+    "query": "rainy street night",
+    "count": 3,
+    "provider_status": "ok",
+    "requests_sent": 1,
+    "message": "",
+    "sample_titles": [
+      "Quiet Night in the Park with Relaxing Sounds of Rain Falling",
+      "Get Instant Sleep with Beautiful Heavy Rain & Terrible Thund"
+    ]
+  }
+}
