@@ -120,6 +120,9 @@ export const MediaFinder: React.FC<MediaFinderProps> = ({
   const [targetEpisodeId, setTargetEpisodeId] = useState(embeddedEpisodeId);
   const [videoTimeInfo, setVideoTimeInfo] = useState<string>("0.00s");
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  useEffect(()=>{
+    if(activeCard) videoRef.current?.scrollIntoView?.({block:"center", behavior:"smooth"});
+  },[activeCard]);
 
   useEffect(() => {
     v16Api(`sources?kind=${effectiveKind}`)
@@ -132,7 +135,6 @@ export const MediaFinder: React.FC<MediaFinderProps> = ({
     v16Api("episodes").then((eps) => {
       const list = Array.isArray(eps) ? eps.filter(e=>!e.in_trash) : [];
       setEpisodes(list);
-
     }).catch(() => {});
   }, [effectiveKind]);
 
@@ -201,6 +203,8 @@ export const MediaFinder: React.FC<MediaFinderProps> = ({
   };
 
   const switchEntry = (nextEntry: "materials" | "references") => {
+    setHits([]);
+    setActiveCard(null);
     setEntry(nextEntry);
     const targetPath = nextEntry === "references" ? "/studio/references" : "/studio/media";
     if (!embeddedEpisodeId && window.location.pathname !== targetPath) {
@@ -425,7 +429,7 @@ export const MediaFinder: React.FC<MediaFinderProps> = ({
                 onClick={() => setSelectedSources(["bilibili", "douyin", "youtube"])}
                 className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700"
               >
-                仅选三平台(抖/B/YT)
+                全选
               </button>
               <button
                 type="button"
@@ -512,6 +516,7 @@ export const MediaFinder: React.FC<MediaFinderProps> = ({
                   onChange={(e) => setTargetEpisodeId(e.target.value)}
                   className="ml-1.5 rounded bg-slate-800 border border-slate-700 px-2 py-1 text-xs text-slate-100"
                 >
+                  <option value="">先选择目标剧集</option>
                   {episodes.map((ep) => (
                     <option key={ep.episode_id} value={ep.episode_id}>
                       {ep.title} ({ep.episode_id})

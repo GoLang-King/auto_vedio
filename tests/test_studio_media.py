@@ -54,3 +54,19 @@ def test_bad_portrait_rejected():
     from storyvision.visual_quality.person_clips import read_portrait
     with pytest.raises(ValueError):
         read_portrait("!")
+
+
+def test_offline_audition_keeps_project_editable(monkeypatch, tmp_path):
+    from storyvision.v16 import application
+
+    def unavailable(*args, **kwargs):
+        raise RuntimeError("offline")
+
+    monkeypatch.setattr(application, "synthesize_dry_utterances", unavailable)
+    studio = application.V16StudioApplication(tmp_path, tmp_path / "state")
+    ep = studio.create_episode_proposal(story_text="新来的同事拿错了对方的外卖。", series_id="xiaren_2d_series")["episode"]
+    assert not ep["approvals"]["voice"]["audio_preview_url"]
+    assert ep["character_costume_overrides"]["XIAREN"] == "ink_robe"
+    assert ep["character_voice_overrides"]["XIAREN"] == "xiaren_qwen_ryan"
+    with pytest.raises(ValueError, match="试听"):
+        studio.decide_approvals(ep["episode_id"], decisions={"voice":{"decision":"approved"}}, approver_id="reviewer")

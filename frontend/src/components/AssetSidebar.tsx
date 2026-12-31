@@ -569,7 +569,7 @@ export const AssetSidebar: React.FC<Props> = () => {
                 <audio src={proxyMedia(preview.url || preview.preview_url || preview.stream_url, preview.provider || preview.source)} controls className="w-full" />
               ) : (
                 <video
-                  key={preview.id || preview.url} onError={e=>previewFailure(e.currentTarget,setError)}
+                  onLoadedMetadata={e=>e.currentTarget.scrollIntoView?.({block:"center"})} key={preview.id || preview.url} onError={e=>previewFailure(e.currentTarget,setError)}
                   src={`/api/v16/preview-stream?url=${encodeURIComponent(preview.page_url || preview.reference_url || preview.url || "")}&provider=${encodeURIComponent(preview.provider || preview.source || "bilibili")}&stream_url=${encodeURIComponent(preview.stream_url || preview.stream_urls?.[0] || "")}`}
                   controls
                   autoPlay

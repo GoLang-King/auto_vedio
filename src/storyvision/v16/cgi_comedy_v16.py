@@ -64,6 +64,7 @@ CGI_SCENE_PROMPTS: dict[str, dict[str, str]] = {
 }
 
 CGI_COSTUME_PROMPTS: dict[str, str] = {
+    "approved_reference": "matching the approved wardrobe reference",
     "navy_convenience_vest": "wearing a dark navy convenience-store clerk vest over a grey cotton long-sleeve shirt with a name badge",
     "grey_hoodie_casual": "wearing a heather-grey oversized cotton zip hoodie and dark sweatpants",
     "rain_poncho_street": "wearing a matte olive-green utility rain jacket with tiny water droplets on shoulders",
@@ -86,7 +87,7 @@ def build_cgi_shot_prompts(
 
     thanos_desc = (
         f"a heavy-set 2.15m tall bald purple-skinned humanoid man with matte human skin pores, subtle stubble and vertical chin ridges, {th_cost}, "
-        "NO shiny gold armor, NO comic helmet"
+        "retain the approved materials"
     )
     raccoon_desc = (
         f"a 0.75m tall photorealistic anthropomorphic raccoon with dense Weta-grade layered grey-brown fur, wet black nose, expressive whiskers and paws, {rc_cost}"
@@ -123,7 +124,7 @@ def build_cgi_shot_prompts(
 
     img_prompt = f"Live-action photorealistic cinema frame, {framing_en}, {sc['env_en']}."
     vid_prompt = f"Photorealistic live-action CGI performance, {framing_en}.{speak_clause} {sc['env_en']}."
-    neg_prompt = "shiny gold armor, comic book costume, 2D cartoon, anime, giant kaiju monster, floating feet, blurry fur, text, subtitle, watermark"
+    neg_prompt = "2D cartoon, anime, giant kaiju monster, floating feet, blurry fur, text, subtitle, watermark"
     return img_prompt, vid_prompt, neg_prompt
 
 
@@ -290,6 +291,8 @@ def render_cgi_shot_with_unified_clock(
     native_width: int = 480,
     native_height: int = 864,
     enable_native_audio_ref: bool = True,
+    reference_roles: list[str] | None = None,
+    costume_from_reference: set[str] | None = None,
 ) -> dict[str, Any]:
     """写实 CGI 单镜完整渲染：提取本镜干声切片 -> 首帧空间比例锚定 -> Tela Ref2VA 原生音频驱动 -> 保毛发口形校准。"""
     out_dir = Path(out_dir)
@@ -308,6 +311,18 @@ def render_cgi_shot_with_unified_clock(
 
     img_prompt, vid_prompt, neg_prompt = build_cgi_shot_prompts(shot, scene_key, costume_overrides)
     valid_refs = [Path(p) for p in ref_image_paths if Path(p).is_file()][:3]
+    if reference_roles:
+        if len(valid_refs) < len(reference_roles):
+            raise ValueError("缺少已审定的角色参考")
+        labels = {"C_THANOS":"tall humanoid", "C_RACCOON":"small raccoon"}
+        clauses = []
+        for idx, role in enumerate(reference_roles, 1):
+            costume = " and exact wardrobe" if role in (costume_from_reference or set()) else ""
+            clauses.append(f"<Picture {idx}>: preserve {labels.get(role,role)} identity, face geometry, proportions{costume}.")
+        if len(valid_refs) > len(reference_roles):
+            clauses.append(f"<Picture {len(valid_refs)}> is environment only, ignore people in it.")
+        prefix = " ".join(clauses) + " "
+        img_prompt, vid_prompt = prefix + img_prompt, prefix + vid_prompt
 
     LOCK_PATH.parent.mkdir(parents=True, exist_ok=True)
     with open(LOCK_PATH, "w") as lf:

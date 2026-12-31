@@ -27,7 +27,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-BASE = os.environ.get("STORYVISION_URL", "http://127.0.0.1:8768").rstrip("/")
+BASE = os.environ.get("STORYVISION_URL", "http://127.0.0.1:8767").rstrip("/")
 
 
 def call(method: str, path: str, body: dict | None = None):

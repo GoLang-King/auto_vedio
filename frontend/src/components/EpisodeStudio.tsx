@@ -570,6 +570,14 @@ export function EpisodeStudio() {
                           ))}
                         </div>
                       )}
+                      {ckey==="voice" && !card.audio_preview_url && <button type="button" disabled={busy||card.locked}
+                        className="px-3 py-2 bg-teal-700 rounded"
+                        onClick={()=>act(async()=>{
+                          await v16Req(`episodes/${encodeURIComponent(ep.episode_id)}/cards/swap`, {
+                            card_key:"voice",option_id:card.selected_option_id.split(",")[0],expected_version:ep.optimistic_version,
+                          });
+                          await refreshAll(ep.episode_id);
+                        })}>重试生成试听</button>}
                       {card.audio_preview_url && (
                         <audio data-testid="card-voice-audio" controls src={card.audio_preview_url} className="w-full h-9" />
                       )}

@@ -340,6 +340,8 @@ class V16StudioApplication:
         tpl = SeriesTemplate.model_validate(json.loads(vp.read_text("utf-8")))
         # Add Mandarin choices to templates saved before the update without rewriting source files.
         for actor in tpl.characters:
+            if actor.character_id in {"C_THANOS","C_RACCOON"} and "approved_reference" not in actor.available_costumes:
+                actor.available_costumes.append("approved_reference")
             if actor.character_id == "XIAREN" and "ink_robe" not in actor.available_costumes:
                 actor.available_costumes.append("ink_robe")
             if not actor.voice_candidates or not any(v.speaker_key in {"Eric", "Dylan"} for v in actor.voice_candidates):
@@ -638,7 +640,7 @@ class V16StudioApplication:
                 asset_sha256=sha,
                 preview_urls=urls,
                 summary_zh=" · ".join(f"{c.name}: {ep.character_costume_overrides.get(c.character_id, c.default_costume)}" for c in series.characters),
-                options=[{"id": f"{c.character_id}:{co}", "label": f"{c.name} → {co}"} for c in series.characters for co in c.available_costumes],
+                options=[{"id": f"{c.character_id}:{co}", "label": f"{c.name} → {dict(ink_robe='玄色交领长衫与布帽', approved_reference='沿用定妆服装').get(co, co)}"} for c in series.characters for co in c.available_costumes],
                 selected_option_id=",".join(f"{k}:{v}" for k, v in ep.character_costume_overrides.items()),
             )
 
@@ -721,13 +723,17 @@ class V16StudioApplication:
             if pregen_map.get(cand.speaker_key) and pregen_map[cand.speaker_key].is_file():
                 shutil.copyfile(pregen_map[cand.speaker_key], sample_dst)
             elif not sample_dst.is_file():
-                rows = synthesize_dry_utterances(
-                    [{"line_id": "audition", "verbatim_script": "那最后一盘烤紫薯干，真不是我半夜偷吃的。", "voice_speaker": cand.speaker_key, "emotion": "guilty"}],
-                    cards_dir,
-                    engine=cand.engine,
-                )
-                if rows:
-                    shutil.copyfile(rows[0]["dry_wav_path"], sample_dst)
+                try:
+                    rows = synthesize_dry_utterances(
+                        [{"line_id": "audition", "verbatim_script": "那最后一盘烤紫薯干，真不是我半夜偷吃的。", "voice_speaker": cand.speaker_key, "emotion": "guilty"}],
+                        cards_dir,
+                        engine=cand.engine,
+                    )
+                    if rows:
+                        shutil.copyfile(rows[0]["dry_wav_path"], sample_dst)
+                except (RuntimeError, OSError, subprocess.SubprocessError, ValueError):
+                    # Keep the episode editable offline, never mark a missing audition as approved.
+                    sample_dst.unlink(missing_ok=True)
             if sample_dst.is_file():
                 aud_url = f"/api/v16/episodes/{ep.episode_id}/card-media/{sample_dst.name}"
                 aud_sha = file_sha256(str(sample_dst))
@@ -739,7 +745,7 @@ class V16StudioApplication:
                 asset_sha256=sha,
                 preview_urls=[],
                 audio_preview_url=aud_url,
-                summary_zh=" · ".join(
+                summary_zh=("" if aud_url else "试听生成失败，请恢复语音服务后重试。") + " · ".join(
                     f"{c.name}: {ep.character_voice_overrides.get(c.character_id, c.locked_voice_id)}" for c in series.characters
                 ) + f" ({cand.license_spdx} · {'可商用发布' if cand.publish_scope == 'commercial_publishable' else '仅研究试听'})",
                 options=[
@@ -807,6 +813,8 @@ class V16StudioApplication:
         series = self.get_series(ep.series_id, ep.pinned_series_version)
         if card_key == "makeup" and ":" in option_id:
             cid, cost = option_id.split(":", 1)
+            if not any(c.character_id == cid and cost in c.available_costumes for c in series.characters):
+                raise ValueError("请选择当前角色的可用服装")
             ep.character_costume_overrides[cid] = cost
         elif card_key == "style":
             ep.scene_key = option_id
@@ -814,6 +822,8 @@ class V16StudioApplication:
                 ep.style_route = option_id
         elif card_key == "voice" and ":" in option_id:
             cid, vid = option_id.split(":", 1)
+            if not any(c.character_id == cid and any(v.candidate_id == vid for v in c.voice_candidates) for c in series.characters):
+                raise ValueError("请选择当前角色的可用声音")
             ep.character_voice_overrides[cid] = vid
 
         ep.telemetry["manual_clicks"] = int(ep.telemetry.get("manual_clicks", 0)) + 1
@@ -845,6 +855,8 @@ class V16StudioApplication:
             if "locked" in dec:
                 card.locked = bool(dec["locked"])
             if act == "approved":
+                if ckey == "voice" and not card.audio_preview_url and not is_test_approval:
+                    raise ValueError("声音试听不可用，请先重试试听")
                 card.status = "approved"
                 card.approver_id = approver_id.strip()
                 card.is_test_approval = bool(is_test_approval)
@@ -867,10 +879,15 @@ class V16StudioApplication:
 
     # -------------------- Causal Director & Strict Validation (Section 01) --------------------
 
+    @staticmethod
+    def _current_vision(ep: EpisodeProject) -> bool:
+        stamp = {k:v.asset_sha256 for k,v in ep.approvals.items() if k != "voice"}
+        return all(sh.trace.get("director_llm_meta", {}).get("visual_cards") == stamp for sh in ep.shots)
+
     def plan_causal_storyboard(self, episode_id: str, *, force_replan: bool = False) -> EpisodeProject:
         """生成并硬校验每镜因果链、空间方位、180度轴线与道具账本，完整保存原始 JSON 与溯源链。"""
         ep = self.get_episode(episode_id)
-        if ep.shots and not force_replan and all(sh.trace.get("director_llm_meta", {}).get("vision_model_called") for sh in ep.shots):
+        if ep.shots and not force_replan and self._current_vision(ep):
             return ep
         series = self.get_series(ep.series_id, ep.pinned_series_version)
         is_2d = series.route_kind == "xiaren_2d"
@@ -1018,7 +1035,7 @@ class V16StudioApplication:
                 trace={
                     "1_source_sentence": str(rs.get("source_sentence") or ep.story_text[:60]),
                     "2_raw_director_json": rs,
-                    "director_llm_meta": redact_obj({**llm_meta, "vision_model_called": True, "vision": vision, "observations": digest}),
+                    "director_llm_meta": redact_obj({**llm_meta, "vision_model_called": True, "vision": vision, "observations": digest, "visual_cards": {k:v.asset_sha256 for k,v in ep.approvals.items() if k != "voice"}}),
                 },
             )
             validated.append(shot_spec)
@@ -1170,7 +1187,9 @@ class V16StudioApplication:
         t_start = time.monotonic()
         ep = self.get_episode(episode_id)
         all_approved = len(ep.approvals) == 4 and all(c.status == "approved" for c in ep.approvals.values())
-        if all_approved and (not ep.shots or not all(sh.trace.get("director_llm_meta", {}).get("vision_model_called") for sh in ep.shots)):
+        if all_approved and not ep.approvals["voice"].audio_preview_url:
+            raise ValueError("声音试听不可用，请重试并重新确认")
+        if all_approved and (not ep.shots or not self._current_vision(ep)):
             ep = self.plan_causal_storyboard(episode_id)
 
         series = self.get_series(ep.series_id, ep.pinned_series_version)
@@ -1355,6 +1374,8 @@ class V16StudioApplication:
                     scene_key=ep.scene_key,
                     costume_overrides=ep.character_costume_overrides,
                     ref_image_paths=refs,
+                    reference_roles=[c.character_id for c in series.characters if c.character_id in sh.visible_characters],
+                    costume_from_reference={c.character_id for c in series.characters if ep.bound_extracted_assets.get("character_makeup:"+c.character_id) and ep.character_costume_overrides.get(c.character_id)=="approved_reference"},
                     out_dir=shot_dir,
                     enable_native_audio_ref=enable_nat,
                 )

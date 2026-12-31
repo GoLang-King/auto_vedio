@@ -87,7 +87,9 @@ def version() -> dict[str, Any]:
 
 @router.get("/capabilities")
 def capabilities() -> dict[str, Any]:
-    return get_app().registry.discover_capabilities()
+    caps = get_app().registry.discover_capabilities()
+    caps["sources"] = [s for s in caps["sources"] if s["provider_id"] in SITES]
+    return caps
 
 
 @router.get("/stats")
@@ -485,6 +487,9 @@ def bind_asset(episode_id: str, body: BindBody) -> dict[str, Any]:
                 raise ValueError("二维木偶请在定妆卡换装。照片不会直接替换木偶。")
             if body.character_id not in {c.character_id for c in series.characters}:
                 raise ValueError("请选择此定妆对应的角色")
+            if ep.approvals["makeup"].locked or ep.approvals["modeling"].locked:
+                raise ValueError("请先解锁定妆与建模卡")
+            ep.character_costume_overrides[body.character_id] = "approved_reference"
             key += ":" + body.character_id
         ep.bound_extracted_assets[key] = rec["file_path"]
         for card in (("makeup", "modeling") if body.role_tag == "character_makeup" else ("style",)):
@@ -544,6 +549,8 @@ class DownloadBody(BaseModel):
 @router.post("/downloads")
 def start_download(body: DownloadBody) -> dict[str, Any]:
     """仅下载：不创建项目、不采用素材、不触发任何推理。"""
+    if body.provider not in {*SITES, "local_semantic_vault"}:
+        raise HTTPException(422, "下载仅支持抖音、B站与 YouTube 视频及已保存的本地文件")
     app = get_app()
     override = None
     if body.provider == "local_semantic_vault":
