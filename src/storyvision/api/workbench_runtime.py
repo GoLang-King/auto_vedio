@@ -7,6 +7,7 @@ from contextlib import contextmanager
 import http.client
 import ipaddress
 import json
+import logging
 import os
 from pathlib import Path
 import re
@@ -26,6 +27,8 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from typing import Literal
 
+from storyvision.api.diagnostics import failure_message, report_error
+from storyvision.core.process_status import process_is_running
 from storyvision.prompts.engine import get_prompt_engine
 from storyvision.core.acceptance.shot_review import ShotReview
 from storyvision.environment.production import (
@@ -36,6 +39,7 @@ from storyvision.core.resources import (
 )
 
 router = APIRouter(prefix="/api/workbench", tags=["workbench"])
+logger = logging.getLogger(__name__)
 _lock = threading.RLock()
 _job_context = threading.local()
 
@@ -74,7 +78,7 @@ def digest(path: Path) -> str:
         return hashlib.file_digest(handle, "sha256").hexdigest()
 
 
-def command(args: list[str], timeout=300) -> str:
+def command(args: list[str], timeout=300, *, cwd: Path | None = None) -> str:
     check_cancelled()
     args = list(args)
     if Path(args[0]).name == "ffmpeg":
@@ -82,7 +86,7 @@ def command(args: list[str], timeout=300) -> str:
         args[-1:-1] = ["-threads", "2"]
     started = time.time()
     error = None
-    with subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as p:
+    with subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", errors="replace", cwd=cwd) as p:
         try:
             while True:
                 check_cancelled()
@@ -106,7 +110,7 @@ def command(args: list[str], timeout=300) -> str:
             if (log := getattr(_job_context, "commands", None)) is not None:
                 with log.open("a", encoding="utf-8") as handle:
                     handle.write(json.dumps({"command": args, "stdout": stdout, "stderr": stderr,
-                        "exit_code": p.returncode, "elapsed_s": time.time()-started,
+                        "exit_code": p.returncode, "elapsed_s": time.time()-started, "cwd": str(cwd) if cwd else None,
                         "interruption": str(error) if error else None}, ensure_ascii=False) + "\n")
     if error:
         raise error
@@ -211,7 +215,8 @@ def new_job(pid: str, kind: str, fn, *args):
         except CancelledError as exc:
             info.update(status="cancelled", error=str(exc))
         except Exception as exc:
-            info.update(status="failed", error=str(exc)[:4000])
+            identifier = report_error(logger, "workbench_job_failed", exc, identifier=jid, kind=kind)
+            info.update(status="failed", error=failure_message(identifier, "任务执行"), request_id=identifier)
         finally:
             info["finished_at"] = time.time()
             with _lock:
@@ -236,11 +241,10 @@ def job_status(pid: str, jid: str):
     info = read(project_dir(pid) / "jobs" / (jid + ".json"))
     if not info:
         raise HTTPException(404, "任务不存在")
-    if info["status"] in {"running", "queued", "waiting_resources"} and info["owner"] != os.getpid():
-        try:
-            os.kill(info["owner"], 0)
-        except ProcessLookupError:
-            info.update(status="interrupted", error="工作进程曾重启。请检查已保存的模型请求和远端任务后重新提交。")
+    owner = info["owner"]
+    if (info["status"] in {"running", "queued", "waiting_resources"}
+            and owner != os.getpid() and not process_is_running(owner)):
+        info.update(status="interrupted", error="工作进程曾重启。请检查已保存的模型请求和远端任务后重新提交。")
     return info
 
 
@@ -1147,7 +1151,7 @@ def export_clips(pid, body, clips):
             raise ValueError("完整混音的编码、起点或时长与成片不一致，请重新生成声音工程")
         # The sound project already mixed, faded and encoded the final audio.
         # Keep its packets intact instead of mixing them with silent source tracks.
-        mix_input = ["-i", str(music_path)]
+        mix_input = ["-i", str(music_path.resolve())]
         final_audio = ["-map", "0:v:0", "-map", "1:a:0", "-c:a", "copy"]
         mixlog.update(music={**music, "in_s": 0., "out_s": duration, "timeline_start_s": 0., "gain": 1.},
                       method="project_mix_aac_stream_copy")
@@ -1191,12 +1195,14 @@ def export_clips(pid, body, clips):
     use_clean_9x16_subs = bool(effective_subtitles.strip() and body.aspect == "9:16")
     if effective_subtitles and not use_clean_9x16_subs:
         sub = root / f"subtitles_{uid}.srt"; sub.write_text(effective_subtitles, "utf-8")
-        vf += f",subtitles={sub}"
+        # Only put our ASCII-generated basename in FFmpeg filter syntax.
+        vf += f",subtitles={sub.name}"
     master_pre = root / f"{pid}_pre_sub_{uid}.mp4" if use_clean_9x16_subs else (root / f"{pid}_master_{uid}.mp4")
     master = root / f"{pid}_master_{uid}.mp4"
-    command(["ffmpeg", "-v", "error", "-y", "-i", str(source), *mix_input, "-vf", vf,
+    command(["ffmpeg", "-v", "error", "-y", "-i", str(source.resolve()), *mix_input, "-vf", vf,
              "-c:v", "libx264", "-crf", "17", "-preset", "fast", *final_audio,
-             "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-movflags", "+faststart", str(master_pre)], timeout=1800)
+             "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-movflags", "+faststart", str(master_pre.resolve())], timeout=1800,
+            cwd=root.resolve() if effective_subtitles and not use_clean_9x16_subs else None)
     if use_clean_9x16_subs:
         from storyvision.v15.cgi_comedy_v152 import burn_clean_9x16_subtitles_on_master
         proj_title = read(root / "project.json", {}).get("title") or pid

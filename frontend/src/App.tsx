@@ -7,7 +7,7 @@ import { TimelineDock } from "./components/TimelineDock";
 import { TopBar } from "./components/TopBar";
 import { Workbenches } from "./components/Workbenches";
 import { useWorkbenchStore } from "./store/useWorkbenchStore";
-import { useStudioLocation, workbenchAt } from "./studioRoutes";
+import { useStudioLocation, workbenchAt, workbenchPath } from "./studioRoutes";
 
 export const App: React.FC = () => {
   const {
@@ -26,9 +26,11 @@ export const App: React.FC = () => {
 
   const pathname = useStudioLocation().split("?")[0];
   const [restarting, setRestarting] = useState(false);
+  const [resetGeneration, setResetGeneration] = useState(0);
+  const routeWorkbench = workbenchAt(pathname);
   const [sseConnected, setSseConnected] = useState(false);
 
-  useEffect(() => { setActiveWorkbench(workbenchAt(pathname)); }, [pathname, setActiveWorkbench]);
+  useEffect(() => { setActiveWorkbench(routeWorkbench); }, [routeWorkbench, setActiveWorkbench]);
 
   useEffect(() => {
     const syncPanelsForViewport = () => {
@@ -62,6 +64,7 @@ export const App: React.FC = () => {
 
   // 加载当前工作台活跃会话
   useEffect(() => {
+    if (activeWorkbench !== routeWorkbench) return;
     let cancelled = false;
     api
       .getSession(activeWorkbench)
@@ -72,7 +75,7 @@ export const App: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [activeWorkbench, setSession]);
+  }, [activeWorkbench, routeWorkbench, setSession]);
 
   // 绑定当前活跃 session_id 的 SSE 事件流，重新开始后自动断开旧流
   const activeSessionId = sessions[activeWorkbench]?.session_id;
@@ -106,14 +109,9 @@ export const App: React.FC = () => {
     try {
       const res = await api.resetSession(activeWorkbench);
       // 移除 URL 中旧项目查询参数
-      const basePath =
-        activeWorkbench === "novel"
-          ? "/novel"
-          : activeWorkbench === "materials"
-            ? "/materials"
-            : "/production";
-      window.history.replaceState(null, "", basePath);
+      window.history.replaceState(null, "", workbenchPath(activeWorkbench));
       resetLocalWorkspace(activeWorkbench, res.session);
+      setResetGeneration(v => v + 1);
     } catch (ex) {
       setField("statusBanner", `重新开始失败: ${ex instanceof Error ? ex.message : "未知错误"}`);
     } finally {
@@ -122,6 +120,8 @@ export const App: React.FC = () => {
   };
 
   const engineLabel = String(engineData?.active_checkpoint || "Tela / Ref2VA");
+
+  if (activeWorkbench !== routeWorkbench) return <main role="status">正在切换工作台…</main>;
 
   return (
     <div className="h-[100dvh] w-full flex flex-col bg-studio-bg text-studio-text overflow-hidden">
@@ -138,7 +138,7 @@ export const App: React.FC = () => {
             {leftCollapsed ? "展开素材中心" : "收起素材中心"} · 搜索视频 / 上传 / 提取人物镜头 / 历史
           </button>
           <div hidden={leftCollapsed} className="max-h-[36dvh] overflow-auto shrink-0 border-b border-studio-border">
-            <AssetSidebar key={"assets-" + activeWorkbench + (activeSessionId || "")}
+            <AssetSidebar key={"assets-" + activeWorkbench + resetGeneration}
               tasks={Array.isArray(tasksData) ? tasksData : []}
               onSelectHistoryTask={(id) =>
                 setField("statusBanner", `已定位历史项目 ${id}（只读保留，不覆盖当前新建草稿）`)
@@ -146,11 +146,11 @@ export const App: React.FC = () => {
             />
           </div>
 
-          <Workbenches key={"workbench-" + activeWorkbench + (activeSessionId || "")} />
-          <TimelineDock key={"timeline-" + activeWorkbench + (activeSessionId || "")} />
+          <Workbenches key={"workbench-" + activeWorkbench + resetGeneration} />
+          <TimelineDock key={"timeline-" + activeWorkbench + resetGeneration} />
         </div>
 
-        {!rightCollapsed && <PromptInspector key={"inspector-" + activeWorkbench + (activeSessionId || "")} skills={skillsData?.skills || []} />}
+        {!rightCollapsed && <PromptInspector key={"inspector-" + activeWorkbench + resetGeneration} skills={skillsData?.skills || []} />}
       </div>
 
       <footer className="h-6 px-3 border-t border-studio-border bg-studio-panel flex items-center justify-between text-[11px] font-mono text-studio-muted shrink-0">

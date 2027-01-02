@@ -257,7 +257,9 @@ export const AssetSidebar: React.FC<Props> = () => {
           dl = await req<Card>(`/api/v16/downloads/${dl.download_id}`);
         }
         if (dl.status !== "completed") throw new Error(dl.error || "平台视频下载未完成");
-        const blob = await fetch(`/api/v16/downloads/${dl.download_id}/file`).then((r) => r.blob());
+        const response = await fetch(`/api/v16/downloads/${encodeURIComponent(dl.download_id)}/file`);
+        if (!response.ok) throw new HttpError(response.status, `下载文件失败（HTTP ${response.status}），请重试。`);
+        const blob = await response.blob();
         const a = await req<Asset>(`${base(pid)}/upload?kind=video&name=${encodeURIComponent(dl.filename || "clip.mp4")}`, {
           method: "POST",
           headers: { "Content-Type": "application/octet-stream" },
@@ -314,7 +316,9 @@ export const AssetSidebar: React.FC<Props> = () => {
 
   const upload = async (file: File) =>
     guarded(async (pid) => {
-      const k = file.type.startsWith("audio/") ? "music" : file.type.startsWith("video/") ? "video" : "image";
+      const suffix = file.name.split(".").pop()?.toLowerCase() || "";
+      const k = file.type.startsWith("audio/") || ["wav", "mp3", "m4a", "ogg", "flac", "aac"].includes(suffix) ? "music"
+        : file.type.startsWith("video/") || ["mp4", "mov", "webm"].includes(suffix) ? "video" : "image";
       const a = await req<Asset>(`${base(pid)}/upload?kind=${k}&name=${encodeURIComponent(file.name)}`, {
         method: "POST",
         headers: { "Content-Type": "application/octet-stream" },

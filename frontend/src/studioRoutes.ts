@@ -25,13 +25,26 @@ export function useStudioLocation() {
   return location;
 }
 
+const workbenchIds = ["novel", "materials", "production"] as const;
+const isWorkbench = (value: string | undefined): value is WorkbenchId =>
+  workbenchIds.some(id => id === value);
+
+export function workbenchPath(id: WorkbenchId) {
+  return `/studio/workbench/${id}`;
+}
+
+function linkedWorkbench(path: string) {
+  const [, root, part, nested, extra] = path.split("/");
+  if (root === "studio" && part === "workbench" && isWorkbench(nested) && !extra) return nested;
+  if (isWorkbench(root) && !part) return root;
+}
+
 export function isStudioPath(path: string): boolean {
-  return path === "/" || path === "/studio" || path.startsWith("/studio/");
+  return !linkedWorkbench(path);
 }
 
 export function workbenchAt(path: string): WorkbenchId {
-  const segment = path.split("/")[1];
-  return segment === "materials" || segment === "production" ? segment : "novel";
+  return linkedWorkbench(path) ?? "novel";
 }
 
 export function parseStudioRoute(path: string, search = ""): { page: StudioPage; episodeId: string; parentParam: string } {

@@ -146,6 +146,14 @@ describe("StoryVision V16.1 入口 A/B/C 路由、7 类素材隔离与布局切�
     expect(screen.getByTestId("sequel-card-ep_001")).toBeInTheDocument();
   });
 
+  it("通过明确的专项入口进入剪辑，而不是切换到另一套首页", async () => {
+    render(<EpisodeStudio />);
+    const link = await screen.findByTestId("studio-workbench-materials");
+    expect(link).toHaveAttribute("href", "/studio/workbench/materials");
+    fireEvent.click(link);
+    expect(window.location.pathname).toBe("/studio/workbench/materials");
+  });
+
   it("统一素材中心切换配乐/小说/电影时动态渲染专属来源，绝不出现抖音/B站/YouTube", async () => {
     render(<AssetCenterV161 />);
     await screen.findByTestId("asset-tab-music");

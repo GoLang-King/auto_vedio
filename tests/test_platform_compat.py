@@ -66,8 +66,11 @@ def test_unhandled_http_error_keeps_trace_server_side(caplog):
     response = TestClient(app, raise_server_exceptions=False).get("/fixture")
     assert response.status_code == 500
     assert "private fixture diagnostic" not in response.text
-    assert response.json()["request_id"] in caplog.text
-    assert any(record.exc_info for record in caplog.records)
+    identifier = response.json()["request_id"]
+    assert response.headers["X-Request-ID"] == identifier
+    assert identifier in caplog.text
+    assert any(record.exc_info and record.sv_request_id == identifier and record.sv_route == "/fixture"
+               for record in caplog.records if hasattr(record, "sv_event"))
 
 
 
@@ -78,3 +81,53 @@ def test_legacy_app_redirect_preserves_query_and_workbench():
     client = TestClient(app, raise_server_exceptions=False)
     assert client.get("/app?project=example", follow_redirects=False).headers["location"] == "/studio?project=example"
     assert client.get("/app/materials?p=x", follow_redirects=False).headers["location"] == "/materials?p=x"
+
+
+def test_liveness_probe_does_not_terminate_live_worker(tmp_path):
+    from storyvision.core.process_status import process_is_running
+
+    marker = tmp_path / "worker.ready"
+    child = subprocess.Popen([sys.executable, "-c",
+        "import pathlib,sys,time; pathlib.Path(sys.argv[1]).touch(); time.sleep(30)", str(marker)])
+    try:
+        import time
+
+        deadline = time.monotonic() + 10
+        while not marker.exists() and time.monotonic() < deadline:
+            time.sleep(.05)
+        assert marker.exists()
+        assert process_is_running(child.pid)
+        assert child.poll() is None
+    finally:
+        child.terminate()
+        child.wait(timeout=10)
+    assert not process_is_running(child.pid)
+
+
+def test_episode_jobs_are_filtered_before_limiting(monkeypatch):
+    from fastapi.testclient import TestClient
+    from storyvision.api.app import app
+    from storyvision.api import v16
+
+    jobs = {str(i): {"job_id": str(i), "episode_id": "other", "created_at": i}
+            for i in range(2, 43)}
+    jobs["wanted"] = {"job_id": "wanted", "episode_id": "wanted", "created_at": 1, "result": {"private": True}}
+    monkeypatch.setattr(v16, "_JOBS", jobs)
+    response = TestClient(app).get("/api/v16/jobs?episode_id=wanted&limit=1")
+    assert response.json() == [{"job_id": "wanted", "episode_id": "wanted", "created_at": 1}]
+    assert TestClient(app).get("/api/v16/jobs?limit=41").status_code == 422
+
+
+def test_product_version_matches_active_package_metadata():
+    import json
+    from importlib.metadata import version
+    from pathlib import Path
+
+    from storyvision import __version__
+    from storyvision.v16 import VERSION, VERSION_DISPLAY
+
+    root = Path(__file__).resolve().parents[1]
+    package = json.loads((root / "frontend/package.json").read_text("utf-8"))
+    lock = json.loads((root / "frontend/package-lock.json").read_text("utf-8"))
+    assert version("storyvision") == VERSION == __version__ == package["version"] == lock["packages"][""]["version"]
+    assert VERSION_DISPLAY == "V" + __version__.removesuffix(".0")

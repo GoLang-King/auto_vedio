@@ -8,6 +8,8 @@ export default {
           bg: "#0b0d11",
           panel: "#13161d",
           elevated: "#1a1f29",
+          hover: "#283346",
+          outline: "#49576e",
           border: "#262d3b",
           accent: "#3b82f6",
           amber: "#f59e0b",

@@ -38,7 +38,7 @@ try {
 .\.venv\Scripts\storyvision-web.exe
 ```
 
-测试通过后打开 `/studio`。两个系统共用一个后端和一个 Vite 构建；`/novel`、`/materials`、`/production` 保留各自专用功能。`/app` 转向工作室，`/classic` 仅供旧工作流兼容。Windows 手工运行入口不依赖 Bash 或 systemd；Ubuntu systemd 仅为已部署主机的可选守护方式。烟测使用临时回环端口，不启动爬虫或模型，也不操作现有 8767 服务。
+测试通过后打开 `/studio`。两个系统共用一个后端和一个 Vite 构建；`/novel`、`/materials`、`/production` 保留各自专用功能；新导航位于 `/studio/workbench/<类型>`，历史书签仍有效。`/app` 转向工作室，`/classic` 仅供旧工作流兼容。Windows 手工运行入口不依赖 Bash 或 systemd；Ubuntu systemd 仅为已部署主机的可选守护方式。烟测使用临时回环端口，不启动爬虫或模型，也不操作现有 8767 服务。附加 `--media` 会用本机 FFmpeg 生成无声测试素材、验证中文路径和带字幕裁剪导出，不调用生成模型。
 
 只使用固定分段和自有素材的剪辑模式，不需要 GPU、Tela 或文本模型。小说模式需要能访问的文本模型、对应的 Tela 权重和配音网络。新机器先用 `tela doctor` 检查，权重名称看 [storyvision.yaml](storyvision.yaml)，包括 FL2VA INT8 基座、pi‑H3 1.5 DWD、H3 文本编码器、兼容视频/音频 VAE。总权重约 54 GB。先选择标准生成档，精细档不是显存承诺。
 

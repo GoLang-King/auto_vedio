@@ -21,7 +21,7 @@ jobs:
         working-directory: frontend
       - run: bash deploy/install-face-models.sh
       - run: python -m pytest -q
-      - run: python scripts/smoke_local.py
+      - run: python scripts/smoke_local.py --media --media-output out/smoke
 
   windows-smoke:
     runs-on: windows-latest
@@ -41,4 +41,12 @@ jobs:
       - run: npm test
         working-directory: frontend
       - run: python -m pytest -q tests/test_platform_compat.py
-      - run: python scripts/smoke_local.py
+      - name: Ensure FFmpeg is available
+        shell: pwsh
+        run: |
+          if (!(Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg --yes --no-progress
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          Get-Command ffmpeg, ffprobe
+      - run: python scripts/smoke_local.py --media --media-output out/smoke

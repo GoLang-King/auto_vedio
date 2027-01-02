@@ -28,6 +28,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 from storyvision import __version__
+from storyvision.api.diagnostics import failure_message, report_error
 from storyvision.core.pipeline.production import ProductionOptions, produce
 from storyvision.core.taskstore import TaskStore
 from storyvision.core.resources import ResourceBusy, ResourceScheduler, host_resources
@@ -83,14 +84,14 @@ def _start_crawler_guard() -> None:
         from storyvision.adapters.crawlers import guard
 
         guard.start_guard()
-    except Exception:  # noqa: BLE001 - monitoring must never block the web UI
-        pass
+    except Exception as exc:  # noqa: BLE001 - monitoring must never block the web UI
+        report_error(logger, "crawler_guard_start_failed", exc)
     try:
         from storyvision.core.gpu_watchdog import get_gpu_watchdog
 
         get_gpu_watchdog().start()
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as exc:  # noqa: BLE001
+        report_error(logger, "gpu_watchdog_start_failed", exc)
 
 
 def _stop_gpu_watchdog() -> None:
@@ -98,8 +99,8 @@ def _stop_gpu_watchdog() -> None:
         from storyvision.core.gpu_watchdog import get_gpu_watchdog
 
         get_gpu_watchdog().stop()
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as exc:  # noqa: BLE001
+        report_error(logger, "gpu_watchdog_stop_failed", exc)
 
 
 @app.get("/favicon.ico", include_in_schema=False)
@@ -757,14 +758,13 @@ def get_file(task_id: str, rel_path: str):
 
 @app.exception_handler(Exception)
 async def on_error(request: Request, exc: Exception):
-    request_id = uuid4().hex
     route = getattr(request.scope.get("route"), "path", "<unmatched>")
-    logger.error(
-        "unhandled_request request_id=%s method=%s route=%s",
-        request_id, request.method, route, exc_info=exc,
+    request_id = report_error(logger, "unhandled_request", exc, method=request.method, route=route)
+    message = failure_message(request_id)
+    return JSONResponse(
+        status_code=500, content={"detail": message, "error": message, "request_id": request_id},
+        headers={"X-Request-ID": request_id},
     )
-    message = f"服务处理失败，请重试。排查编号：{request_id}"
-    return JSONResponse(status_code=500, content={"detail": message, "error": message, "request_id": request_id})
 
 
 @app.get("/classic", response_class=HTMLResponse)

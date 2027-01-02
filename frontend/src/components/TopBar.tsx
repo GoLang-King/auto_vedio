@@ -1,4 +1,4 @@
-import { navigateApp } from "../studioRoutes";
+import { navigateApp, workbenchPath } from "../studioRoutes";
 import { releaseLabel } from "../version";
 import React from "react";
 import {
@@ -67,7 +67,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             onClick={() => navigateApp("/studio")}
             className="text-[11px] px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25"
           >
-            切换分页工作室
+            返回工作室首页
           </button>
         </div>
 
@@ -81,16 +81,11 @@ export const TopBar: React.FC<TopBarProps> = ({
               <button
                 key={tab.id}
                 type="button"
+                aria-current={active ? "page" : undefined}
                 data-testid={`tab-${tab.id}`}
                 onClick={() => {
                   setActiveWorkbench(tab.id);
-                  const path =
-                    tab.id === "novel"
-                      ? "/novel"
-                      : tab.id === "materials"
-                        ? "/materials"
-                        : "/production";
-                  navigateApp(path);
+                  navigateApp(workbenchPath(tab.id));
                 }}
                 className={`flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
                   active

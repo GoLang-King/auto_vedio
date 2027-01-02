@@ -74,7 +74,7 @@ const apiJson = (path: string, init?: RequestInit) => req<any>(`/api/v16/${path}
 const WaveformBars: React.FC<{ peaks?: number[] }> = ({ peaks }) => {
   const bars = peaks && peaks.length ? peaks : Array.from({ length: 32 }, (_, i) => 0.25 + ((i * 7) % 10) * 0.06);
   return (
-    <div className="flex items-end gap-[2px] h-9 w-full bg-slate-950/90 px-2 py-1 rounded border border-slate-800" aria-label="音频波形预览">
+    <div className="flex items-end gap-[2px] h-9 w-full bg-studio-bg/90 px-2 py-1 rounded border border-studio-border" aria-label="音频波形预览">
       {bars.slice(0, 64).map((v, i) => (
         <span
           key={i}
@@ -378,7 +378,7 @@ export const AssetCenterV161: React.FC<AssetCenterProps> = ({
 
   if (loadingCatalog) {
     return (
-      <div className="rounded-xl border border-slate-800 bg-slate-900 p-6 text-xs text-slate-300">
+      <div className="rounded-xl border border-studio-border bg-studio-panel p-6 text-xs text-studio-text">
         正在加载统一素材中心能力目录（7 类业务适配器）…
       </div>
     );
@@ -398,13 +398,13 @@ export const AssetCenterV161: React.FC<AssetCenterProps> = ({
   return (
     <div data-testid="asset-center-v161" className="space-y-4">
       {/* 7 大素材类型领域切换栏（严格由后端 /api/v16/assets/catalog 动态驱动） */}
-      <section className="rounded-xl border border-slate-800 bg-slate-900 p-3 space-y-2">
+      <section className="rounded-xl border border-studio-border bg-studio-panel p-3 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-sm font-semibold text-white">统一素材中心（按业务类型隔离来源与工作流）</h2>
-            <p className="text-[11px] text-slate-400">{activeMeta?.description_zh}</p>
+            <p className="text-[11px] text-studio-muted">{activeMeta?.description_zh}</p>
           </div>
-          <span className="text-[11px] font-mono text-teal-300 bg-slate-950 px-2 py-0.5 rounded border border-slate-800">
+          <span className="text-[11px] font-mono text-teal-300 bg-studio-bg px-2 py-0.5 rounded border border-studio-border">
             V16.1 动态能力发现 · {catalog.length} 类资产
           </span>
         </div>
@@ -422,7 +422,7 @@ export const AssetCenterV161: React.FC<AssetCenterProps> = ({
                 className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors border ${
                   active
                     ? "bg-teal-600 border-teal-400 text-white"
-                    : "bg-slate-950 border-slate-800 text-slate-300 hover:bg-slate-800"
+                    : "bg-studio-bg border-studio-border text-studio-text hover:bg-studio-elevated"
                 }`}
               >
                 {t.label_zh}
@@ -435,9 +435,9 @@ export const AssetCenterV161: React.FC<AssetCenterProps> = ({
       {/* 1. 视频素材：完整保留抖音、B站、YouTube 三平台检索/预览/直下/SAM2 提取 + 本地导入 */}
       {activeType === "video" && (
         <div className="space-y-4">
-          <div className="rounded-lg border border-slate-800 bg-slate-900 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="text-slate-300">支持本地视频直接导入本机素材库（MP4 / MOV / MKV / WebM）：</span>
-            <label className="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 cursor-pointer">
+          <div className="rounded-lg border border-studio-border bg-studio-panel p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="text-studio-text">支持本地视频直接导入本机素材库（MP4 / MOV / MKV / WebM）：</span>
+            <label className="px-3 py-1.5 rounded bg-studio-elevated hover:bg-studio-hover border border-studio-outline cursor-pointer">
               导入本地视频
               <input
                 type="file"
@@ -464,9 +464,9 @@ export const AssetCenterV161: React.FC<AssetCenterProps> = ({
       {activeType !== "video" && activeMeta && (
         <div className="space-y-4">
           {/* 动态 Provider 选择与搜索/导入条 */}
-          <section data-testid={`provider-panel-${activeType}`} className="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-3 text-xs">
+          <section data-testid={`provider-panel-${activeType}`} className="rounded-xl border border-studio-border bg-studio-panel p-4 space-y-3 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-semibold text-slate-200">
+              <span className="font-semibold text-studio-text">
                 「{activeMeta.label_zh}」专属来源（后端能力实时声明）：
               </span>
               {activeType === "movie" && (
@@ -485,7 +485,7 @@ export const AssetCenterV161: React.FC<AssetCenterProps> = ({
                   className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded border cursor-pointer ${
                     selectedProviders.includes(p.provider_id)
                       ? "border-teal-500 bg-teal-950/50 text-teal-200"
-                      : "border-slate-700 bg-slate-950 text-slate-300"
+                      : "border-studio-outline bg-studio-bg text-studio-text"
                   }`}
                 >
                   {p.can_search && (
@@ -526,14 +526,14 @@ export const AssetCenterV161: React.FC<AssetCenterProps> = ({
                             ? "输入拟音/环境音关键词（如：rain, footsteps, wind, door）"
                             : "输入素材关键词"
                   }
-                  className="flex-1 min-w-[220px] rounded bg-slate-950 border border-slate-700 px-3 py-2 text-xs"
+                  className="flex-1 min-w-[220px] rounded bg-studio-bg border border-studio-outline px-3 py-2 text-xs"
                 />
                 {activeType === "music" && (
                   <select
                     aria-label="配乐情绪筛选"
                     value={mood}
                     onChange={(e) => setMood(e.target.value)}
-                    className="rounded bg-slate-950 border border-slate-700 px-2.5 py-2 text-xs"
+                    className="rounded bg-studio-bg border border-studio-outline px-2.5 py-2 text-xs"
                   >
                     <option value="">全部情绪</option>
                     <option value="calm">舒缓 / 治愈 (calm)</option>
@@ -547,7 +547,7 @@ export const AssetCenterV161: React.FC<AssetCenterProps> = ({
                     aria-label="音效分类筛选"
                     value={category}
                     onChange={(e) => setCategory(e.target.value)}
-                    className="rounded bg-slate-950 border border-slate-700 px-2.5 py-2 text-xs"
+                    className="rounded bg-studio-bg border border-studio-outline px-2.5 py-2 text-xs"
                   >
                     <option value="">全部音效分类</option>
                     <option value="rain">雨声 / 天气</option>
@@ -569,8 +569,8 @@ export const AssetCenterV161: React.FC<AssetCenterProps> = ({
 
             {/* 本地文件导入按钮（按类型限定 accept） */}
             {activeMeta.providers.some((p) => p.can_import_local) && (
-              <div className="flex flex-wrap items-center gap-3 pt-1 border-t border-slate-800">
-                <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 cursor-pointer">
+              <div className="flex flex-wrap items-center gap-3 pt-1 border-t border-studio-border">
+                <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded bg-studio-elevated hover:bg-studio-hover border border-studio-outline cursor-pointer">
                   <span>
                     {activeType === "music"
                       ? "导入本地配乐 (MP3/WAV/OGG/FLAC)"
@@ -608,7 +608,7 @@ export const AssetCenterV161: React.FC<AssetCenterProps> = ({
                     <input
                       value={charBindName}
                       onChange={(e) => setCharBindName(e.target.value)}
-                      className="w-28 rounded bg-slate-950 border border-slate-700 px-2 py-1"
+                      className="w-28 rounded bg-studio-bg border border-studio-outline px-2 py-1"
                     />
                   </label>
                 )}
@@ -624,7 +624,7 @@ export const AssetCenterV161: React.FC<AssetCenterProps> = ({
             {providerReports.length > 0 && (
               <div className="flex flex-wrap gap-2 text-[11px]">
                 {providerReports.map((r) => (
-                  <span key={r.provider} className="px-2 py-0.5 rounded bg-slate-950 border border-slate-800 text-slate-300">
+                  <span key={r.provider} className="px-2 py-0.5 rounded bg-studio-bg border border-studio-border text-studio-text">
                     <b>{r.label_zh || r.provider}</b>: {r.status} · {r.count} 条 · 请求 {r.requests_sent} 次
                     {r.message ? ` (${r.message})` : ""}
                   </span>
@@ -637,16 +637,16 @@ export const AssetCenterV161: React.FC<AssetCenterProps> = ({
           {(activeType === "music" || activeType === "sfx") && (
             <div className="space-y-4">
               {hits.length > 0 && (
-                <section className="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-3 text-xs">
+                <section className="rounded-xl border border-studio-border bg-studio-panel p-4 space-y-3 text-xs">
                   <h3 className="font-semibold text-white">在线合法检索结果（可直接真实试听与下载入库）</h3>
                   <div className="grid md:grid-cols-2 gap-3">
                     {hits.map((h, i) => (
-                      <article key={`${h.provider}_${h.id}_${i}`} data-testid={`audio-hit-${i}`} className="rounded-lg border border-slate-800 bg-slate-950 p-3 space-y-2">
+                      <article key={`${h.provider}_${h.id}_${i}`} data-testid={`audio-hit-${i}`} className="rounded-lg border border-studio-border bg-studio-bg p-3 space-y-2">
                         <div className="flex justify-between gap-2">
-                          <div className="font-medium text-slate-100 truncate">{h.title}</div>
+                          <div className="font-medium text-studio-text truncate">{h.title}</div>
                           <span className="text-[10px] text-teal-300 shrink-0">{h.source_label}</span>
                         </div>
-                        <p className="text-[11px] text-slate-400">
+                        <p className="text-[11px] text-studio-muted">
                           创作者：{h.creator} · 时长：{h.duration_s ? `${h.duration_s}s` : "流式"} · 授权：{h.license}
                         </p>
                         <audio data-testid={`audio-player-hit-${i}`} controls preload="none" src={h.preview_url || h.url} className="w-full h-9" />
@@ -660,7 +660,7 @@ export const AssetCenterV161: React.FC<AssetCenterProps> = ({
                             下载入库并生成波形
                           </button>
                           {h.page_url && (
-                            <a href={h.page_url} target="_blank" rel="noreferrer" className="px-2.5 py-1 rounded bg-slate-800 text-slate-300">
+                            <a href={h.page_url} target="_blank" rel="noreferrer" className="px-2.5 py-1 rounded bg-studio-elevated text-studio-text">
                               查看授权来源页
                             </a>
                           )}
@@ -671,33 +671,33 @@ export const AssetCenterV161: React.FC<AssetCenterProps> = ({
                 </section>
               )}
 
-              <section className="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-3 text-xs">
+              <section className="rounded-xl border border-studio-border bg-studio-panel p-4 space-y-3 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="font-semibold text-white">本地{activeMeta.label_zh}库（真实试听 · RMS 波形 · 截取与音量调节）</h3>
                   <div className="flex flex-wrap gap-2 items-center text-[11px]">
                     <label>
                       起点(s)
-                      <input type="number" min={0} step={0.5} value={audioTrimStart} onChange={(e) => setAudioTrimStart(Number(e.target.value))} className="ml-1 w-14 rounded bg-slate-950 border border-slate-700 px-1.5 py-0.5" />
+                      <input type="number" min={0} step={0.5} value={audioTrimStart} onChange={(e) => setAudioTrimStart(Number(e.target.value))} className="ml-1 w-14 rounded bg-studio-bg border border-studio-outline px-1.5 py-0.5" />
                     </label>
                     <label>
                       终点(s)
-                      <input type="number" min={0.5} step={0.5} value={audioTrimEnd} onChange={(e) => setAudioTrimEnd(Number(e.target.value))} className="ml-1 w-14 rounded bg-slate-950 border border-slate-700 px-1.5 py-0.5" />
+                      <input type="number" min={0.5} step={0.5} value={audioTrimEnd} onChange={(e) => setAudioTrimEnd(Number(e.target.value))} className="ml-1 w-14 rounded bg-studio-bg border border-studio-outline px-1.5 py-0.5" />
                     </label>
                     <label>
                       音量(dB)
-                      <input type="number" min={-24} max={18} step={1} value={audioVolDb} onChange={(e) => setAudioVolDb(Number(e.target.value))} className="ml-1 w-14 rounded bg-slate-950 border border-slate-700 px-1.5 py-0.5" />
+                      <input type="number" min={-24} max={18} step={1} value={audioVolDb} onChange={(e) => setAudioVolDb(Number(e.target.value))} className="ml-1 w-14 rounded bg-studio-bg border border-studio-outline px-1.5 py-0.5" />
                     </label>
                   </div>
                 </div>
                 {repoItems.length === 0 ? (
-                  <p className="text-slate-400">暂无本地{activeMeta.label_zh}，请点击上方搜索下载或导入本地音频文件。</p>
+                  <p className="text-studio-muted">暂无本地{activeMeta.label_zh}，请点击上方搜索下载或导入本地音频文件。</p>
                 ) : (
                   <div className="grid md:grid-cols-2 gap-3">
                     {repoItems.map((item) => (
-                      <article key={item.asset_id} className="rounded-lg border border-slate-800 bg-slate-950 p-3 space-y-2">
+                      <article key={item.asset_id} className="rounded-lg border border-studio-border bg-studio-bg p-3 space-y-2">
                         <div className="flex justify-between gap-2">
                           <span className="font-medium text-white truncate">{item.title}</span>
-                          <span className="font-mono text-[10px] text-slate-400">{item.duration_s}s · v{item.version}</span>
+                          <span className="font-mono text-[10px] text-studio-muted">{item.duration_s}s · v{item.version}</span>
                         </div>
                         <WaveformBars peaks={item.metadata?.waveform} />
                         <audio controls src={item.preview_url} className="w-full h-9" />
@@ -710,7 +710,7 @@ export const AssetCenterV161: React.FC<AssetCenterProps> = ({
                           >
                             按上方参数截取 / 调音量
                           </button>
-                          <a href={`${item.preview_url}?download=1`} download className="px-2.5 py-1 rounded bg-slate-800 text-slate-200">
+                          <a href={`${item.preview_url}?download=1`} download className="px-2.5 py-1 rounded bg-studio-elevated text-studio-text">
                             下载文件
                           </a>
                         </div>
@@ -726,14 +726,14 @@ export const AssetCenterV161: React.FC<AssetCenterProps> = ({
           {activeType === "novel" && (
             <div className="space-y-4">
               {hits.length > 0 && (
-                <section className="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-2 text-xs">
+                <section className="rounded-xl border border-studio-border bg-studio-panel p-4 space-y-2 text-xs">
                   <h3 className="font-semibold text-white">公版小说检索结果（Project Gutenberg / Internet Archive）</h3>
                   <div className="grid md:grid-cols-2 gap-2.5">
                     {hits.map((h, i) => (
-                      <article key={h.id + i} className="rounded border border-slate-800 bg-slate-950 p-3 flex items-center justify-between gap-2">
+                      <article key={h.id + i} className="rounded border border-studio-border bg-studio-bg p-3 flex items-center justify-between gap-2">
                         <div className="min-w-0">
                           <div className="font-medium text-white truncate">{h.title}</div>
-                          <div className="text-[11px] text-slate-400">{h.creator} · {h.license}</div>
+                          <div className="text-[11px] text-studio-muted">{h.creator} · {h.license}</div>
                         </div>
                         <button
                           type="button"
@@ -749,7 +749,7 @@ export const AssetCenterV161: React.FC<AssetCenterProps> = ({
                 </section>
               )}
 
-              <section className="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-2.5 text-xs">
+              <section className="rounded-xl border border-studio-border bg-studio-panel p-4 space-y-2.5 text-xs">
                 <h3 className="font-semibold text-white">小说正文粘贴与自动章节拆分</h3>
                 <input
                   aria-label="小说书名"
@@ -757,7 +757,7 @@ export const AssetCenterV161: React.FC<AssetCenterProps> = ({
                   value={novelTitle}
                   onChange={(e) => setNovelTitle(e.target.value)}
                   placeholder="书名（可选，例如：雨夜便利店悬案）"
-                  className="w-full rounded bg-slate-950 border border-slate-700 px-3 py-1.5"
+                  className="w-full rounded bg-studio-bg border border-studio-outline px-3 py-1.5"
                 />
                 <textarea
                   aria-label="小说正文粘贴区"
@@ -766,7 +766,7 @@ export const AssetCenterV161: React.FC<AssetCenterProps> = ({
                   value={novelPaste}
                   onChange={(e) => setNovelPaste(e.target.value)}
                   placeholder={"粘贴完整小说正文（支持「第一章 / Chapter 1 / # 标题」自动拆章）…"}
-                  className="w-full rounded bg-slate-950 border border-slate-700 p-2.5"
+                  className="w-full rounded bg-studio-bg border border-studio-outline p-2.5"
                 />
                 <button
                   type="button"
@@ -780,7 +780,7 @@ export const AssetCenterV161: React.FC<AssetCenterProps> = ({
               </section>
 
               {/* 小说阅读与章节/人物/剧情分析三栏区 */}
-              <section data-testid="novel-reader-workspace" className="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-3 text-xs">
+              <section data-testid="novel-reader-workspace" className="rounded-xl border border-studio-border bg-studio-panel p-4 space-y-3 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="font-semibold text-white">已导入小说书架 ({repoItems.length})</h3>
                   <div className="flex flex-wrap gap-1.5">
@@ -795,7 +795,7 @@ export const AssetCenterV161: React.FC<AssetCenterProps> = ({
                         className={`px-2.5 py-1 rounded border ${
                           activeNovel?.asset_id === n.asset_id
                             ? "border-teal-500 bg-teal-950/60 text-teal-200"
-                            : "border-slate-700 bg-slate-950 text-slate-300"
+                            : "border-studio-outline bg-studio-bg text-studio-text"
                         }`}
                       >
                         {n.title} ({n.metadata?.chapters?.length || 0}章)
@@ -806,8 +806,8 @@ export const AssetCenterV161: React.FC<AssetCenterProps> = ({
 
                 {activeNovel ? (
                   <div className="grid lg:grid-cols-12 gap-3">
-                    <div className="lg:col-span-3 rounded border border-slate-800 bg-slate-950 p-2.5 space-y-1 max-h-80 overflow-y-auto">
-                      <div className="font-semibold text-slate-300 mb-1">章节目录 ({activeNovel.metadata?.chapters?.length || 0})</div>
+                    <div className="lg:col-span-3 rounded border border-studio-border bg-studio-bg p-2.5 space-y-1 max-h-80 overflow-y-auto">
+                      <div className="font-semibold text-studio-text mb-1">章节目录 ({activeNovel.metadata?.chapters?.length || 0})</div>
                       {(activeNovel.metadata?.chapters || []).map((ch: any, idx: number) => (
                         <button
                           key={ch.chapter_index}
@@ -815,14 +815,14 @@ export const AssetCenterV161: React.FC<AssetCenterProps> = ({
                           data-testid={`novel-chapter-btn-${idx}`}
                           onClick={() => setActiveChapterIdx(idx)}
                           className={`w-full text-left px-2 py-1.5 rounded truncate ${
-                            activeChapterIdx === idx ? "bg-teal-600 text-white" : "hover:bg-slate-800 text-slate-300"
+                            activeChapterIdx === idx ? "bg-teal-600 text-white" : "hover:bg-studio-elevated text-studio-text"
                           }`}
                         >
                           {ch.title} ({ch.char_count}字)
                         </button>
                       ))}
                     </div>
-                    <div className="lg:col-span-6 rounded border border-slate-800 bg-slate-950 p-3 space-y-2 max-h-80 overflow-y-auto">
+                    <div className="lg:col-span-6 rounded border border-studio-border bg-studio-bg p-3 space-y-2 max-h-80 overflow-y-auto">
                       <div className="flex items-center justify-between gap-2">
                         <h4 className="font-semibold text-white">
                           {activeNovel.metadata?.chapters?.[activeChapterIdx]?.title || activeNovel.title}
@@ -840,30 +840,30 @@ export const AssetCenterV161: React.FC<AssetCenterProps> = ({
                           </button>
                         )}
                       </div>
-                      <pre className="whitespace-pre-wrap font-sans text-slate-200 leading-relaxed">
+                      <pre className="whitespace-pre-wrap font-sans text-studio-text leading-relaxed">
                         {activeNovel.metadata?.chapters?.[activeChapterIdx]?.content || "暂无正文"}
                       </pre>
                     </div>
-                    <div className="lg:col-span-3 rounded border border-slate-800 bg-slate-950 p-2.5 space-y-2 max-h-80 overflow-y-auto">
+                    <div className="lg:col-span-3 rounded border border-studio-border bg-studio-bg p-2.5 space-y-2 max-h-80 overflow-y-auto">
                       <div className="font-semibold text-teal-300">人物与剧情分析</div>
-                      <p className="text-slate-400">
+                      <p className="text-studio-muted">
                         总字数：{activeNovel.metadata?.analysis?.total_chars || 0} · 对白数：{activeNovel.metadata?.analysis?.dialogue_count || 0}
                       </p>
                       <div>
-                        <div className="text-slate-300 font-medium mb-1">识别人物：</div>
+                        <div className="text-studio-text font-medium mb-1">识别人物：</div>
                         <div className="flex flex-wrap gap-1">
                           {(activeNovel.metadata?.analysis?.characters || []).map((c: any) => (
-                            <span key={c.name} className="px-2 py-0.5 rounded bg-slate-800 text-amber-200">
+                            <span key={c.name} className="px-2 py-0.5 rounded bg-studio-elevated text-amber-200">
                               {c.name} ({c.mentions})
                             </span>
                           ))}
                         </div>
                       </div>
                       <div>
-                        <div className="text-slate-300 font-medium mb-1">场景线索：</div>
+                        <div className="text-studio-text font-medium mb-1">场景线索：</div>
                         <div className="flex flex-wrap gap-1">
                           {(activeNovel.metadata?.analysis?.scene_keywords || []).map((s: string) => (
-                            <span key={s} className="px-1.5 py-0.5 rounded bg-slate-800 text-sky-300">
+                            <span key={s} className="px-1.5 py-0.5 rounded bg-studio-elevated text-sky-300">
                               {s}
                             </span>
                           ))}
@@ -872,7 +872,7 @@ export const AssetCenterV161: React.FC<AssetCenterProps> = ({
                     </div>
                   </div>
                 ) : (
-                  <p className="text-slate-400">请上传本地 TXT/EPUB/Markdown、粘贴正文或从公版小说库导入。</p>
+                  <p className="text-studio-muted">请上传本地 TXT/EPUB/Markdown、粘贴正文或从公版小说库导入。</p>
                 )}
               </section>
             </div>
@@ -882,16 +882,16 @@ export const AssetCenterV161: React.FC<AssetCenterProps> = ({
           {activeType === "movie" && (
             <div className="space-y-4">
               {hits.length > 0 && (
-                <section className="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-2 text-xs">
+                <section className="rounded-xl border border-studio-border bg-studio-panel p-4 space-y-2 text-xs">
                   <h3 className="font-semibold text-white">公版完整电影库结果（自动排除预告片与解说）</h3>
                   <div className="grid md:grid-cols-2 gap-2.5">
                     {hits.map((h, i) => (
-                      <article key={h.id + i} className="rounded border border-slate-800 bg-slate-950 p-3 flex items-center justify-between gap-2">
+                      <article key={h.id + i} className="rounded border border-studio-border bg-studio-bg p-3 flex items-center justify-between gap-2">
                         <div className="min-w-0">
                           <div className="font-medium text-white truncate">{h.title}</div>
-                          <div className="text-[11px] text-slate-400">{h.year || "经典"} · {h.runtime || "完整长片"} · {h.license}</div>
+                          <div className="text-[11px] text-studio-muted">{h.year || "经典"} · {h.runtime || "完整长片"} · {h.license}</div>
                         </div>
-                        <a href={h.page_url} target="_blank" rel="noreferrer" className="px-2.5 py-1 rounded bg-slate-800 text-sky-300 shrink-0">
+                        <a href={h.page_url} target="_blank" rel="noreferrer" className="px-2.5 py-1 rounded bg-studio-elevated text-sky-300 shrink-0">
                           详情与授权页
                         </a>
                       </article>
@@ -900,7 +900,7 @@ export const AssetCenterV161: React.FC<AssetCenterProps> = ({
                 </section>
               )}
 
-              <section data-testid="movie-studio-panel" className="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-3 text-xs">
+              <section data-testid="movie-studio-panel" className="rounded-xl border border-studio-border bg-studio-panel p-4 space-y-3 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="font-semibold text-white">已导入本地电影原片 ({repoItems.length})</h3>
                   <div className="flex flex-wrap gap-1.5">
@@ -915,7 +915,7 @@ export const AssetCenterV161: React.FC<AssetCenterProps> = ({
                         className={`px-2.5 py-1 rounded border ${
                           activeMovie?.asset_id === m.asset_id
                             ? "border-teal-500 bg-teal-950/60 text-teal-200"
-                            : "border-slate-700 bg-slate-950 text-slate-300"
+                            : "border-studio-outline bg-studio-bg text-studio-text"
                         }`}
                       >
                         {m.title} ({m.duration_s}s)
@@ -935,7 +935,7 @@ export const AssetCenterV161: React.FC<AssetCenterProps> = ({
                           src={`${activeMovie.preview_url}#t=${movieSeekTime}`}
                           className="w-full max-h-72 bg-black"
                         />
-                        <div className="text-[11px] text-slate-400">
+                        <div className="text-[11px] text-studio-muted">
                           {activeMovie.title} · {activeMovie.width}×{activeMovie.height} · 时长 {activeMovie.duration_s}s
                         </div>
                       </div>
@@ -951,7 +951,7 @@ export const AssetCenterV161: React.FC<AssetCenterProps> = ({
                         </button>
                         <label className="block rounded border border-sky-700/60 bg-sky-950/30 p-3 space-y-1.5 cursor-pointer">
                           <span className="font-medium text-sky-200 block">2. 按指定人物正脸检索原片镜头 (本机 SFace 人脸比对)</span>
-                          <span className="text-[11px] text-slate-400 block">上传人物正脸参考图，自动返回该人物出现的全部镜头与切出片段：</span>
+                          <span className="text-[11px] text-studio-muted block">上传人物正脸参考图，自动返回该人物出现的全部镜头与切出片段：</span>
                           <input
                             data-testid="movie-character-search-input"
                             type="file"
@@ -968,7 +968,7 @@ export const AssetCenterV161: React.FC<AssetCenterProps> = ({
 
                     {activeMovie.metadata?.shot_index?.shots?.length > 0 && (
                       <div className="space-y-2">
-                        <div className="font-semibold text-slate-200">
+                        <div className="font-semibold text-studio-text">
                           全片镜头索引表（{activeMovie.metadata.shot_index.shot_count} 镜 · 点击跳播）：
                         </div>
                         <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2">
@@ -977,10 +977,10 @@ export const AssetCenterV161: React.FC<AssetCenterProps> = ({
                               key={sh.shot_id}
                               type="button"
                               onClick={() => setMovieSeekTime(sh.start_s)}
-                              className="rounded border border-slate-800 bg-slate-950 hover:border-teal-500 p-1.5 text-left space-y-1"
+                              className="rounded border border-studio-border bg-studio-bg hover:border-teal-500 p-1.5 text-left space-y-1"
                             >
                               {sh.keyframe_url && <img src={sh.keyframe_url} alt={sh.shot_id} className="w-full h-20 object-cover rounded" />}
-                              <div className="text-[10px] font-mono text-slate-300">
+                              <div className="text-[10px] font-mono text-studio-text">
                                 {sh.shot_id} · {sh.start_s}s–{sh.end_s}s
                               </div>
                             </button>
@@ -996,7 +996,7 @@ export const AssetCenterV161: React.FC<AssetCenterProps> = ({
                         </div>
                         <div className="grid md:grid-cols-3 gap-2">
                           {(charSearchRes.matched_shots?.length ? charSearchRes.matched_shots : charSearchRes.all_shots || []).slice(0, 9).map((sh: any) => (
-                            <div key={sh.shot_id} className="rounded border border-slate-800 bg-slate-950 p-2 space-y-1">
+                            <div key={sh.shot_id} className="rounded border border-studio-border bg-studio-bg p-2 space-y-1">
                               {sh.keyframe_url && <img src={sh.keyframe_url} alt={sh.shot_id} className="w-full h-24 object-cover rounded" />}
                               <div className="text-[11px] font-mono">
                                 {sh.shot_id} ({sh.start_s}–{sh.end_s}s) · 相似度 {sh.face_similarity ?? "未检出人脸"} · {sh.matched ? "命中" : "未命中"}
@@ -1009,7 +1009,7 @@ export const AssetCenterV161: React.FC<AssetCenterProps> = ({
                     )}
                   </div>
                 ) : (
-                  <p className="text-slate-400">尚未导入本地电影原片。请点击上方「导入本地合法电影原片」上传 MP4/MKV/MOV。</p>
+                  <p className="text-studio-muted">尚未导入本地电影原片。请点击上方「导入本地合法电影原片」上传 MP4/MKV/MOV。</p>
                 )}
               </section>
             </div>
@@ -1017,28 +1017,28 @@ export const AssetCenterV161: React.FC<AssetCenterProps> = ({
 
           {/* 专属界面 4：图片素材与人物定妆（网格预览、裁剪、主体抠图、角色绑定、定妆审批与版本管理） */}
           {(activeType === "image" || activeType === "character_portrait") && (
-            <section className="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-3 text-xs">
+            <section className="rounded-xl border border-studio-border bg-studio-panel p-4 space-y-3 text-xs">
               <h3 className="font-semibold text-white">
                 {activeType === "image" ? "图片素材网格（裁剪 / 主体提取 / 转为定妆）" : "人物定妆卡与版本管理（角色绑定 / 定妆审批）"}
               </h3>
               {repoItems.length === 0 && hits.length === 0 ? (
-                <p className="text-slate-400">暂无{activeMeta.label_zh}，请上传本地图片或点击上方搜索已有视频抽帧/定妆资产。</p>
+                <p className="text-studio-muted">暂无{activeMeta.label_zh}，请上传本地图片或点击上方搜索已有视频抽帧/定妆资产。</p>
               ) : (
                 <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
                   {repoItems.map((item) => (
-                    <article key={item.asset_id} className="rounded-lg border border-slate-800 bg-slate-950 p-2.5 space-y-2">
+                    <article key={item.asset_id} className="rounded-lg border border-studio-border bg-studio-bg p-2.5 space-y-2">
                       <img src={item.preview_url} alt={item.title} className="w-full h-44 object-contain bg-black rounded" />
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-medium text-white truncate">{item.title}</span>
-                        <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-teal-300">
+                        <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-studio-elevated text-teal-300">
                           v{item.version} · {item.approval_status}
                         </span>
                       </div>
-                      <div className="text-[11px] text-slate-400">
+                      <div className="text-[11px] text-studio-muted">
                         规格：{item.width}×{item.height} · 绑定角色：{item.character_id || "未绑定"}
                       </div>
                       <div className="flex flex-wrap gap-1.5">
-                        <button type="button" onClick={() => runImageProcess(item, "crop")} className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700">
+                        <button type="button" onClick={() => runImageProcess(item, "crop")} className="px-2 py-1 rounded bg-studio-elevated hover:bg-studio-hover">
                           标准裁剪
                         </button>
                         <button type="button" onClick={() => runImageProcess(item, "cutout")} className="px-2 py-1 rounded bg-amber-700 hover:bg-amber-600 text-white">
@@ -1056,10 +1056,10 @@ export const AssetCenterV161: React.FC<AssetCenterProps> = ({
                     </article>
                   ))}
                   {hits.map((h, i) => (
-                    <article key={`${h.id}_${i}`} className="rounded-lg border border-slate-800 bg-slate-950 p-2.5 space-y-1.5">
+                    <article key={`${h.id}_${i}`} className="rounded-lg border border-studio-border bg-studio-bg p-2.5 space-y-1.5">
                       <img src={h.preview_url || h.thumbnail || h.url} alt={h.title} className="w-full h-44 object-contain bg-black rounded" />
                       <div className="font-medium text-white truncate">{h.title}</div>
-                      <div className="text-[11px] text-slate-400">{h.source_label}</div>
+                      <div className="text-[11px] text-studio-muted">{h.source_label}</div>
                     </article>
                   ))}
                 </div>
