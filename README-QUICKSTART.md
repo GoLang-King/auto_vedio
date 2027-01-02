@@ -4,19 +4,47 @@
 
 已经配置好的电脑，直接开 [http://127.0.0.1:8767](http://127.0.0.1:8767/)。
 
-新安装：Linux / Python 3.10+；先安装系统的 `ffmpeg`、`ffprobe` 和中文字体（如 Noto CJK），然后从项目根目录运行：
+新安装请用 Python 3.12 和 Node.js 22（含 npm）。安装 `ffmpeg`、`ffprobe` 并加入 PATH；中文字幕还需要可用的中文字体。先从源码构建前端，缺少构建产物时服务会明确返回 503。
+
+**Ubuntu 24.04**
 
 ```bash
+sudo apt install python3-venv ffmpeg fonts-noto-cjk
 python3 -m venv .venv
-.venv/bin/pip install -e '.[web]'
+.venv/bin/python -m pip install -e '.[web,dev]'
+(cd frontend && npm ci && npm run build && npm test)
+.venv/bin/python scripts/smoke_local.py
 .venv/bin/storyvision-web
 ```
+
+**Windows 10/11（PowerShell）**
+
+```powershell
+Get-Command py, npm.cmd, ffmpeg, ffprobe
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ".[web,dev]"
+Push-Location frontend
+try {
+    npm.cmd ci
+    if ($LASTEXITCODE) { throw "npm ci failed" }
+    npm.cmd run build
+    if ($LASTEXITCODE) { throw "frontend build failed" }
+    npm.cmd test
+    if ($LASTEXITCODE) { throw "frontend tests failed" }
+} finally {
+    Pop-Location
+}
+.\.venv\Scripts\python.exe scripts/smoke_local.py
+.\.venv\Scripts\storyvision-web.exe
+```
+
+测试通过后打开 `/studio`。两个系统共用一个后端和一个 Vite 构建；`/novel`、`/materials`、`/production` 保留各自专用功能。`/app` 转向工作室，`/classic` 仅供旧工作流兼容。Windows 手工运行入口不依赖 Bash 或 systemd；Ubuntu systemd 仅为已部署主机的可选守护方式。烟测使用临时回环端口，不启动爬虫或模型，也不操作现有 8767 服务。
 
 只使用固定分段和自有素材的剪辑模式，不需要 GPU、Tela 或文本模型。小说模式需要能访问的文本模型、对应的 Tela 权重和配音网络。新机器先用 `tela doctor` 检查，权重名称看 [storyvision.yaml](storyvision.yaml)，包括 FL2VA INT8 基座、pi‑H3 1.5 DWD、H3 文本编码器、兼容视频/音频 VAE。总权重约 54 GB。先选择标准生成档，精细档不是显存承诺。
 
 ## 2. 小说生成 AI 视频
 
-1. 打开 **小说生成 AI 视频**，点 **填入试拍小说**，或粘贴你自己的一个完整场景。
+1. 打开 **说个故事**，粘贴自己的一个完整场景；旧书签 `/novel` 仍可直接打开小说工作台。
 2. 可选：在 **参考片** 上传一段短剧。点 **分析参考片**；希望系统识别角色造型、滤镜、运镜等，且已配置视觉模型时，勾选视觉分析。可补充「参考什么、不参考什么」。
 3. 点 **生成分镜与提示词**。这一步只跑导演模型，不渲染视频。展开 S01 等镜头，先检查原文和分镜，再编辑**图片提示词**、**视频提示词**。
 4. 点 **确认提示词 · 生成关键帧**。看角色、光、构图和道具。如果某张图错了，修改图片提示词并点 **重做这张关键帧**。
@@ -52,4 +80,4 @@ export STORYVISION_LLM_MODEL=deepseek-flash
 | 参考人物造型没体现 | 检查参考片是否确实抽到人物，以及使用了视觉分析还是仅测了色调。 |
 | 配音、字幕、交付清晰度不对 | 对照成片和逐镜片段区分生成问题还是后期；低清放大不会增加真实细节。 |
 
-默认产物在 `artifacts/web/`（可用 `STORYVISION_WEB_DIR` 更换）。服务默认仅监听本机。开发验收：`pip install -e '.[web,dev]'` 后执行 `python -m pytest -q`。
+默认产物在 `artifacts/web/`（可用 `STORYVISION_WEB_DIR` 更换）。服务默认仅监听本机。开发验收：先构建前端，再执行 `python -m pytest -q`。Windows 的无模型门槛是 `tests/test_platform_compat.py` 和 `scripts/smoke_local.py`；模型生产、GPU 驱动和 FFmpeg 实际导出需单独实机验收。

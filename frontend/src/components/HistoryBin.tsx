@@ -1,3 +1,4 @@
+import { req } from "../api/client";
 import {useEffect, useState} from "react";
 
 type Entry = {id:string; title:string};
@@ -7,16 +8,14 @@ export function useHistoryBin(scope:string){
   const url = "/api/v16/history-bin/" + encodeURIComponent(scope);
   useEffect(()=>{
     const controller=new AbortController();
-    fetch(url,{signal: controller.signal}).then(r=>r.json()).then(d=>{
+    req<{ids:string[]}>(url,{signal: controller.signal}).then(d=>{
       if (!controller.signal.aborted && Array.isArray(d.ids)) setHidden(d.ids);
     }).catch(()=>{if(!controller.signal.aborted)setMessage("无法读取回收站");});
     return ()=>controller.abort();
   },[url]);
   async function change(ids:string[],restore:boolean){
     try{
-      const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ids,restore})});
-      if(!r.ok)throw Error();
-      const data=await r.json();
+      const data=await req<{ids:string[]}>(url,{method:"POST",body:JSON.stringify({ids,restore})});
       setHidden(data.ids);
       setMessage(restore?"已恢复":"已移入回收站，保留原文件");
       return true;

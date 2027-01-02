@@ -13,36 +13,55 @@ export class HttpError extends Error {
   }
 }
 
-export async function req<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, {
-    headers: { "Content-Type": "application/json", ...(init?.headers || {}) },
-    ...init,
-  });
-  if (!res.ok) {
-    const text = await res.text().catch(() => "");
-    let friendly = text || `请求失败（HTTP ${res.status}）`;
-    if (text.trim().startsWith("{")) {
-      try {
-        const parsed = JSON.parse(text) as Record<string, unknown>;
-        const detail = parsed.detail ?? parsed.message ?? parsed.error;
-        if (typeof detail === "string" && detail.trim()) {
-          friendly = detail.trim();
-        } else if (Array.isArray(detail) && detail.length > 0) {
-          friendly = detail
-            .map((item) =>
-              typeof item === "object" && item && "msg" in item
-                ? String((item as Record<string, unknown>).msg)
-                : String(item),
-            )
-            .join("；");
-        }
-      } catch {
-        // 保留原始文本
-      }
-    }
-    throw new HttpError(res.status, friendly);
+function friendlyDetail(data: unknown): string | undefined {
+  if (!data || typeof data !== "object") return;
+  const body = data as Record<string, unknown>;
+  const detail = body.detail ?? body.message ?? body.error;
+  function safeText(value: unknown): string | undefined {
+    if (typeof value !== "string") return;
+    const clean = value.trim();
+    return clean && !clean.startsWith("<") ? clean.slice(0, 320) : undefined;
   }
-  return (await res.json()) as T;
+  if (Array.isArray(detail)) {
+    return detail.map(item => safeText(item?.msg)).filter(Boolean).slice(0, 4).join("；") || undefined;
+  }
+  if (detail && typeof detail === "object") {
+    return safeText((detail as Record<string, unknown>).message);
+  }
+  return safeText(detail);
+}
+
+export async function req<T>(url: string, init?: RequestInit): Promise<T> {
+  let res: Response;
+  const headers = new Headers(init?.headers);
+  if (typeof init?.body === "string" && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+  try {
+    res = await fetch(url, { ...init, headers });
+  } catch (error) {
+    if (init?.signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
+    throw new HttpError(0, "无法连接 StoryVision 服务，请确认后端已启动后重试。");
+  }
+  let data: unknown;
+  try {
+    data = await res.json();
+  } catch (error) {
+    if (init?.signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
+    if (res.ok) {
+      throw new HttpError(res.status, "服务返回的格式不正确，请检查后端地址并重试。");
+    }
+    throw new HttpError(res.status, `请求未完成（HTTP ${res.status}），请重试。`);
+  }
+  if (!res.ok) throw new HttpError(res.status, friendlyDetail(data) || `请求未完成（HTTP ${res.status}），请重试。`);
+  return data as T;
+}
+
+export function v16Req<T = any>(path: string, body?: unknown, method?: string): Promise<T> {
+  return req<T>(`/api/v16/${path}`, {
+    method: method ?? (body === undefined ? "GET" : "POST"),
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
 }
 
 export const api = {

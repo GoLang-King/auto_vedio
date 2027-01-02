@@ -1,72 +1,15 @@
+import { navigateApp, parseStudioRoute, useStudioLocation, type StudioPage } from "../studioRoutes";
+import { DiagnosticRows, IncrementalSummary } from "./StudioDiagnostics";
+import { releaseLabel } from "../version";
+import { v16Req } from "../api/client";
 import { HistoryBin, useHistoryBin } from "./HistoryBin";
 import { useEffect, useRef, useState } from "react";
 import { AssetCenterV161 } from "./AssetCenterV161";
 
-type StudioPage = "home" | "create" | "sequel" | "media" | "review" | "storyboard" | "timeline" | "workflow";
-
-async function v16Req(path: string, body?: unknown, method?: string) {
-  const init: RequestInit =
-    body === undefined && !method
-      ? {}
-      : {
-          method: method || "POST",
-          headers: { "Content-Type": "application/json" },
-          body: body !== undefined ? JSON.stringify(body) : undefined,
-        };
-  const r = await fetch(`/api/v16/${path}`, init);
-  const d = await r.json();
-  if (!r.ok) {
-    const msg = d?.detail?.message || (typeof d?.detail === "string" ? d.detail : `请求未完成 (${r.status})`);
-    throw new Error(msg);
-  }
-  return d;
-}
-
-function parseRoute(pathname: string, search = ""): { page: StudioPage; episodeId: string; parentParam: string } {
-  const qs = new URLSearchParams(search || "");
-  const parentParam = qs.get("parent") || "";
-  if (pathname === "/studio/create" || pathname.startsWith("/studio/create/")) {
-    return { page: "create", episodeId: "", parentParam: "" };
-  }
-  if (pathname === "/studio/sequel" || pathname.startsWith("/studio/sequel/")) {
-    return { page: "sequel", episodeId: "", parentParam };
-  }
-  if (pathname.startsWith("/studio/media") || pathname.startsWith("/studio/references")) {
-    return { page: "media", episodeId: "", parentParam: "" };
-  }
-  const m = pathname.match(/^\/studio\/episodes\/([^/]+)(?:\/([^/]+))?/);
-  if (m) {
-    const epId = decodeURIComponent(m[1]);
-    const sub = (m[2] || "review") as StudioPage;
-    const valid: StudioPage[] = ["review", "storyboard", "timeline", "workflow", "media", "home", "create", "sequel"];
-    return { page: valid.includes(sub) ? sub : "review", episodeId: epId, parentParam: "" };
-  }
-  return { page: "home", episodeId: "", parentParam };
-}
-
 export function EpisodeStudio() {
-  const [loc, setLoc] = useState(() => window.location.pathname + window.location.search);
-  useEffect(() => {
-    const onSync = () => setLoc(window.location.pathname + window.location.search);
-    window.addEventListener("popstate", onSync);
-    window.addEventListener("sv:navigate", onSync);
-    return () => {
-      window.removeEventListener("popstate", onSync);
-      window.removeEventListener("sv:navigate", onSync);
-    };
-  }, []);
-
-  const navigate = (nextPath: string) => {
-    const cur = window.location.pathname + window.location.search;
-    if (nextPath !== cur) {
-      window.history.pushState(null, "", nextPath);
-      setLoc(nextPath);
-      window.dispatchEvent(new Event("sv:navigate"));
-    }
-  };
-
-  const [pathname, rawSearch = ""] = loc.split("?");
-  const { page, episodeId, parentParam } = parseRoute(pathname, rawSearch ? `?${rawSearch}` : "");
+  const [pathname, search = ""] = useStudioLocation().split("?");
+  const { page, episodeId, parentParam } = parseStudioRoute(pathname, search);
+  const navigate = navigateApp;
   const [ep, setEp] = useState<any>(null);
   const [agentProposal, setAgentProposal] = useState<any>(null);
   const [allHistory, setHistory] = useState<any[]>([]);
@@ -123,15 +66,19 @@ export function EpisodeStudio() {
   const [subtitleColor, setSubtitleColor] = useState("#FFE05C");
   const [detailOpen, setDetailOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [banner, setBanner] = useState("就绪 · StoryVision V16.1 统一分页面影视工作室");
+  const [banner, setBanner] = useState(`就绪 · StoryVision ${releaseLabel}`);
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const [reload, setReload] = useState(0);
 
-  const refreshAll = async (targetEpId = episodeId) => {
+  const refreshAll = async (targetEpId = episodeId, isCurrent = () => true) => {
     const [eps, sers, enh, health] = await Promise.all([
       v16Req("episodes"),
       v16Req("series"),
       v16Req("enhancers"),
       v16Req("system/health").catch(() => null),
     ]);
+    if (!isCurrent()) return;
     setHistory(Array.isArray(eps) ? eps : []);
     setSeriesList(Array.isArray(sers) ? sers : []);
     setEnhancers(Array.isArray(enh?.enhancers) ? enh.enhancers : Array.isArray(enh) ? enh : []);
@@ -142,6 +89,7 @@ export function EpisodeStudio() {
         v16Req(`episodes/${encodeURIComponent(targetEpId)}`),
         v16Req(`episodes/${encodeURIComponent(targetEpId)}/dag`),
       ]);
+      if (!isCurrent()) return;
       setEp(epDoc);
       setDagInfo(dagDoc);
     } else {
@@ -151,8 +99,14 @@ export function EpisodeStudio() {
   };
 
   useEffect(() => {
-    refreshAll(episodeId).catch((e) => setBanner(e.message));
-  }, [episodeId, page]);
+    let current = true;
+    setLoading(true);
+    setLoadError("");
+    refreshAll(episodeId, () => current)
+      .catch((e: Error) => { if (current) setLoadError(e.message); })
+      .finally(() => { if (current) setLoading(false); });
+    return () => { current = false; };
+  }, [episodeId, page, reload]);
 
   // 后台异步任务实时同步
   useEffect(() => {
@@ -229,15 +183,15 @@ export function EpisodeStudio() {
   const activeSeries = seriesList.find((s) => s.series_id === (ep?.series_id || selectedSeriesId)) || seriesList[0];
 
   return (
-    <div className="h-screen w-screen flex flex-col bg-slate-950 text-slate-100 overflow-hidden">
+    <div className="h-[100dvh] w-full flex flex-col bg-studio-bg text-studio-text overflow-hidden">
       {/* 顶部统一版本号、面包屑与任务状态栏 */}
-      <header className="min-h-12 px-3 py-1.5 border-b border-slate-800 bg-slate-900 flex flex-wrap items-center justify-between gap-2 shrink-0">
+      <header className="min-h-12 px-3 py-1.5 border-b border-studio-border bg-studio-panel flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 text-xs">
           <button type="button" onClick={() => navigate("/studio")} className="font-bold text-sm text-white">
             StoryVision
           </button>
           <span data-testid="v16-version-badge" className="font-mono px-1.5 py-0.5 rounded bg-teal-500/20 border border-teal-500/40 text-teal-300">
-            V16.1
+            {releaseLabel}
           </span>
           <span className="text-slate-500">/</span>
           <span className="text-slate-300 font-medium">{navItems.find((n) => n.key === page)?.label}</span>
@@ -272,9 +226,9 @@ export function EpisodeStudio() {
         </div>
       </header>
 
-      <div className="flex-1 min-h-0 flex overflow-hidden">
+      <div className="flex-1 min-h-0 flex flex-col overflow-hidden md:flex-row">
         {/* 左侧项目与步骤目录（窄屏可紧凑滚动，不挤压主区） */}
-        <aside className="w-56 md:w-64 shrink-0 border-r border-slate-800 bg-slate-900/70 overflow-y-auto p-3 space-y-4 text-xs">
+        <aside className="w-full max-h-[27dvh] md:max-h-none md:w-64 shrink-0 border-r border-slate-800 bg-slate-900/70 overflow-y-auto p-3 space-y-4 text-xs">
           <nav aria-label="工作室目录" className="space-y-1">
             <div className="text-[11px] font-semibold text-slate-400 uppercase px-2 mb-1">制作目录</div>
             {navItems.map((item) => {
@@ -285,6 +239,7 @@ export function EpisodeStudio() {
                   key={item.key}
                   type="button"
                   data-testid={`nav-${item.key}`}
+                  aria-current={active ? "page" : undefined}
                   disabled={disabled}
                   onClick={() => navigate(item.path)}
                   className={`w-full text-left px-2.5 py-2 rounded transition-colors disabled:opacity-40 ${
@@ -322,8 +277,14 @@ export function EpisodeStudio() {
         </aside>
 
         {/* 中间主区：只显示当前步骤 */}
-        <main className="flex-1 min-w-0 overflow-y-auto p-4 md:p-6">
-          <div className="max-w-5xl mx-auto space-y-5">
+        <main className="flex-1 min-h-0 min-w-0 overflow-y-auto p-4 md:p-6">
+          <div className="max-w-5xl mx-auto space-y-5" aria-busy={loading}>
+            {loading && <p role="status" className="rounded border border-studio-border bg-studio-panel p-3">正在读取工作室数据…</p>}
+            {loadError && (
+              <div role="alert" className="rounded border border-studio-border bg-studio-panel p-3">
+                {loadError} <button className="ml-2 underline" onClick={() => setReload(n => n + 1)}>重新读取</button>
+              </div>
+            )}
             {/* 步骤上下文横幅：上一步产物 / 当前状态 / 下一步按钮 / 被阻塞原因 */}
             {page !== "media" && (
               <section data-testid="step-context-bar" className="rounded-lg border border-slate-800 bg-slate-900/90 p-3 text-xs flex flex-wrap items-center justify-between gap-2">
@@ -516,9 +477,11 @@ export function EpisodeStudio() {
                       </div>
                     </div>
                     {seriesDiff && (
-                      <pre className="rounded bg-slate-950 p-2.5 text-[11px] overflow-x-auto text-sky-300">
-                        {JSON.stringify(seriesDiff, null, 2)}
-                      </pre>
+                      <DiagnosticRows rows={[
+                        ["起始版本", seriesDiff.v_from],
+                        ["比较版本", seriesDiff.v_to],
+                        ["变化字段", Object.keys(seriesDiff.changed_fields || {})],
+                      ]} />
                     )}
                   </section>
                 )}
@@ -1137,9 +1100,12 @@ export function EpisodeStudio() {
                                 className="rounded bg-slate-950 border border-slate-700 px-2 py-1 w-36"
                               />
                             </div>
-                            <pre className="max-h-48 overflow-auto rounded bg-slate-950 p-2 text-[10px]">
-                              {JSON.stringify(sh.trace || {}, null, 2)}
-                            </pre>
+                            <details>
+                              <summary className="cursor-pointer text-studio-muted">高级：镜头诊断记录</summary>
+                              <pre className="max-h-48 overflow-auto rounded border border-studio-border bg-studio-bg p-2 text-[10px]">
+                                {JSON.stringify(sh.trace || {}, null, 2)}
+                              </pre>
+                            </details>
                           </details>
                         </article>
                       );
@@ -1231,9 +1197,7 @@ export function EpisodeStudio() {
                   </div>
 
                   {incrementalProof && (
-                    <pre data-testid="incremental-proof-box" className="rounded bg-slate-950 border border-emerald-800/50 p-3 text-[11px] text-emerald-300 overflow-x-auto">
-                      {JSON.stringify(incrementalProof, null, 2)}
-                    </pre>
+                    <IncrementalSummary proof={incrementalProof} />
                   )}
                 </section>
               </div>
@@ -1338,11 +1302,15 @@ export function EpisodeStudio() {
                     </div>
 
                     {dagInfo.latest_run?.logs?.length > 0 && (
-                      <details open className="rounded bg-slate-950 border border-slate-800 p-2.5">
-                        <summary className="cursor-pointer font-medium text-slate-300">真实节点执行日志与成本台账（已自动脱敏）</summary>
-                        <pre className="mt-2 max-h-48 overflow-auto text-[10px] font-mono text-slate-300">
-                          {JSON.stringify({ telemetry: ep.telemetry, logs: dagInfo.latest_run.logs }, null, 2)}
-                        </pre>
+                      <details className="rounded bg-studio-panel border border-studio-border p-2.5">
+                        <summary className="cursor-pointer font-medium">节点执行记录（最近 30 条）</summary>
+                        <ul className="mt-2 max-h-48 overflow-auto text-xs">
+                          {dagInfo.latest_run.logs.slice(-30).map((entry: any, index: number) => (
+                            <li key={`${entry.at}-${entry.node_id}-${index}`} className="border-b border-studio-border p-1">
+                              {entry.node_id || "任务"} · {entry.event === "cache_hit" ? "命中缓存" : entry.event || "状态更新"}
+                            </li>
+                          ))}
+                        </ul>
                       </details>
                     )}
                   </section>
@@ -1422,20 +1390,14 @@ export function EpisodeStudio() {
             )}
             <div className="font-semibold text-slate-200 pt-2 border-t border-slate-800">项目与资源实时统计</div>
             {ep ? (
-              <pre className="rounded bg-slate-950 p-2 text-[10px] overflow-x-auto text-slate-300">
-                {JSON.stringify(
-                  {
-                    episode_id: ep.episode_id,
-                    version: ep.optimistic_version,
-                    series: `${ep.series_id}@v${ep.pinned_series_version}`,
-                    scene: ep.scene_key,
-                    bound_assets: ep.bound_extracted_assets,
-                    telemetry: ep.telemetry,
-                  },
-                  null,
-                  2,
-                )}
-              </pre>
+              <DiagnosticRows rows={[
+                ["剧集编号", ep.episode_id],
+                ["版本", ep.optimistic_version],
+                ["系列", `${ep.series_id}@v${ep.pinned_series_version}`],
+                ["场景", ep.scene_key],
+                ["镜头渲染请求", ep.telemetry?.shot_render_requests],
+                ["配音请求", ep.telemetry?.tts_requests],
+              ]} />
             ) : (
               <p className="text-slate-400">选择或新建一集后，此处展示资产绑定哈希、推理次数与缓存命中明细。</p>
             )}

@@ -35,8 +35,45 @@ def cancellation_scope(check: Callable[[], bool]):
         _cancel_check.reset(token)
 
 
+def _windows_resources() -> dict:
+    # Do not use Windows commit/pagefile counters as if they were Linux swap.
+    import ctypes
+    from ctypes import wintypes
+
+    class MemoryStatus(ctypes.Structure):
+        _fields_ = [
+            ("length", wintypes.DWORD),
+            ("load", wintypes.DWORD),
+            ("total", ctypes.c_uint64),
+            ("available", ctypes.c_uint64),
+            ("total_pagefile", ctypes.c_uint64),
+            ("available_pagefile", ctypes.c_uint64),
+            ("total_virtual", ctypes.c_uint64),
+            ("available_virtual", ctypes.c_uint64),
+            ("available_extended_virtual", ctypes.c_uint64),
+        ]
+
+    query = ctypes.WinDLL("kernel32", use_last_error=True).GlobalMemoryStatusEx
+    query.argtypes = [ctypes.POINTER(MemoryStatus)]
+    query.restype = wintypes.BOOL
+    status = MemoryStatus()
+    status.length = ctypes.sizeof(status)
+    if not query(ctypes.byref(status)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    return {
+        "time": time.time(),
+        "ram_total_mib": status.total / 2**20,
+        "ram_available_mib": status.available / 2**20,
+        "swap_used_mib": None,
+        "swap_total_mib": None,
+        "pressure": {},
+    }
+
+
 def host_resources(proc: Path = Path("/proc")) -> dict:
-    """Read Linux counters without importing a GPU runtime or model weights."""
+    """Read host memory without importing a GPU runtime or model weights."""
+    if os.name == "nt" and proc == Path("/proc"):
+        return _windows_resources()
     memory = {}
     for line in (proc / "meminfo").read_text().splitlines():
         key, value = line.split(":", 1)

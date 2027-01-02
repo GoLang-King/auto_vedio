@@ -18,8 +18,8 @@ export default {
         },
       },
       fontFamily: {
-        sans: ["Inter", "PingFang SC", "Noto Sans SC", "system-ui", "sans-serif"],
-        mono: ["JetBrains Mono", "Fira Code", "ui-monospace", "monospace"],
+        sans: ["system-ui", "Segoe UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "sans-serif"],
+        mono: ["ui-monospace", "Consolas", "monospace"],
       },
     },
   },

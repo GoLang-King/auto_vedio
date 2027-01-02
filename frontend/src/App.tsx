@@ -7,14 +7,7 @@ import { TimelineDock } from "./components/TimelineDock";
 import { TopBar } from "./components/TopBar";
 import { Workbenches } from "./components/Workbenches";
 import { useWorkbenchStore } from "./store/useWorkbenchStore";
-import type { WorkbenchId } from "./types/studio";
-
-function detectInitialWorkbench(): WorkbenchId {
-  const p = window.location.pathname;
-  if (p.startsWith("/materials")) return "materials";
-  if (p.startsWith("/production")) return "production";
-  return "novel";
-}
+import { useStudioLocation, workbenchAt } from "./studioRoutes";
 
 export const App: React.FC = () => {
   const {
@@ -31,11 +24,13 @@ export const App: React.FC = () => {
     setField,
   } = useWorkbenchStore();
 
+  const pathname = useStudioLocation().split("?")[0];
   const [restarting, setRestarting] = useState(false);
   const [sseConnected, setSseConnected] = useState(false);
 
+  useEffect(() => { setActiveWorkbench(workbenchAt(pathname)); }, [pathname, setActiveWorkbench]);
+
   useEffect(() => {
-    setActiveWorkbench(detectInitialWorkbench());
     const syncPanelsForViewport = () => {
       if (typeof window === "undefined") return;
       const st = useWorkbenchStore.getState();
@@ -45,7 +40,7 @@ export const App: React.FC = () => {
     syncPanelsForViewport();
     window.addEventListener("resize", syncPanelsForViewport);
     return () => window.removeEventListener("resize", syncPanelsForViewport);
-  }, [setActiveWorkbench]);
+  }, []);
 
   const { data: skillsData } = useQuery({
     queryKey: ["skills"],
@@ -129,7 +124,7 @@ export const App: React.FC = () => {
   const engineLabel = String(engineData?.active_checkpoint || "Tela / Ref2VA");
 
   return (
-    <div className="h-screen w-screen flex flex-col bg-studio-bg text-studio-text overflow-hidden">
+    <div className="h-[100dvh] w-full flex flex-col bg-studio-bg text-studio-text overflow-hidden">
       <TopBar
         onRestart={handleRestart}
         restarting={restarting}
@@ -138,18 +133,18 @@ export const App: React.FC = () => {
       />
 
       <div className="flex-1 min-h-0 flex overflow-hidden">
-        <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
+        <div data-testid="workbench-scroll-area" className="flex-1 min-h-0 min-w-0 overflow-y-auto">
           <button onClick={toggleLeft} aria-expanded={!leftCollapsed} className="text-left px-4 py-2 text-sm font-medium bg-studio-panel text-teal-300 hover:bg-studio-elevated">
             {leftCollapsed ? "展开素材中心" : "收起素材中心"} · 搜索视频 / 上传 / 提取人物镜头 / 历史
           </button>
-        <div hidden={leftCollapsed} className="max-h-[51vh] overflow-auto shrink-0 border-b border-studio-border">
-          <AssetSidebar key={"assets-" + activeWorkbench + (activeSessionId || "")}
-            tasks={Array.isArray(tasksData) ? tasksData : []}
-            onSelectHistoryTask={(id) =>
-              setField("statusBanner", `已定位历史项目 ${id}（只读保留，不覆盖当前新建草稿）`)
-            }
-          />
-        </div>
+          <div hidden={leftCollapsed} className="max-h-[36dvh] overflow-auto shrink-0 border-b border-studio-border">
+            <AssetSidebar key={"assets-" + activeWorkbench + (activeSessionId || "")}
+              tasks={Array.isArray(tasksData) ? tasksData : []}
+              onSelectHistoryTask={(id) =>
+                setField("statusBanner", `已定位历史项目 ${id}（只读保留，不覆盖当前新建草稿）`)
+              }
+            />
+          </div>
 
           <Workbenches key={"workbench-" + activeWorkbench + (activeSessionId || "")} />
           <TimelineDock key={"timeline-" + activeWorkbench + (activeSessionId || "")} />
@@ -159,7 +154,7 @@ export const App: React.FC = () => {
       </div>
 
       <footer className="h-6 px-3 border-t border-studio-border bg-studio-panel flex items-center justify-between text-[11px] font-mono text-studio-muted shrink-0">
-        <span data-testid="status-banner" className="truncate">
+        <span role="status" aria-live="polite" data-testid="status-banner" className="truncate">
           {statusBanner}
         </span>
         <span className="shrink-0">快捷键: [ 素材中心 · ] 右侧栏</span>

@@ -14,7 +14,6 @@
 
 from __future__ import annotations
 
-import fcntl
 import gc
 import hashlib
 import json
@@ -24,6 +23,8 @@ import sys
 import time
 import urllib.request
 from pathlib import Path
+
+from storyvision.core.file_lock import lock_fd, unlock_fd
 from typing import Any
 
 import cv2
@@ -676,8 +677,8 @@ def benchmark_story_logic_adversarial() -> dict[str, Any]:
 
 def main() -> int:
     report: dict[str, Any] = {"timestamp": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "host_gpu_initial": gpu_mem_mb()}
-    with open(LOCK_PATH, "w") as lf:
-        fcntl.flock(lf.fileno(), fcntl.LOCK_EX)
+    with open(LOCK_PATH, "a+b") as lf:
+        lock_fd(lf.fileno())
         report["tela_free_before_bench"] = free_tela_vram()
         qwen_tts_res = benchmark_qwen3_tts(OUT_DIR / "tts_qwen3_06b")
         chattts_res = benchmark_chattts_verbatim(OUT_DIR / "tts_chattts_verbatim")
@@ -688,7 +689,7 @@ def main() -> int:
         )
         visual_res = benchmark_visual_continuity_and_face_failure(OUT_DIR / "visual_continuity")
         logic_res = benchmark_story_logic_adversarial()
-        fcntl.flock(lf.fileno(), fcntl.LOCK_UN)
+        unlock_fd(lf.fileno())
 
     report.update({
         "track_1_chinese_alignment": funasr_res,

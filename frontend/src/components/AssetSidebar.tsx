@@ -54,7 +54,7 @@ export const AssetSidebar: React.FC<Props> = () => {
     [target, setTarget] = useState("project");
   const [musicLibrary, setMusicLibrary] = useState<Card[]>([]);
   const [preview, setPreview] = useState<Card | null>(null),
-    [attempts, setAttempts] = useState("");
+    [attempts, setAttempts] = useState<Card[]>([]);
   const [refs, setRefs] = useState<Card[]>([]),
     [dimensions, setDimensions] = useState(["color", "rhythm"]),
     [report, setReport] = useState<Card | null>(null),
@@ -89,7 +89,7 @@ export const AssetSidebar: React.FC<Props> = () => {
     setItems([]);
     setPreview(null);
     setError("");
-    setAttempts("");
+    setAttempts([]);
     setSearching(false);
     return () => {
       seq.current++;
@@ -138,7 +138,7 @@ export const AssetSidebar: React.FC<Props> = () => {
     setSearching(true);
     setError("");
     setItems([]);
-    setAttempts("");
+    setAttempts([]);
     try {
       let data: Card = {};
       let found: Card[] = [];
@@ -160,7 +160,8 @@ export const AssetSidebar: React.FC<Props> = () => {
       }
       if (ticket !== seq.current) return;
       setItems(found);
-      setAttempts(JSON.stringify(data.providers || data.attempts || [], null, 2));
+      const reports = data.providers || data.attempts;
+      setAttempts(Array.isArray(reports) ? reports : []);
       setError(
         data.notice ||
           (data.warnings || []).join("；") ||
@@ -368,7 +369,7 @@ export const AssetSidebar: React.FC<Props> = () => {
     s.setField("projectTitle", title);
     if (s.activeWorkbench === "materials") s.setField("materialTopic", title);
     setError("");
-    s.setField("statusBanner", timeline ? `已打开 ${id}（StoryVision V16.0 兼容恢复）` : `已打开 ${id} · 尚无时间轴，可继续采用素材`);
+    s.setField("statusBanner", timeline ? `已打开 ${id}（兼容恢复）` : `已打开 ${id} · 尚无时间轴，可继续采用素材`);
   };
 
   return (
@@ -562,10 +563,15 @@ export const AssetSidebar: React.FC<Props> = () => {
               )}
             </div>
           )}
-          {attempts && (
+          {attempts.length > 0 && (
             <details className="text-xs">
               <summary>各来源查询记录</summary>
-              <pre className="whitespace-pre-wrap text-[10px]">{attempts}</pre>
+              <ul className="space-y-1 p-1">
+                {attempts.map((attempt, i) => <li key={`${attempt.provider || attempt.provider_id}-${i}`}>
+                  {attempt.label_zh || attempt.provider || attempt.provider_id || "来源"} ·
+                  {" "}{attempt.status || "状态未返回"}{typeof attempt.count === "number" ? ` · ${attempt.count} 条` : ""}
+                </li>)}
+              </ul>
             </details>
           )}
           {preview && (

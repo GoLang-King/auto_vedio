@@ -6,7 +6,6 @@
 from __future__ import annotations
 
 import asyncio
-import fcntl
 import hashlib
 import json
 import os
@@ -16,6 +15,7 @@ import time
 from uuid import uuid4
 from pathlib import Path
 
+from storyvision.core.file_lock import lock_fd
 from storyvision.plugins import registry
 
 # 中文音色池：按性别/年龄/气质分配，同一角色固定一个
@@ -89,7 +89,7 @@ class EdgeTTSBackend:
         out_path.parent.mkdir(parents=True, exist_ok=True)
         voice = voice or pick_voice(voice_hint, gender_hint)
         with out_path.with_suffix(".tts.lock").open("a") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
+            lock_fd(lock.fileno())
             return self._synthesize(text, out_path, voice)
 
     def cache_request(self, text: str, voice: str) -> dict:

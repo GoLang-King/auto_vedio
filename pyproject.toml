@@ -1,6 +1,6 @@
 [project]
 name = "storyvision"
-version = "0.2.0"
+dynamic = ["version"]
 description = "本地优先的小说短片制作工具：素材留在本机、坏一镜只返工一镜"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -49,6 +49,9 @@ storyvision-web = "storyvision.api.app:main"
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "src/storyvision/__init__.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/storyvision"]

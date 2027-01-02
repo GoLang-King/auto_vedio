@@ -1,3 +1,5 @@
+import { releaseLabel } from "../version";
+import { req, v16Req as v16Api } from "../api/client";
 import {readSelection, providerIds, queryText, previewFailure} from "./mediaPolicy";
 import React, { useEffect, useRef, useState } from "react";
 
@@ -38,24 +40,6 @@ type HitCard = {
   relevance_score?: number;
   capabilities?: { preview?: boolean; direct_download?: boolean; extract?: boolean };
 };
-
-async function v16Api(path: string, body?: unknown, method?: string) {
-  const init: RequestInit =
-    body === undefined && !method
-      ? {}
-      : {
-          method: method || "POST",
-          headers: { "Content-Type": "application/json" },
-          body: body !== undefined ? JSON.stringify(body) : undefined,
-        };
-  const r = await fetch(`/api/v16/${path}`, init);
-  const d = await r.json();
-  if (!r.ok) {
-    const msg = d?.detail?.message || (typeof d?.detail === "string" ? d.detail : `请求失败 (${r.status})`);
-    throw new Error(msg);
-  }
-  return d;
-}
 
 function proxyImg(url?: string, platform?: string): string {
   if (!url) return "";
@@ -274,7 +258,7 @@ export const MediaFinder: React.FC<MediaFinderProps> = ({
     }
     try {
       if (asReference) {
-        const created = await fetch("/api/references/from-url", {
+        const created = await req<any>("/api/references/from-url", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -285,7 +269,7 @@ export const MediaFinder: React.FC<MediaFinderProps> = ({
             stream_urls: card.stream_urls || [],
             vision: false,
           }),
-        }).then((r) => r.json());
+        });
         setNotice(`已提交视觉参考分析任务 ${created.reference_id || ""}（不直接进入成片剪辑轨）`);
       } else {
         setNotice(
@@ -372,7 +356,7 @@ export const MediaFinder: React.FC<MediaFinderProps> = ({
             <div className="flex items-center gap-2">
               <span className="font-bold text-lg text-white">StoryVision</span>
               <span className="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/40 text-emerald-300">
-                V16.0
+                {releaseLabel}
               </span>
               <span className="text-xs text-slate-400">素材中心与无项目直下工作站</span>
             </div>
@@ -541,8 +525,8 @@ export const MediaFinder: React.FC<MediaFinderProps> = ({
                 </p>
               )}
               <div className="flex flex-wrap gap-2">
-                {providerReports.map((r) => (
-                  <span key={r.provider} className="px-2 py-0.5 rounded bg-slate-900 border border-slate-800">
+                {providerReports.map((r, index) => (
+                  <span key={`${r.provider || r.provider_id}-${index}`} className="px-2 py-0.5 rounded bg-slate-900 border border-slate-800">
                     <b>{r.label_zh || r.provider}</b>: {r.status} · {r.count} 条 · 请求 {r.requests_sent} 次
                     {r.message ? ` (${r.message})` : ""}
                   </span>

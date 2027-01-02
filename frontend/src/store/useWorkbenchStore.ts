@@ -1,5 +1,6 @@
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { releaseLabel } from "../version";
+import { createJSONStorage, persist } from "zustand/middleware";
 import type {
   PromptTimelineData,
   QualityTier,
@@ -66,7 +67,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(persist((set) => ({
   selectedFrame: 0,
   selectedShotId: "S01",
   promptTimeline: null,
-  statusBanner: "就绪 · StoryVision V16.0 AI 导演与分页面影视制作工作台",
+  statusBanner: `就绪 · StoryVision ${releaseLabel} AI 导演与分页面影视制作工作台`,
 
   setActiveWorkbench: (wb) => set(s => s.activeWorkbench === wb ? {} : ({workspaces: {...s.workspaces, [s.activeWorkbench]: snapshot(s)}, ...defaults, ...(s.workspaces[wb] || {}), activeWorkbench: wb})),
   toggleLeft: () => set((s) => ({ leftCollapsed: !s.leftCollapsed })),
@@ -98,5 +99,6 @@ export const useWorkbenchStore = create<WorkbenchState>()(persist((set) => ({
     })),
 }), {
   name: "storyvision-workspaces-v114",
+  storage: createJSONStorage(() => window.localStorage),
   partialize: (s) => ({...snapshot(s), activeWorkbench: s.activeWorkbench, workspaces: s.workspaces}),
 }));

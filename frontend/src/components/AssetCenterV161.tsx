@@ -1,3 +1,4 @@
+import { req } from "../api/client";
 import React, { useEffect, useState } from "react";
 import { MediaFinder } from "./MediaFinder";
 
@@ -68,17 +69,7 @@ interface AssetCenterProps {
   onUseNovelForStory?: (title: string, text: string) => void;
 }
 
-async function apiJson(path: string, init?: RequestInit) {
-  const r = await fetch(`/api/v16/${path}`, init);
-  const d = await r.json();
-  if (!r.ok) {
-    const msg =
-      d?.detail?.message ||
-      (typeof d?.detail === "string" ? d.detail : `请求失败 (${r.status})`);
-    throw new Error(msg);
-  }
-  return d;
-}
+const apiJson = (path: string, init?: RequestInit) => req<any>(`/api/v16/${path}`, init);
 
 const WaveformBars: React.FC<{ peaks?: number[] }> = ({ peaks }) => {
   const bars = peaks && peaks.length ? peaks : Array.from({ length: 32 }, (_, i) => 0.25 + ((i * 7) % 10) * 0.06);

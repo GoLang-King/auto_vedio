@@ -12,6 +12,7 @@ export default defineConfig({
   // @ts-expect-error vitest config extension
   test: {
     environment: "jsdom",
+    environmentOptions: { jsdom: { url: "http://localhost:8767/" } },
     globals: true,
     setupFiles: "./src/test/setup.ts",
   },

@@ -2,7 +2,7 @@
 
 设计目标：
 - 本机只有单张 RTX 4060 8GB，且与 Codex 并行开发、正式 tela serve 常驻占用 ~5.2GB。
-- 通过操作系统文件锁（fcntl.flock）在 `/home/user/.cache/storyvision/gpu-inference.lock`
+- 通过跨平台操作系统文件锁在 `/home/user/.cache/storyvision/gpu-inference.lock`
   实现跨进程推理互斥；绝不强制杀死其他进程。
 - 启动推理前实时探测 GPU 空闲显存与 tela serve 状态，自动选择合适的分块尺寸（tile size）。
 """
@@ -10,7 +10,6 @@
 from __future__ import annotations
 
 import contextlib
-import fcntl
 import json
 import os
 import subprocess
@@ -20,6 +19,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Iterator
 
+from storyvision.core.file_lock import lock_fd, unlock_fd
 from storyvision.core.resources import check_cancelled, host_reserve_mib, wait_for_host_memory
 
 DEFAULT_GPU_LOCK_PATH = Path(
@@ -203,13 +203,13 @@ def acquire_gpu_lock(
     path = Path(lock_path) if lock_path else DEFAULT_GPU_LOCK_PATH
     path.parent.mkdir(parents=True, exist_ok=True)
     deadline = time.monotonic() + timeout_s
-    fd = os.open(str(path), os.O_CREAT | os.O_RDWR, 0o664)
+    fd = os.open(str(path), os.O_CREAT | os.O_RDWR | getattr(os, "O_BINARY", 0), 0o664)
     locked = False
     try:
         while True:
             check_cancelled()
             try:
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                lock_fd(fd, blocking=False)
                 locked = True
                 break
             except BlockingIOError:
@@ -256,7 +256,7 @@ def acquire_gpu_lock(
         if locked:
             try:
                 os.ftruncate(fd, 0)
-                fcntl.flock(fd, fcntl.LOCK_UN)
+                unlock_fd(fd)
             except OSError:
                 pass
         os.close(fd)
