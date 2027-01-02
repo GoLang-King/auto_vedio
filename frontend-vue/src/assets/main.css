@@ -1,0 +1,131 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root,
+body {
+  --bg: #101013;
+  --panel: #1c1c21;
+  --line: #303036;
+  --ink: #f6f5f9;
+  --mut: #aaa9b5;
+  --acc: #bba5ff;
+  --acc-btn: #bda6ff;
+  --acc-ink: #211438;
+  --wash: #292536;
+  --danger: #f87171;
+  --danger-wash: rgba(248, 113, 113, 0.14);
+  --warn: #fbbf24;
+  --warn-wash: rgba(251, 191, 36, 0.14);
+  --ok: #34d399;
+  --ok-wash: rgba(52, 211, 153, 0.14);
+  --shadow-composer: 0 10px 85px #8750ff16;
+  color-scheme: dark;
+}
+
+.light {
+  --bg: #f7f7fa;
+  --panel: #ffffff;
+  --ink: #202028;
+  --line: #dddde6;
+  --mut: #5c5c69;
+  --acc: #6641ce;
+  --acc-btn: #6641ce;
+  --acc-ink: #ffffff;
+  --wash: #ece6ff;
+  --danger: #dc2626;
+  --danger-wash: rgba(220, 38, 38, 0.08);
+  --warn: #b45309;
+  --warn-wash: rgba(180, 83, 9, 0.09);
+  --ok: #047857;
+  --ok-wash: rgba(4, 120, 87, 0.09);
+  --shadow-composer: 0 10px 55px rgba(102, 65, 206, 0.08);
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--ink);
+  font: 15px/1.55 system-ui, -apple-system, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+#app {
+  min-height: 100vh;
+}
+
+button,
+input,
+textarea,
+select {
+  color: inherit;
+  font: inherit;
+}
+
+option {
+  background: var(--panel);
+  color: var(--ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: 2px;
+}
+
+.sv-composer {
+  border-radius: 22px;
+  background: var(--panel);
+  border: 1px solid color-mix(in srgb, var(--acc) 44%, var(--line));
+  box-shadow: var(--shadow-composer);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.sv-composer:focus-within {
+  border-color: var(--acc);
+}
+
+.sv-btn-go {
+  background: var(--acc-btn);
+  color: var(--acc-ink);
+  font-weight: 650;
+  border-radius: 10px;
+  transition: filter 0.15s ease, opacity 0.15s ease;
+}
+
+.sv-btn-go:hover:not(:disabled) {
+  filter: brightness(1.07);
+}
+
+.sv-btn-go:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+
+.sv-art-box {
+  position: relative;
+  overflow: hidden;
+  border-radius: 14px;
+  aspect-ratio: 1.89;
+  background: color-mix(in srgb, var(--panel) 85%, #000);
+}
+
+.sv-art-box img,
+.sv-art-box svg {
+  width: 100%;
+  height: 100%;
+  transition: transform 0.35s ease;
+}
+
+.sv-card:hover .sv-art-box img,
+.sv-card:hover .sv-art-box svg {
+  transform: scale(1.04);
+}
