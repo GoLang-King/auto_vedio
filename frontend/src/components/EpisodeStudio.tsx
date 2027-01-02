@@ -976,11 +976,17 @@ export function EpisodeStudio() {
                   <section data-testid="lipsync-eval-panel" className="rounded-xl border border-sky-700/60 bg-slate-900 p-4 space-y-3 text-xs">
                     <div className="flex flex-wrap justify-between gap-2">
                       <span className="font-semibold text-sky-300">
-                        独立成片音画同步报告 · 可评事件: {lipReport.evaluable_event_count} · 中位误差: {lipReport.median_abs_error_frames} 帧 ·
+                        成片口型筛查 · 匹配事件: {lipReport.evaluable_event_count}/{lipReport.total_events_including_unevaluable} · 中位误差: {lipReport.median_abs_error_frames} 帧 ·
                         P95: {lipReport.p95_abs_error_frames} 帧 · 互相关滞后: {lipReport.cross_corr_best_lag_frames} 帧 ·
-                        结论: {lipReport.passed ? "通过 (≤2帧/P95≤4帧)" : "需复核"}
+                        结论: {lipReport.passed ? "筛查达标，仍需逐句审片" : "未达标或证据不足"}
                       </span>
                     </div>
+                    {lipReport.negative_shift_calibration && (
+                      <p>移位校准：延后 6 帧实际测得 {lipReport.negative_shift_calibration.plus_6_frames_delay_250ms.measured_lag_frames} 帧；
+                        提前 6 帧实际测得 {lipReport.negative_shift_calibration.minus_6_frames_advance_250ms.measured_lag_frames} 帧。
+                        {lipReport.negative_shift_calibration.direction_and_magnitude_verified ? "方向和幅度已检出" : "方向或幅度未验证"}
+                      </p>
+                    )}
                     <img
                       src={`/api/v16/episodes/${ep.episode_id}/media/${lipReport.label}_mouth_waveform_sync.png`}
                       alt="嘴部与波形同步核验图"

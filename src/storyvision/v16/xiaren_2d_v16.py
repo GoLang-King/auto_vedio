@@ -530,6 +530,16 @@ def lookup_actor_viseme_at_sample(clock: UnifiedClockTimeline, actor_id: str, gl
     return ("rest", 0.0)
 
 
+def _over_shoulder_target(shot: ShotCausalSpec, left_actor: str, right_actor: str) -> str:
+    """Keep the visible speaking character in focus, even on a stale angle label."""
+    if shot.dialogue and shot.speaker_id in shot.visible_characters:
+        return shot.speaker_id
+    preferred = right_actor if shot.shot_type == "over_shoulder_b" else left_actor
+    if shot.visible_characters and preferred not in shot.visible_characters:
+        return shot.visible_characters[0]
+    return preferred
+
+
 def render_xiaren_shot_frames_to_mp4(
     *,
     shot: ShotCausalSpec,
@@ -565,8 +575,10 @@ def render_xiaren_shot_frames_to_mp4(
     assert proc.stdin is not None
 
     vis_chars = shot.visible_characters or ["XIAREN", "AQIANG"]
-    left_actor = "XIAREN" if "XIAREN" in vis_chars else vis_chars[0]
-    right_actor = next((c for c in vis_chars if c != left_actor), "AQIANG")
+    left_actor = next((actor for actor, pos in shot.actor_positions.items() if pos == "screen_left"),
+                      "XIAREN" if "XIAREN" in vis_chars else vis_chars[0])
+    right_actor = next((actor for actor, pos in shot.actor_positions.items() if pos == "screen_right"),
+                       next((c for c in vis_chars if c != left_actor), "AQIANG"))
     cost_l = costume_overrides.get(left_actor, "blue_hoodie")
     cost_r = costume_overrides.get(right_actor, "boss_dark_suit" if right_actor == "BOSS" else "yellow_jacket")
 
@@ -608,7 +620,7 @@ def render_xiaren_shot_frames_to_mp4(
             _draw_table_foreground_props(ImageDraw.Draw(frame), scene_key, shot.prop_states, 1455)
         elif stype in {"over_shoulder_a", "over_shoulder_b"}:
             frame = bg_plate.copy()
-            target = right_actor if stype == "over_shoulder_b" else left_actor
+            target = _over_shoulder_target(shot, left_actor, right_actor)
             v_t, op_t = lookup_actor_viseme_at_sample(clock, target, g_sample)
             box = draw_layered_2d_character(
                 frame,

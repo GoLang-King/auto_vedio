@@ -597,6 +597,47 @@ def build_unified_clock(
     )
 
 
+def _match_mouth_transitions(
+    audio_states: np.ndarray, mouth_states: np.ndarray, start: int, end: int, *, radius: int = 8,
+) -> list[tuple[int, int, int | None]]:
+    """Pair observed transitions once, in order, within a single half-open shot range."""
+    audio = [(i, int(audio_states[i])) for i in range(max(1, start + 1), end)
+             if audio_states[i] != audio_states[i - 1]]
+    mouth = [(i, int(mouth_states[i])) for i in range(max(1, start + 1), end)
+             if mouth_states[i] != mouth_states[i - 1]]
+    # Maximise matches first, then minimise total absolute error. A transition is
+    # never reusable and a cut cannot masquerade as a detected mouth event.
+    n, m = len(audio), len(mouth)
+    score = [[(0, 0)] * (m + 1) for _ in range(n + 1)]
+    step = [bytearray(m + 1) for _ in range(n + 1)]
+    for i in range(n - 1, -1, -1):
+        af, state = audio[i]
+        for j in range(m - 1, -1, -1):
+            mf, target = mouth[j]
+            best, action = score[i + 1][j], 0
+            if score[i][j + 1] > best:
+                best, action = score[i][j + 1], 1
+            if state == target and abs(af - mf) <= radius:
+                count, cost = score[i + 1][j + 1]
+                candidate = (count + 1, cost - abs(af - mf))
+                if candidate >= best:
+                    best, action = candidate, 2
+            score[i][j], step[i][j] = best, action
+    pairs = dict.fromkeys(range(n))
+    i = j = 0
+    while i < n and j < m:
+        move = step[i][j]
+        if move == 2:
+            pairs[i] = mouth[j][0]
+            i += 1
+            j += 1
+        elif move == 1:
+            j += 1
+        else:
+            i += 1
+    return [(af, state, pairs[i]) for i, (af, state) in enumerate(audio)]
+
+
 def evaluate_exported_mp4_lipsync_independently(
     mp4_path: Path,
     mouth_rois_by_shot: list[dict[str, Any]],
@@ -636,68 +677,72 @@ def evaluate_exported_mp4_lipsync_independently(
     audio_mono = decode_audio_mono_48k(mp4_path)
     cap = cv2.VideoCapture(str(mp4_path))
     fps = cap.get(cv2.CAP_PROP_FPS) or 24.0
-    frames_bgr: list[np.ndarray] = []
-    while True:
-        ok, fr = cap.read()
-        if not ok:
-            break
-        frames_bgr.append(fr)
-    cap.release()
-    n_frames = len(frames_bgr)
+    # Only keep small mouth crops and scalar signals, never the entire
+    # decoded 1080p/4K film in RAM (a 24 s 1080p clip alone is >3 GiB).
     spf = int(round(SR / fps))
-
-    audio_rms = np.zeros(n_frames, dtype=np.float32)
-    for fi in range(n_frames):
-        s0 = fi * spf
-        s1 = min(len(audio_mono), s0 + spf)
-        if s1 > s0:
-            audio_rms[fi] = float(np.sqrt(np.mean(audio_mono[s0:s1] ** 2)))
-
-    # 3. 独立测量画面嘴部 ROI 开合信号（暗部口腔/舌红面积占比 + 帧间局部变化，仅在可见说话人镜头内评估！）
-    speaker_mouth_sig = np.zeros(n_frames, dtype=np.float32)
-    listener_mouth_sig = np.zeros(n_frames, dtype=np.float32)
-    visible_mask = np.zeros(n_frames, dtype=bool)
+    slots = sorted([
+        (max(0, round(float(roi["start_s"]) * fps)), round(float(roi["end_s"]) * fps), roi)
+        for roi in mouth_rois_by_shot if roi.get("speaker_id") not in (None, "", "NONE")
+    ], key=lambda row: row[0])
+    speaker_signal, listener_signal, observed, levels = [], [], [], []
     sample_crops: list[tuple[float, str, np.ndarray]] = []
-    visible_shots_seen: set[str] = set()
+    slot = 0
+    prev_patch = prev_listener = None
 
-    for roi in mouth_rois_by_shot:
-        if not roi.get("speaker_id") or roi.get("speaker_id") == "NONE":
-            continue
-        f0 = max(0, int(round(float(roi["start_s"]) * fps)))
-        f1 = min(n_frames, int(round(float(roi["end_s"]) * fps)))
-        if f1 <= f0:
-            continue
-        visible_shots_seen.add(str(roi.get("shot_id") or ""))
-        x0, y0, x1, y1 = [int(v) for v in roi["mouth_box"]]
-        lbox = roi.get("listener_mouth_box")
-        prev_patch: np.ndarray | None = None
-        prev_lpatch: np.ndarray | None = None
-        for fi in range(f0, f1):
-            visible_mask[fi] = True
-            fr = frames_bgr[fi]
-            h, w = fr.shape[:2]
-            patch = fr[max(0, y0) : min(h, y1), max(0, x0) : min(w, x1)]
-            if patch.size == 0:
-                continue
-            gray = cv2.cvtColor(patch, cv2.COLOR_BGR2GRAY).astype(np.float32)
-            # 口腔内部红/暗像素面积（不受身体轻微弹跳污染）+ 局部口型帧间变化
-            dark_ratio = float(np.mean(gray < 95.0))
-            red_open = float(np.mean((patch[:, :, 2].astype(np.float32) - patch[:, :, 0].astype(np.float32)) > 35.0))
-            diff_prev = float(np.mean(np.abs(gray - prev_patch)) / 255.0) if prev_patch is not None else 0.0
-            speaker_mouth_sig[fi] = dark_ratio * 0.55 + red_open * 1.25 + diff_prev * 0.35
-            prev_patch = gray
-            if len(sample_crops) < 8 and (fi == f0 + 2 or fi == (f0 + f1) // 2 or audio_rms[fi] > 0.04):
-                sample_crops.append((round(fi / fps, 2), f"{roi['shot_id']}:{roi['speaker_id']}", patch.copy()))
+    def crop(frame, box):
+        h, w = frame.shape[:2]
+        x0, y0, x1, y1 = (int(v) for v in box)
+        return frame[max(0, y0):min(h, y1), max(0, x0):min(w, x1)] if min(w, x1) > max(0, x0) and min(h, y1) > max(0, y0) else frame[:0]
 
-            if lbox:
-                lx0, ly0, lx1, ly1 = [int(v) for v in lbox]
-                lp = fr[max(0, ly0) : min(h, ly1), max(0, lx0) : min(w, lx1)]
-                if lp.size > 0:
-                    lg = cv2.cvtColor(lp, cv2.COLOR_BGR2GRAY).astype(np.float32)
-                    l_red = float(np.mean((lp[:, :, 2].astype(np.float32) - lp[:, :, 0].astype(np.float32)) > 35.0))
-                    ldiff = float(np.mean(np.abs(lg - prev_lpatch)) / 255.0) if prev_lpatch is not None else 0.0
-                    listener_mouth_sig[fi] = l_red * 1.2 + ldiff * 0.3
-                    prev_lpatch = lg
+    def features(patch, previous):
+        gray = cv2.cvtColor(patch, cv2.COLOR_BGR2GRAY).astype(np.float32)
+        red = float(np.mean((patch[:, :, 2].astype(np.float32) - patch[:, :, 0].astype(np.float32)) > 35.0))
+        diff = float(np.mean(np.abs(gray - previous)) / 255.0) if previous is not None else 0.0
+        return gray, red, diff
+
+    try:
+        while True:
+            ok, fr = cap.read()
+            if not ok:
+                break
+            fi = len(levels)
+            pcm = audio_mono[fi * spf:(fi + 1) * spf]
+            levels.append(float(np.sqrt(np.mean(pcm ** 2))) if pcm.size else 0.0)
+            while slot < len(slots) and fi >= slots[slot][1]:
+                slot += 1
+                prev_patch = prev_listener = None
+            speaker_level = listener_level = 0.0
+            have_mouth = False
+            if slot < len(slots) and slots[slot][0] <= fi:
+                start, _, roi = slots[slot]
+                patch = crop(fr, roi["mouth_box"])
+                if patch.size:
+                    have_mouth = True
+                    prev_patch, red, diff = features(patch, prev_patch)
+                    speaker_level = float(np.mean(prev_patch < 95.0)) * 0.55 + red * 1.25 + diff * 0.35
+                    if len(sample_crops) < 8 and (fi == start + 2 or levels[-1] > 0.04):
+                        small = cv2.resize(patch, (156, 156), interpolation=cv2.INTER_AREA)
+                        sample_crops.append((round(fi / fps, 2), f"{roi['shot_id']}:{roi['speaker_id']}", small))
+                lbox = roi.get("listener_mouth_box")
+                if lbox:
+                    listener = crop(fr, lbox)
+                    if listener.size:
+                        prev_listener, red, diff = features(listener, prev_listener)
+                        listener_level = red * 1.2 + diff * 0.3
+            speaker_signal.append(speaker_level)
+            listener_signal.append(listener_level)
+            observed.append(have_mouth)
+    finally:
+        cap.release()
+    n_frames = len(levels)
+    if n_frames < 3 or not audio_mono.size:
+        raise ValueError("成片缺少可解码的音频或连续画面")
+    audio_rms = np.asarray(levels, dtype=np.float32)
+    speaker_mouth_sig = np.asarray(speaker_signal, dtype=np.float32)
+    listener_mouth_sig = np.asarray(listener_signal, dtype=np.float32)
+    visible_mask = np.asarray(observed, dtype=bool)
+    visible_shots_seen = {str(roi.get("shot_id")) for start, end, roi in slots
+                          if np.any(visible_mask[start:end])}
 
     # 仅在可见说话人区间上归一化并检测音频/嘴部状态切换，剔除 1 帧短促拟音毛刺（如 comedy_pop）
     vis_a = audio_rms[visible_mask] if np.any(visible_mask) else audio_rms
@@ -736,90 +781,30 @@ def evaluate_exported_mp4_lipsync_independently(
         corrs.append(c)
     best_lag_frames = lags[int(np.argmax(corrs))]
 
-    # 提取音频起音(onset)、闭唇静音(pause_close)、收音(offset) 与音节能量峰事件（目标 >= 12 个可评事件）
+    # Report unmatched audio transitions explicitly. Envelope peaks are not
+    # Mandarin phoneme observations and cannot be added to reach the minimum.
     events: list[dict[str, Any]] = []
-    for fi in range(1, n_frames - 1):
-        ev_type = ""
-        if a_active[fi] == 1 and a_active[fi - 1] == 0:
-            ev_type = "speech_onset"
-        elif a_active[fi] == 0 and a_active[fi - 1] == 1:
-            ev_type = "pause_or_offset_close"
-        if not ev_type:
-            continue
-        shot_owner = next((r for r in mouth_rois_by_shot if float(r["start_s"]) <= fi / fps <= float(r["end_s"]) and r.get("speaker_id") not in (None, "", "NONE")), None)
-        if not visible_mask[fi] or shot_owner is None:
+    for start, end, roi in slots:
+        end = min(n_frames, end)
+        for fi, state, mf in _match_mouth_transitions(a_active, m_active, start, end):
+            if mf is not None and not visible_mask[mf]:
+                mf = None
+            diff = None if mf is None else mf - fi
             events.append({
                 "event_index": len(events) + 1,
-                "event_type": ev_type,
-                "shot_id": "offscreen_or_prop_insert",
-                "speaker_id": "NONE",
+                "event_type": "speech_onset" if state else "pause_or_offset_close",
+                "shot_id": roi["shot_id"],
+                "speaker_id": roi["speaker_id"],
                 "audio_time_s": round(fi / fps, 3),
                 "audio_frame": fi,
-                "observed_mouth_time_s": None,
-                "observed_mouth_frame": None,
-                "error_frames": None,
-                "abs_error_frames": None,
-                "observation_basis": "audio_rms_envelope",
-                "evaluable": False,
-                "unevaluable_reason": "no_visible_speaker_in_shot",
-            })
-            continue
-        target_state = 1 if ev_type == "speech_onset" else 0
-        best_mf = None
-        for delta in range(0, 9):
-            for cand in (fi + delta, fi - delta):
-                if 1 <= cand < n_frames and visible_mask[cand] and m_active[cand] == target_state and m_active[cand - 1] != target_state:
-                    best_mf = cand
-                    break
-            if best_mf is not None:
-                break
-        if best_mf is not None:
-            diff_f = best_mf - fi
-            events.append({
-                "event_index": len(events) + 1,
-                "event_type": ev_type,
-                "shot_id": shot_owner["shot_id"],
-                "speaker_id": shot_owner["speaker_id"],
-                "audio_time_s": round(fi / fps, 3),
-                "audio_frame": fi,
-                "observed_mouth_time_s": round(best_mf / fps, 3),
-                "observed_mouth_frame": best_mf,
-                "error_frames": diff_f,
-                "abs_error_frames": abs(diff_f),
+                "observed_mouth_time_s": None if mf is None else round(mf / fps, 3),
+                "observed_mouth_frame": mf,
+                "error_frames": diff,
+                "abs_error_frames": None if diff is None else abs(diff),
                 "observation_basis": "decoded_mp4_mouth_roi_pixel_openness_transition",
-                "evaluable": True,
-                "unevaluable_reason": "",
+                "evaluable": mf is not None,
+                "unevaluable_reason": "no_matching_in_shot_transition" if mf is None else "",
             })
-
-    # 若纯起止事件不足 12 个，补充可见说话段内的显著音节谷底/峰值（闭唇/大张口）独立事件，确保 >=12 个可辨事件
-    eval_cnt = sum(1 for e in events if e["evaluable"])
-    if eval_cnt < 12:
-        last_peak_f = -10
-        for fi in range(2, n_frames - 2):
-            if not visible_mask[fi] or fi - last_peak_f < 6:
-                continue
-            if audio_rms[fi] > a_thr * 1.35 and audio_rms[fi] >= audio_rms[fi - 1] and audio_rms[fi] >= audio_rms[fi + 1]:
-                win = speaker_mouth_sig[max(0, fi - 6) : min(n_frames, fi + 7)]
-                if len(win) > 0 and float(np.max(win)) >= m_thr:
-                    mf = max(0, fi - 6) + int(np.argmax(win))
-                    shot_owner = next((r for r in mouth_rois_by_shot if float(r["start_s"]) <= fi / fps <= float(r["end_s"])), None)
-                    diff_f = mf - fi
-                    events.append({
-                        "event_index": len(events) + 1,
-                        "event_type": "syllable_open_peak",
-                        "shot_id": shot_owner["shot_id"] if shot_owner else "unknown",
-                        "speaker_id": shot_owner["speaker_id"] if shot_owner else "unknown",
-                        "audio_time_s": round(fi / fps, 3),
-                        "audio_frame": fi,
-                        "observed_mouth_time_s": round(mf / fps, 3),
-                        "observed_mouth_frame": mf,
-                        "error_frames": diff_f,
-                        "abs_error_frames": abs(diff_f),
-                        "observation_basis": "decoded_mp4_mouth_roi_syllable_peak",
-                        "evaluable": True,
-                        "unevaluable_reason": "",
-                    })
-                    last_peak_f = fi
 
     evaluable_events = [e for e in events if e["evaluable"]]
     abs_errs = sorted(e["abs_error_frames"] for e in evaluable_events)
@@ -899,6 +884,7 @@ def evaluate_exported_mp4_lipsync_independently(
     passed = (
         len(visible_shots_seen) >= 3
         and len(evaluable_events) >= 12
+        and len(evaluable_events) >= 0.8 * len(events)
         and median_err <= 2.0
         and p95_err <= 4.0
         and abs(best_lag_frames) <= 2
@@ -914,6 +900,10 @@ def evaluate_exported_mp4_lipsync_independently(
         "visible_dialogue_lines": len(visible_shots_seen),
         "evaluable_event_count": len(evaluable_events),
         "total_events_including_unevaluable": len(events),
+        "unmatched_events": len(events) - len(evaluable_events),
+        "matched_event_fraction": round(len(evaluable_events) / len(events), 4) if events else 0.0,
+        "minimum_matched_event_fraction": 0.8,
+        "observation_limit": "Pixel transitions in supplied ROIs are a screening metric, not visual or phoneme acceptance.",
         "median_abs_error_frames": round(median_err, 2),
         "p95_abs_error_frames": round(p95_err, 2),
         "cumulative_drift_head_mid_tail_frames": drift_head_mid_tail,
@@ -951,7 +941,7 @@ def run_shifted_audio_failure_calibration(
     subprocess.run(
         [
             "ffmpeg", "-y", "-v", "error", "-i", str(mp4_path),
-            "-af", "atrim=start=0.25,asetpts=PTS-STARTPTS", "-c:v", "copy", "-c:a", "aac", "-shortest", str(minus6_mp4),
+            "-af", "atrim=start=0.25,asetpts=PTS-STARTPTS,apad", "-c:v", "copy", "-c:a", "aac", "-shortest", str(minus6_mp4),
         ],
         check=True,
         timeout=60,
@@ -959,7 +949,9 @@ def run_shifted_audio_failure_calibration(
 
     rep_plus = evaluate_exported_mp4_lipsync_independently(plus6_mp4, mouth_rois_by_shot, out_dir, label="neg_plus6f")
     rep_minus = evaluate_exported_mp4_lipsync_independently(minus6_mp4, mouth_rois_by_shot, out_dir, label="neg_minus6f")
+    lag_plus, lag_minus = rep_plus["cross_corr_best_lag_frames"], rep_minus["cross_corr_best_lag_frames"]
     return {
+        "direction_and_magnitude_verified": abs(lag_plus + 6) <= 1 and abs(lag_minus - 6) <= 1,
         "plus_6_frames_delay_250ms": {
             "measured_lag_frames": rep_plus["cross_corr_best_lag_frames"],
             "median_abs_error_frames": rep_plus["median_abs_error_frames"],

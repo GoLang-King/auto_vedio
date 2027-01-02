@@ -1144,7 +1144,12 @@ class V16StudioApplication:
                         "viewer_must_see_now": sh.viewer_must_see_now,
                         "bound_env": ep.bound_extracted_assets.get("environment_plate", ""),
                     },
-                    model_params={"route": series.route_kind, "seed": sh.seed},
+                    model_params={
+                        "route": series.route_kind,
+                        "seed": sh.seed,
+                        **({"speaker_framing_version": 1} if series.route_kind == "xiaren_2d"
+                           and sh.shot_type in {"over_shoulder_a", "over_shoulder_b"} else {}),
+                    },
                     depends_on=[clock_nid, *(shot_Voice_deps.get(sh.shot_id) or [])],
                     estimated_cost_s=1.8 if series.route_kind == "xiaren_2d" else 95.0,
                 )
