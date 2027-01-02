@@ -1,3 +1,5 @@
+import { releaseLabel } from "../version";
+import { req, v16Req as v16Api } from "../api/client";
 import {readSelection, providerIds, queryText, previewFailure} from "./mediaPolicy";
 import React, { useEffect, useRef, useState } from "react";
 
@@ -38,24 +40,6 @@ type HitCard = {
   relevance_score?: number;
   capabilities?: { preview?: boolean; direct_download?: boolean; extract?: boolean };
 };
-
-async function v16Api(path: string, body?: unknown, method?: string) {
-  const init: RequestInit =
-    body === undefined && !method
-      ? {}
-      : {
-          method: method || "POST",
-          headers: { "Content-Type": "application/json" },
-          body: body !== undefined ? JSON.stringify(body) : undefined,
-        };
-  const r = await fetch(`/api/v16/${path}`, init);
-  const d = await r.json();
-  if (!r.ok) {
-    const msg = d?.detail?.message || (typeof d?.detail === "string" ? d.detail : `请求失败 (${r.status})`);
-    throw new Error(msg);
-  }
-  return d;
-}
 
 function proxyImg(url?: string, platform?: string): string {
   if (!url) return "";
@@ -274,7 +258,7 @@ export const MediaFinder: React.FC<MediaFinderProps> = ({
     }
     try {
       if (asReference) {
-        const created = await fetch("/api/references/from-url", {
+        const created = await req<any>("/api/references/from-url", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -285,7 +269,7 @@ export const MediaFinder: React.FC<MediaFinderProps> = ({
             stream_urls: card.stream_urls || [],
             vision: false,
           }),
-        }).then((r) => r.json());
+        });
         setNotice(`已提交视觉参考分析任务 ${created.reference_id || ""}（不直接进入成片剪辑轨）`);
       } else {
         setNotice(
@@ -365,37 +349,37 @@ export const MediaFinder: React.FC<MediaFinderProps> = ({
   };
 
   return (
-    <div className={embeddedEpisodeId ? "space-y-4" : "min-h-screen bg-slate-950 text-slate-100 p-4 md:p-6"}>
+    <div className={embeddedEpisodeId ? "space-y-4" : "min-h-screen bg-studio-bg text-studio-text p-4 md:p-6"}>
       <div className="max-w-6xl mx-auto space-y-4">
         {!embeddedEpisodeId && (
-          <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+          <header className="flex flex-wrap items-center justify-between gap-3 border-b border-studio-border pb-3">
             <div className="flex items-center gap-2">
               <span className="font-bold text-lg text-white">StoryVision</span>
               <span className="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/40 text-emerald-300">
-                V16.0
+                {releaseLabel}
               </span>
-              <span className="text-xs text-slate-400">素材中心与无项目直下工作站</span>
+              <span className="text-xs text-studio-muted">素材中心与无项目直下工作站</span>
             </div>
             <nav className="flex flex-wrap gap-2 text-xs">
-              <button type="button" onClick={() => go("/studio")} className="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700">
+              <button type="button" onClick={() => go("/studio")} className="px-3 py-1.5 rounded bg-studio-elevated hover:bg-studio-hover">
                 ← 返回剧集工作室首页
               </button>
-              <a href="/materials" className="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700">
-                传统三工作台
+              <a href="/studio/workbench/materials" className="px-3 py-1.5 rounded bg-studio-elevated hover:bg-studio-hover">
+                本地素材剪辑
               </a>
             </nav>
           </header>
         )}
 
         {/* 页面状态导览条（Section 10 强制要求） */}
-        <section className="rounded-lg border border-slate-800 bg-slate-900/90 p-3 text-xs flex flex-wrap items-center justify-between gap-2">
+        <section className="rounded-lg border border-studio-border bg-studio-panel/90 p-3 text-xs flex flex-wrap items-center justify-between gap-2">
           <div>
-            <span className="text-slate-400">共用来源选择器入口：</span>
+            <span className="text-studio-muted">共用来源选择器入口：</span>
             <button
               type="button"
               data-testid="entry-materials-btn"
               onClick={() => switchEntry("materials")}
-              className={`ml-2 px-2.5 py-1 rounded font-medium ${entry === "materials" ? "bg-teal-600 text-white" : "bg-slate-800 text-slate-300"}`}
+              className={`ml-2 px-2.5 py-1 rounded font-medium ${entry === "materials" ? "bg-teal-600 text-white" : "bg-studio-elevated text-studio-text"}`}
             >
               生产素材
             </button>
@@ -403,13 +387,13 @@ export const MediaFinder: React.FC<MediaFinderProps> = ({
               type="button"
               data-testid="entry-references-btn"
               onClick={() => switchEntry("references")}
-              className={`ml-1.5 px-2.5 py-1 rounded font-medium ${entry === "references" ? "bg-teal-600 text-white" : "bg-slate-800 text-slate-300"}`}
+              className={`ml-1.5 px-2.5 py-1 rounded font-medium ${entry === "references" ? "bg-teal-600 text-white" : "bg-studio-elevated text-studio-text"}`}
             >
               视觉参考
             </button>
           </div>
           {statsNow && (
-            <div data-testid="zero-side-effect-audit" className="font-mono text-[11px] text-emerald-300 bg-slate-950 px-2.5 py-1 rounded border border-slate-800">
+            <div data-testid="zero-side-effect-audit" className="font-mono text-[11px] text-emerald-300 bg-studio-bg px-2.5 py-1 rounded border border-studio-border">
               零项目副作用审计 · V16剧集: {statsNow.v16_episodes} (Δ{statsBefore ? statsNow.v16_episodes - statsBefore.v16_episodes : 0}) ·
               传统项目: {statsNow.legacy_workbench_projects} (Δ{statsBefore ? statsNow.legacy_workbench_projects - statsBefore.legacy_workbench_projects : 0}) ·
               推理累计: {statsNow.inference_requests_total} (Δ{statsBefore ? statsNow.inference_requests_total - statsBefore.inference_requests_total : 0})
@@ -418,23 +402,23 @@ export const MediaFinder: React.FC<MediaFinderProps> = ({
         </section>
 
         {/* 共用多平台来源复选框 */}
-        <section className="rounded-lg border border-slate-800 bg-slate-900 p-4 space-y-3">
+        <section className="rounded-lg border border-studio-border bg-studio-panel p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-slate-200">
+            <span className="text-xs font-semibold text-studio-text">
               独立勾选检索来源（偏好自动按入口保存 · 未勾选来源严格 0 请求）：
             </span>
             <div className="flex gap-1.5 text-[11px]">
               <button
                 type="button"
                 onClick={() => setSelectedSources(["bilibili", "douyin", "youtube"])}
-                className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700"
+                className="px-2 py-0.5 rounded bg-studio-elevated hover:bg-studio-hover"
               >
                 全选
               </button>
               <button
                 type="button"
                 onClick={() => setSelectedSources([])}
-                className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700"
+                className="px-2 py-0.5 rounded bg-studio-elevated hover:bg-studio-hover"
               >
                 全不选
               </button>
@@ -448,7 +432,7 @@ export const MediaFinder: React.FC<MediaFinderProps> = ({
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded border cursor-pointer ${
                   selectedSources.includes(s.provider_id)
                     ? "border-teal-500 bg-teal-950/50 text-teal-200"
-                    : "border-slate-700 bg-slate-800/60 text-slate-300"
+                    : "border-studio-outline bg-studio-elevated/60 text-studio-text"
                 }`}
                 title={`${s.license_note} | 状态: ${s.status}`}
               >
@@ -472,7 +456,7 @@ export const MediaFinder: React.FC<MediaFinderProps> = ({
             <input
               aria-label="关键词或链接"
               data-testid="v16-search-input"
-              className="flex-1 min-w-[240px] rounded bg-slate-950 border border-slate-700 px-3 py-2 text-sm"
+              className="flex-1 min-w-[240px] rounded bg-studio-bg border border-studio-outline px-3 py-2 text-sm"
               placeholder="输入关键词（如：双城之战、雨夜便利店、夜市摊位、浣熊毛发）或直接粘贴抖音/B站/YouTube链接"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -481,7 +465,7 @@ export const MediaFinder: React.FC<MediaFinderProps> = ({
               aria-label="下载画质"
               value={quality}
               onChange={(e) => setQuality(e.target.value)}
-              className="rounded bg-slate-800 border border-slate-700 px-2.5 py-2 text-xs"
+              className="rounded bg-studio-elevated border border-studio-outline px-2.5 py-2 text-xs"
             >
               <option value="720p">下载画质 720p</option>
               <option value="1080p">下载画质 1080p</option>
@@ -509,12 +493,12 @@ export const MediaFinder: React.FC<MediaFinderProps> = ({
               我已核验来源许可并取得项目采用/素材提取授权（注：『仅下载』无需创建项目）
             </label>
             {episodes.length > 0 && (
-              <label className="text-slate-400">
+              <label className="text-studio-muted">
                 提取/采用绑定目标剧集：
                 <select
                   value={targetEpisodeId}
                   onChange={(e) => setTargetEpisodeId(e.target.value)}
-                  className="ml-1.5 rounded bg-slate-800 border border-slate-700 px-2 py-1 text-xs text-slate-100"
+                  className="ml-1.5 rounded bg-studio-elevated border border-studio-outline px-2 py-1 text-xs text-studio-text"
                 >
                   <option value="">先选择目标剧集</option>
                   {episodes.map((ep) => (
@@ -532,7 +516,7 @@ export const MediaFinder: React.FC<MediaFinderProps> = ({
           </p>
 
           {(providerReports.length > 0 || queryAnalysis) && (
-            <div className="rounded bg-slate-950/90 border border-slate-800 p-2.5 text-[11px] space-y-1">
+            <div className="rounded bg-studio-bg/90 border border-studio-border p-2.5 text-[11px] space-y-1">
               {queryAnalysis && (
                 <p className="text-sky-300">
                   意图识别：<b>{queryAnalysis.intent}</b> · 双语展开：
@@ -541,8 +525,8 @@ export const MediaFinder: React.FC<MediaFinderProps> = ({
                 </p>
               )}
               <div className="flex flex-wrap gap-2">
-                {providerReports.map((r) => (
-                  <span key={r.provider} className="px-2 py-0.5 rounded bg-slate-900 border border-slate-800">
+                {providerReports.map((r, index) => (
+                  <span key={`${r.provider || r.provider_id}-${index}`} className="px-2 py-0.5 rounded bg-studio-panel border border-studio-border">
                     <b>{r.label_zh || r.provider}</b>: {r.status} · {r.count} 条 · 请求 {r.requests_sent} 次
                     {r.message ? ` (${r.message})` : ""}
                   </span>
@@ -559,7 +543,7 @@ export const MediaFinder: React.FC<MediaFinderProps> = ({
 
         {/* 预览、纯下载进度与三合一素材提取抽屉 */}
         {(activeCard || dlJob || extractedResult) && (
-          <section aria-label="素材预览与操作面板" className="rounded-lg border border-teal-700/60 bg-slate-900 p-4 space-y-3">
+          <section aria-label="素材预览与操作面板" className="rounded-lg border border-teal-700/60 bg-studio-panel p-4 space-y-3">
             {activeCard && (
               <div className="grid md:grid-cols-2 gap-4">
                 <div className="bg-black rounded overflow-hidden flex flex-col items-center justify-center min-h-[240px] p-2">
@@ -582,7 +566,7 @@ export const MediaFinder: React.FC<MediaFinderProps> = ({
                       className="w-full max-h-80 bg-black"
                     />
                   )}
-                  <div className="w-full flex items-center justify-between text-[11px] text-slate-400 mt-1.5 px-1">
+                  <div className="w-full flex items-center justify-between text-[11px] text-studio-muted mt-1.5 px-1">
                     <span data-testid="v16-video-time">预览前 90 秒 · 时间码: {videoTimeInfo}</span>
                     {activeCard.kind !== "image" && (
                       <button
@@ -592,7 +576,7 @@ export const MediaFinder: React.FC<MediaFinderProps> = ({
                             videoRef.current.currentTime = Math.min(videoRef.current.duration * 0.5, Math.max(2, videoRef.current.currentTime + 3));
                           }
                         }}
-                        className="px-2 py-0.5 rounded bg-slate-800 text-sky-300"
+                        className="px-2 py-0.5 rounded bg-studio-elevated text-sky-300"
                       >
                         拖动验证 (+3s)
                       </button>
@@ -603,11 +587,11 @@ export const MediaFinder: React.FC<MediaFinderProps> = ({
                 <div className="space-y-2.5 text-xs">
                   <div className="flex justify-between items-start gap-2">
                     <h2 className="text-sm font-semibold text-white">{activeCard.title}</h2>
-                    <button type="button" onClick={() => setActiveCard(null)} className="text-slate-400 hover:text-white">
+                    <button type="button" onClick={() => setActiveCard(null)} className="text-studio-muted hover:text-white">
                       关闭
                     </button>
                   </div>
-                  <p className="text-slate-400">
+                  <p className="text-studio-muted">
                     来源：{activeCard.source_label || activeCard.provider} · 时长：{activeCard.duration || "未知"} ·
                     规格：{activeCard.width ? `${activeCard.width}×${activeCard.height}` : "自适应"} · 授权：{activeCard.license || "请核验来源页"}
                   </p>
@@ -625,14 +609,14 @@ export const MediaFinder: React.FC<MediaFinderProps> = ({
                     <button
                       type="button"
                       onClick={() => triggerAddToProject(activeCard, false)}
-                      className="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700"
+                      className="px-3 py-1.5 rounded bg-studio-elevated hover:bg-studio-hover border border-studio-outline"
                     >
                       2. 加入项目
                     </button>
                     <button
                       type="button"
                       onClick={() => triggerAddToProject(activeCard, true)}
-                      className="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700"
+                      className="px-3 py-1.5 rounded bg-studio-elevated hover:bg-studio-hover border border-studio-outline"
                     >
                       3. 设为参考
                     </button>
@@ -649,8 +633,8 @@ export const MediaFinder: React.FC<MediaFinderProps> = ({
                   </div>
 
                   {activeCard.kind !== "image" && (
-                    <div className="rounded bg-slate-950 border border-slate-800 p-2.5 space-y-1.5">
-                      <p className="font-medium text-slate-300">提取选区与裁剪设置（SAM 2.1 Tiny 主体遮罩 + 补绘重建）：</p>
+                    <div className="rounded bg-studio-bg border border-studio-border p-2.5 space-y-1.5">
+                      <p className="font-medium text-studio-text">提取选区与裁剪设置（SAM 2.1 Tiny 主体遮罩 + 补绘重建）：</p>
                       <div className="flex flex-wrap gap-2 items-center">
                         <label>
                           起点(秒)
@@ -660,7 +644,7 @@ export const MediaFinder: React.FC<MediaFinderProps> = ({
                             step={0.5}
                             value={extractInS}
                             onChange={(e) => setExtractInS(Number(e.target.value))}
-                            className="ml-1 w-16 rounded bg-slate-900 border border-slate-700 px-1.5 py-0.5"
+                            className="ml-1 w-16 rounded bg-studio-panel border border-studio-outline px-1.5 py-0.5"
                           />
                         </label>
                         <label>
@@ -671,7 +655,7 @@ export const MediaFinder: React.FC<MediaFinderProps> = ({
                             step={0.5}
                             value={extractOutS}
                             onChange={(e) => setExtractOutS(Number(e.target.value))}
-                            className="ml-1 w-16 rounded bg-slate-900 border border-slate-700 px-1.5 py-0.5"
+                            className="ml-1 w-16 rounded bg-studio-panel border border-studio-outline px-1.5 py-0.5"
                           />
                         </label>
                         <label>
@@ -679,7 +663,7 @@ export const MediaFinder: React.FC<MediaFinderProps> = ({
                           <input
                             value={cropStr}
                             onChange={(e) => setCropStr(e.target.value)}
-                            className="ml-1 w-28 rounded bg-slate-900 border border-slate-700 px-1.5 py-0.5 font-mono"
+                            className="ml-1 w-28 rounded bg-studio-panel border border-studio-outline px-1.5 py-0.5 font-mono"
                           />
                         </label>
                       </div>
@@ -691,7 +675,7 @@ export const MediaFinder: React.FC<MediaFinderProps> = ({
 
             {/* 仅下载任务状态条（进度、取消、重试、保存到浏览器下载） */}
             {dlJob && (
-              <div data-testid="v16-download-status" className="rounded bg-slate-950 border border-slate-800 p-3 text-xs flex flex-wrap items-center justify-between gap-2">
+              <div data-testid="v16-download-status" className="rounded bg-studio-bg border border-studio-border p-3 text-xs flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <span className="font-semibold text-emerald-300">纯下载任务 {dlJob.download_id}</span> · 状态：
                   <b className="ml-1">{dlJob.status}</b> ({dlJob.progress_pct}%) · 字节：
@@ -735,7 +719,7 @@ export const MediaFinder: React.FC<MediaFinderProps> = ({
 
             {/* 三平台素材提取产物与绑定（Section 08） */}
             {extractedResult?.extracted_assets && (
-              <div data-testid="v16-extracted-panel" className="rounded bg-slate-950 border border-amber-700/50 p-3 space-y-2 text-xs">
+              <div data-testid="v16-extracted-panel" className="rounded bg-studio-bg border border-amber-700/50 p-3 space-y-2 text-xs">
                 <div className="flex flex-wrap justify-between gap-2">
                   <span className="font-semibold text-amber-300">
                     素材提取与溯源完成 · 平台: {extractedResult.origin_platform} · 时间码: {extractedResult.timecode_range} ·
@@ -751,14 +735,14 @@ export const MediaFinder: React.FC<MediaFinderProps> = ({
                     ] as const
                   ).map(([roleTag, label, rec]) =>
                     rec ? (
-                      <div key={roleTag} className="rounded border border-slate-800 bg-slate-900 p-2 space-y-1.5">
-                        <div className="font-medium text-slate-200">{label}</div>
+                      <div key={roleTag} className="rounded border border-studio-border bg-studio-panel p-2 space-y-1.5">
+                        <div className="font-medium text-studio-text">{label}</div>
                         <img
                           src={`/api/v16/vault/${rec.vault_id}/file`}
                           alt={label}
                           className="w-full h-36 object-contain bg-black rounded"
                         />
-                        <div className="text-[10px] font-mono text-slate-400">
+                        <div className="text-[10px] font-mono text-studio-muted">
                           {rec.vault_id} · {rec.is_reconstruction ? "重建背景标记: 是" : "原始像素提取"}
                         </div>
                         {roleTag==="character_makeup" ? (episodes.find(x=>x.episode_id===targetEpisodeId)?.style_route==="xiaren_2d"
@@ -787,20 +771,20 @@ export const MediaFinder: React.FC<MediaFinderProps> = ({
               <article
                 key={`${h.provider}_${h.id}_${idx}`}
                 data-testid={`hit-card-${idx}`}
-                className="rounded-lg border border-slate-800 bg-slate-900 overflow-hidden flex flex-col justify-between"
+                className="rounded-lg border border-studio-border bg-studio-panel overflow-hidden flex flex-col justify-between"
               >
                 <div>
                   {thumb ? (
                     <img
                       src={thumb}
                       alt={h.title}
-                      className="w-full h-40 object-cover bg-slate-950 cursor-pointer"
+                      className="w-full h-40 object-cover bg-studio-bg cursor-pointer"
                       onClick={() => setActiveCard(h)}
                     />
                   ) : (
                     <div
                       onClick={() => setActiveCard(h)}
-                      className="w-full h-32 bg-slate-950 flex items-center justify-center text-xs text-slate-500 cursor-pointer"
+                      className="w-full h-32 bg-studio-bg flex items-center justify-center text-xs text-studio-muted cursor-pointer"
                     >
                       点击加载预览流
                     </div>
@@ -810,18 +794,18 @@ export const MediaFinder: React.FC<MediaFinderProps> = ({
                       <span className="px-1.5 py-0.5 rounded bg-teal-950 text-teal-300 border border-teal-800">
                         {h.source_label || h.provider}
                       </span>
-                      {h.duration && <span className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">{h.duration}</span>}
+                      {h.duration && <span className="px-1.5 py-0.5 rounded bg-studio-elevated text-studio-text">{h.duration}</span>}
                       {h.width && (
-                        <span className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">
+                        <span className="px-1.5 py-0.5 rounded bg-studio-elevated text-studio-text">
                           {h.width}×{h.height}
                         </span>
                       )}
-                      {caps.preview && <span className="px-1.5 py-0.5 rounded bg-slate-800 text-sky-300">可预览</span>}
-                      {caps.direct_download && <span className="px-1.5 py-0.5 rounded bg-slate-800 text-emerald-300">可直下</span>}
-                      {caps.extract && <span className="px-1.5 py-0.5 rounded bg-slate-800 text-amber-300">可提取</span>}
+                      {caps.preview && <span className="px-1.5 py-0.5 rounded bg-studio-elevated text-sky-300">可预览</span>}
+                      {caps.direct_download && <span className="px-1.5 py-0.5 rounded bg-studio-elevated text-emerald-300">可直下</span>}
+                      {caps.extract && <span className="px-1.5 py-0.5 rounded bg-studio-elevated text-amber-300">可提取</span>}
                     </div>
-                    <h3 className="text-xs font-medium text-slate-100 line-clamp-2">{h.title}</h3>
-                    <p className="text-[11px] text-slate-400 truncate">
+                    <h3 className="text-xs font-medium text-studio-text line-clamp-2">{h.title}</h3>
+                    <p className="text-[11px] text-studio-muted truncate">
                       {h.creator || "公开创作者"}
                       {h.digg_count ? ` · 赞 ${h.digg_count}` : ""}
                       {h.play ? ` · 播 ${h.play}` : ""}
@@ -847,14 +831,14 @@ export const MediaFinder: React.FC<MediaFinderProps> = ({
                   <button
                     type="button"
                     onClick={() => triggerAddToProject(h, false)}
-                    className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700"
+                    className="px-2 py-1 rounded bg-studio-elevated hover:bg-studio-hover border border-studio-outline"
                   >
                     加入项目
                   </button>
                   <button
                     type="button"
                     onClick={() => triggerAddToProject(h, true)}
-                    className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700"
+                    className="px-2 py-1 rounded bg-studio-elevated hover:bg-studio-hover border border-studio-outline"
                   >
                     设为参考
                   </button>

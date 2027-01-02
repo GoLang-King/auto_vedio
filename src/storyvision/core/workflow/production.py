@@ -1,7 +1,6 @@
 """Checkpointed orchestration of the workbench's existing business operations."""
 from __future__ import annotations
 
-import fcntl
 import hashlib
 import json
 import time
@@ -11,6 +10,7 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from storyvision.core.file_lock import lock_fd, unlock_fd
 from storyvision.api import workbench_runtime as workbench
 from storyvision.api.workbench_sound import SoundProductionBody, produce_sound
 from storyvision.core.resources import check_cancelled
@@ -100,13 +100,13 @@ def project_execution(project_id: str):
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a") as handle:
         try:
-            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            lock_fd(handle.fileno(), blocking=False)
         except BlockingIOError as exc:
             raise ValueError("此项目已有工作流正在执行") from exc
         try:
             yield
         finally:
-            fcntl.flock(handle, fcntl.LOCK_UN)
+            unlock_fd(handle.fileno())
 
 
 def _execute(project_id: str, step: WorkflowStep):

@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import concurrent.futures
+import logging
 import os
 import re
 import threading
@@ -25,6 +26,9 @@ from storyvision.v16.domain import VersionConflictError
 from storyvision.v16.vault import redact_text
 from storyvision.core.gpu_watchdog import get_gpu_watchdog, probe_service_health
 
+from storyvision.api.diagnostics import failure_message, report_error
+
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v16", tags=["v16"])
 
 _APP = None
@@ -63,7 +67,8 @@ def _err(exc: Exception) -> HTTPException:
         return HTTPException(404, {"code": "not_found", "message": redact_text(str(exc))})
     if isinstance(exc, ValueError):
         return HTTPException(422, {"code": "invalid_input", "message": redact_text(str(exc))})
-    return HTTPException(500, {"code": "internal_error", "message": redact_text(str(exc))[:600]})
+    identifier = report_error(logger, "episode_request_failed", exc)
+    return HTTPException(500, {"code": "internal_error", "message": failure_message(identifier), "request_id": identifier}, headers={"X-Request-ID": identifier})
 
 
 def _submit_job(kind: str, episode_id: str, fn, *args, **kwargs) -> dict[str, Any]:
@@ -83,8 +88,9 @@ def _submit_job(kind: str, episode_id: str, fn, *args, **kwargs) -> dict[str, An
             with _JOBS_LOCK:
                 _JOBS[job_id].update(status="succeeded", result=res, finished_at=time.time())
         except Exception as exc:  # noqa: BLE001
+            identifier = report_error(logger, "episode_job_failed", exc, identifier=job_id, kind=kind)
             with _JOBS_LOCK:
-                _JOBS[job_id].update(status="failed", error=redact_text(str(exc))[:800], finished_at=time.time())
+                _JOBS[job_id].update(status="failed", error=failure_message(identifier, "任务执行"), finished_at=time.time(), request_id=identifier)
 
     _POOL.submit(_run)
     return {k: v for k, v in job.items() if k != "result"}
@@ -423,9 +429,14 @@ def get_job(job_id: str) -> dict[str, Any]:
 
 
 @router.get("/jobs")
-def list_jobs() -> list[dict[str, Any]]:
+def list_jobs(episode_id: str | None = None, limit: int = 40) -> list[dict[str, Any]]:
+    if not 1 <= limit <= 40:
+        raise HTTPException(422, "任务列表数量必须为 1 到 40")
     with _JOBS_LOCK:
-        return [{k: v for k, v in j.items() if k != "result"} for j in sorted(_JOBS.values(), key=lambda x: x["created_at"], reverse=True)[:40]]
+        matching = (j for j in _JOBS.values() if episode_id is None or j["episode_id"] == episode_id)
+        latest = sorted(matching, key=lambda j: j["created_at"], reverse=True)[:limit]
+        return [{k: v for k, v in j.items() if k != "result"} for j in latest]
+
 
 
 class LipEvalBody(BaseModel):

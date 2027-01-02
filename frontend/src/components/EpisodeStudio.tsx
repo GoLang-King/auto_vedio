@@ -1,78 +1,21 @@
+import { EpisodeWorkflowPanel } from "./EpisodeWorkflowPanel";
+import { useEpisodeWorkspace } from "../hooks/useEpisodeWorkspace";
+import { navigateApp, parseStudioRoute, useStudioLocation, type StudioPage } from "../studioRoutes";
+import { DiagnosticRows, IncrementalSummary } from "./StudioDiagnostics";
+import { releaseLabel } from "../version";
+import { v16Req } from "../api/client";
 import { HistoryBin, useHistoryBin } from "./HistoryBin";
-import { useEffect, useRef, useState } from "react";
-import { AssetCenterV161 } from "./AssetCenterV161";
-
-type StudioPage = "home" | "create" | "sequel" | "media" | "review" | "storyboard" | "timeline" | "workflow";
-
-async function v16Req(path: string, body?: unknown, method?: string) {
-  const init: RequestInit =
-    body === undefined && !method
-      ? {}
-      : {
-          method: method || "POST",
-          headers: { "Content-Type": "application/json" },
-          body: body !== undefined ? JSON.stringify(body) : undefined,
-        };
-  const r = await fetch(`/api/v16/${path}`, init);
-  const d = await r.json();
-  if (!r.ok) {
-    const msg = d?.detail?.message || (typeof d?.detail === "string" ? d.detail : `请求未完成 (${r.status})`);
-    throw new Error(msg);
-  }
-  return d;
-}
-
-function parseRoute(pathname: string, search = ""): { page: StudioPage; episodeId: string; parentParam: string } {
-  const qs = new URLSearchParams(search || "");
-  const parentParam = qs.get("parent") || "";
-  if (pathname === "/studio/create" || pathname.startsWith("/studio/create/")) {
-    return { page: "create", episodeId: "", parentParam: "" };
-  }
-  if (pathname === "/studio/sequel" || pathname.startsWith("/studio/sequel/")) {
-    return { page: "sequel", episodeId: "", parentParam };
-  }
-  if (pathname.startsWith("/studio/media") || pathname.startsWith("/studio/references")) {
-    return { page: "media", episodeId: "", parentParam: "" };
-  }
-  const m = pathname.match(/^\/studio\/episodes\/([^/]+)(?:\/([^/]+))?/);
-  if (m) {
-    const epId = decodeURIComponent(m[1]);
-    const sub = (m[2] || "review") as StudioPage;
-    const valid: StudioPage[] = ["review", "storyboard", "timeline", "workflow", "media", "home", "create", "sequel"];
-    return { page: valid.includes(sub) ? sub : "review", episodeId: epId, parentParam: "" };
-  }
-  return { page: "home", episodeId: "", parentParam };
-}
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { StudioWorkbenchLinks } from "./StudioWorkbenchLinks";
+import { WorkspaceFeedback } from "./WorkspaceFeedback";
+const AssetCenterV161 = lazy(() => import("./AssetCenterV161").then(module => ({ default: module.AssetCenterV161 })));
 
 export function EpisodeStudio() {
-  const [loc, setLoc] = useState(() => window.location.pathname + window.location.search);
-  useEffect(() => {
-    const onSync = () => setLoc(window.location.pathname + window.location.search);
-    window.addEventListener("popstate", onSync);
-    window.addEventListener("sv:navigate", onSync);
-    return () => {
-      window.removeEventListener("popstate", onSync);
-      window.removeEventListener("sv:navigate", onSync);
-    };
-  }, []);
-
-  const navigate = (nextPath: string) => {
-    const cur = window.location.pathname + window.location.search;
-    if (nextPath !== cur) {
-      window.history.pushState(null, "", nextPath);
-      setLoc(nextPath);
-      window.dispatchEvent(new Event("sv:navigate"));
-    }
-  };
-
-  const [pathname, rawSearch = ""] = loc.split("?");
-  const { page, episodeId, parentParam } = parseRoute(pathname, rawSearch ? `?${rawSearch}` : "");
-  const [ep, setEp] = useState<any>(null);
+  const [pathname, search = ""] = useStudioLocation().split("?");
+  const { page, episodeId, parentParam } = parseStudioRoute(pathname, search);
+  const navigate = navigateApp;
   const [agentProposal, setAgentProposal] = useState<any>(null);
-  const [allHistory, setHistory] = useState<any[]>([]);
   const bin = useHistoryBin("episodes");
-  const history = allHistory.filter(h=>!bin.hidden.includes(h.episode_id));
-  const [seriesList, setSeriesList] = useState<any[]>([]);
   const [selectedSeriesId, setSelectedSeriesId] = useState(() => {
     try { return sessionStorage.getItem("sv161_series_id") || "xiaren_2d_series"; } catch { return "xiaren_2d_series"; }
   });
@@ -87,7 +30,6 @@ export function EpisodeStudio() {
   const [titleInput, setTitleInput] = useState(() => {
     try { return sessionStorage.getItem("sv161_title_draft") || ""; } catch { return ""; }
   });
-  const [systemHealth, setSystemHealth] = useState<any>(null);
   const storyTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
@@ -104,7 +46,8 @@ export function EpisodeStudio() {
       setParentEpisodeId(parentParam);
     }
     if (page === "create" || page === "sequel") {
-      setTimeout(() => storyTextareaRef.current?.focus(), 60);
+      const timer = setTimeout(() => storyTextareaRef.current?.focus(), 60);
+      return () => clearTimeout(timer);
     }
   }, [page, parentParam]);
 
@@ -115,87 +58,39 @@ export function EpisodeStudio() {
   const [prefReason, setPrefReason] = useState("");
   const [seriesDiff, setSeriesDiff] = useState<any>(null);
 
-  const [dagInfo, setDagInfo] = useState<any>(null);
-  const [enhancers, setEnhancers] = useState<any[]>([]);
   const [lipReport, setLipReport] = useState<any>(null);
   const [incrementalProof, setIncrementalProof] = useState<any>(null);
   const [shotEdits, setShotEdits] = useState<Record<string, any>>({});
   const [subtitleColor, setSubtitleColor] = useState("#FFE05C");
   const [detailOpen, setDetailOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [banner, setBanner] = useState("就绪 · StoryVision V16.1 统一分页面影视工作室");
-
-  const refreshAll = async (targetEpId = episodeId) => {
-    const [eps, sers, enh, health] = await Promise.all([
-      v16Req("episodes"),
-      v16Req("series"),
-      v16Req("enhancers"),
-      v16Req("system/health").catch(() => null),
-    ]);
-    setHistory(Array.isArray(eps) ? eps : []);
-    setSeriesList(Array.isArray(sers) ? sers : []);
-    setEnhancers(Array.isArray(enh?.enhancers) ? enh.enhancers : Array.isArray(enh) ? enh : []);
-    if (health) setSystemHealth(health);
-    if (!selectedSeriesId && sers?.length) setSelectedSeriesId(sers[0].series_id);
-    if (targetEpId) {
-      const [epDoc, dagDoc] = await Promise.all([
-        v16Req(`episodes/${encodeURIComponent(targetEpId)}`),
-        v16Req(`episodes/${encodeURIComponent(targetEpId)}/dag`),
-      ]);
-      setEp(epDoc);
-      setDagInfo(dagDoc);
-    } else {
-      setEp(null);
-      setDagInfo(null);
-    }
-  };
+  const [banner, setBanner] = useState(`就绪 · StoryVision ${releaseLabel}`);
+  const { episodes: allHistory, series: seriesList, ep, setEp, dagInfo, enhancers, systemHealth,
+    setSystemHealth, healthError, job, loading, loadError, retry, refreshAll } = useEpisodeWorkspace(episodeId, detailOpen);
+  const history = allHistory.filter(h => !bin.hidden.includes(h.episode_id));
+  useEffect(() => {
+    if (!selectedSeriesId && seriesList.length) setSelectedSeriesId(seriesList[0].series_id);
+  }, [selectedSeriesId, seriesList]);
 
   useEffect(() => {
-    refreshAll(episodeId).catch((e) => setBanner(e.message));
-  }, [episodeId, page]);
-
-  // 后台异步任务实时同步
-  useEffect(() => {
-    if (!episodeId) return;
-    let alive = true;
-    const timer = setInterval(async () => {
-      try {
-        const jobs = (await v16Req("jobs")).filter((j: any) => j.episode_id === episodeId);
-        if (!alive || !jobs.length) return;
-        const latest = await v16Req(`jobs/${jobs[0].job_id}`);
-        if (!alive) return;
-        if (latest.status === "running") {
-          const d = await v16Req(`episodes/${encodeURIComponent(episodeId)}/dag`);
-          if (alive) {
-            setDagInfo(d);
-            setBanner(`后台执行中：${latest.kind} (${d.latest_run?.current_node_id || "排队中"} · ${d.latest_run?.progress_pct || 0}%)`);
-          }
-        } else {
-          if (latest.kind === "lipsync_eval" && latest.result) setLipReport(latest.result);
-          if (latest.result?.incremental_proof) setIncrementalProof(latest.result.incremental_proof);
-          const [epDoc, d] = await Promise.all([
-            v16Req(`episodes/${encodeURIComponent(episodeId)}`),
-            v16Req(`episodes/${encodeURIComponent(episodeId)}/dag`),
-          ]);
-          if (alive) {
-            setEp(epDoc);
-            setDagInfo(d);
-            setBanner(
-              latest.status === "failed"
-                ? `任务失败：${latest.error}（可点击重试或从检查点恢复）`
-                : `任务已完成：${latest.kind}`,
-            );
-          }
-        }
-      } catch {
-        /* ignore transient poll errors */
-      }
-    }, 2400);
-    return () => {
-      alive = false;
-      clearInterval(timer);
-    };
+    setLipReport(null);
+    setIncrementalProof(null);
+    setShotEdits({});
   }, [episodeId]);
+
+  useEffect(() => {
+    if (!job) return;
+    if (job.status === "running" || job.status === "queued") {
+      const run = dagInfo?.latest_run;
+      setBanner(`后台执行中：${job.kind}（${run?.current_node_id || "排队中"} · ${run?.progress_pct || 0}%）`);
+      return;
+    }
+    if (job.kind === "lipsync_eval" && job.result) setLipReport(job.result);
+    if (job.result?.incremental_proof) setIncrementalProof(job.result.incremental_proof);
+    setBanner(job.status === "failed"
+      ? `任务失败：${job.error || "请查看任务详情"}（可重试或恢复检查点）`
+      : `任务已完成：${job.kind}`);
+  }, [job, dagInfo]);
 
   const act = async (fn: () => Promise<void>) => {
     if (busy) return;
@@ -229,21 +124,21 @@ export function EpisodeStudio() {
   const activeSeries = seriesList.find((s) => s.series_id === (ep?.series_id || selectedSeriesId)) || seriesList[0];
 
   return (
-    <div className="h-screen w-screen flex flex-col bg-slate-950 text-slate-100 overflow-hidden">
+    <div className="h-[100dvh] w-full flex flex-col bg-studio-bg text-studio-text overflow-hidden">
       {/* 顶部统一版本号、面包屑与任务状态栏 */}
-      <header className="min-h-12 px-3 py-1.5 border-b border-slate-800 bg-slate-900 flex flex-wrap items-center justify-between gap-2 shrink-0">
+      <header className="min-h-12 px-3 py-1.5 border-b border-studio-border bg-studio-panel flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 text-xs">
           <button type="button" onClick={() => navigate("/studio")} className="font-bold text-sm text-white">
             StoryVision
           </button>
           <span data-testid="v16-version-badge" className="font-mono px-1.5 py-0.5 rounded bg-teal-500/20 border border-teal-500/40 text-teal-300">
-            V16.1
+            {releaseLabel}
           </span>
-          <span className="text-slate-500">/</span>
-          <span className="text-slate-300 font-medium">{navItems.find((n) => n.key === page)?.label}</span>
+          <span className="text-studio-muted">/</span>
+          <span className="text-studio-text font-medium">{navItems.find((n) => n.key === page)?.label}</span>
           {ep && (
             <>
-              <span className="text-slate-500">/</span>
+              <span className="text-studio-muted">/</span>
               <span className="text-amber-300 truncate max-w-[260px]">
                 {ep.title} (v{ep.optimistic_version})
               </span>
@@ -257,26 +152,18 @@ export function EpisodeStudio() {
           <button
             type="button"
             onClick={() => setDetailOpen(!detailOpen)}
-            className="px-2 py-1 rounded bg-slate-800 border border-slate-700 hover:bg-slate-700"
+            className="px-2 py-1 rounded bg-studio-elevated border border-studio-outline hover:bg-studio-hover"
           >
             {detailOpen ? "收起详情" : "展开详情"}
-          </button>
-          <button
-            type="button"
-            data-testid="switch-to-classic-btn"
-            onClick={() => navigate("/materials")}
-            className="px-2 py-1 rounded bg-slate-800 border border-slate-700 hover:bg-slate-700"
-          >
-            切换传统三工作台
           </button>
         </div>
       </header>
 
-      <div className="flex-1 min-h-0 flex overflow-hidden">
+      <div className="flex-1 min-h-0 flex flex-col overflow-hidden md:flex-row">
         {/* 左侧项目与步骤目录（窄屏可紧凑滚动，不挤压主区） */}
-        <aside className="w-56 md:w-64 shrink-0 border-r border-slate-800 bg-slate-900/70 overflow-y-auto p-3 space-y-4 text-xs">
+        <aside className="w-full max-h-[27dvh] md:max-h-none md:w-64 shrink-0 border-r border-studio-border bg-studio-panel/70 overflow-y-auto p-3 space-y-4 text-xs">
           <nav aria-label="工作室目录" className="space-y-1">
-            <div className="text-[11px] font-semibold text-slate-400 uppercase px-2 mb-1">制作目录</div>
+            <div className="text-[11px] font-semibold text-studio-muted uppercase px-2 mb-1">制作目录</div>
             {navItems.map((item) => {
               const disabled = Boolean(item.needEp && !episodeId);
               const active = page === item.key;
@@ -285,10 +172,11 @@ export function EpisodeStudio() {
                   key={item.key}
                   type="button"
                   data-testid={`nav-${item.key}`}
+                  aria-current={active ? "page" : undefined}
                   disabled={disabled}
                   onClick={() => navigate(item.path)}
                   className={`w-full text-left px-2.5 py-2 rounded transition-colors disabled:opacity-40 ${
-                    active ? "bg-teal-600 text-white font-medium" : "hover:bg-slate-800 text-slate-300"
+                    active ? "bg-teal-600 text-white font-medium" : "hover:bg-studio-elevated text-studio-text"
                   }`}
                 >
                   {item.label}
@@ -296,9 +184,10 @@ export function EpisodeStudio() {
               );
             })}
           </nav>
+          <StudioWorkbenchLinks />
 
-          <div className="border-t border-slate-800 pt-3 space-y-1.5">
-            <div className="text-[11px] font-semibold text-slate-400 px-1">最近剧集 ({history.length})</div>
+          <div className="border-t border-studio-border pt-3 space-y-1.5">
+            <div className="text-[11px] font-semibold text-studio-muted px-1">最近剧集 ({history.length})</div>
             <HistoryBin bin={bin} items={allHistory.map(h=>({id:h.episode_id,title:h.title||h.episode_id}))}
               onRemoved={ids=>{if(ids.includes(parentEpisodeId))setParentEpisodeId("");if(ids.includes(episodeId))navigate("/studio");}}/>
             {history.slice(0, 8).map((h) => (
@@ -309,11 +198,11 @@ export function EpisodeStudio() {
                 className={`w-full text-left p-2 rounded border ${
                   h.episode_id === episodeId
                     ? "border-teal-500 bg-teal-950/40"
-                    : "border-slate-800 bg-slate-900 hover:border-slate-700"
+                    : "border-studio-border bg-studio-panel hover:border-studio-outline"
                 }`}
               >
-                <div className="font-medium truncate text-slate-100">{h.title}</div>
-                <div className="text-[10px] text-slate-400">
+                <div className="font-medium truncate text-studio-text">{h.title}</div>
+                <div className="text-[10px] text-studio-muted">
                   {h.series_id} v{h.pinned_series_version} · 审定 {h.approved_cards} · {h.has_master_video ? "已成片" : "制作中"}
                 </div>
               </button>
@@ -322,14 +211,17 @@ export function EpisodeStudio() {
         </aside>
 
         {/* 中间主区：只显示当前步骤 */}
-        <main className="flex-1 min-w-0 overflow-y-auto p-4 md:p-6">
-          <div className="max-w-5xl mx-auto space-y-5">
+        <main className="flex-1 min-h-0 min-w-0 overflow-y-auto p-4 md:p-6">
+          <div className="max-w-5xl mx-auto space-y-5" aria-busy={loading}>
+            <WorkspaceFeedback busy={loading} message={loading ? "正在读取工作室数据…" : undefined} error={loadError} retry={retry}>
+              <div className="h-2 w-2/3 rounded bg-studio-elevated motion-safe:animate-pulse" />
+            </WorkspaceFeedback>
             {/* 步骤上下文横幅：上一步产物 / 当前状态 / 下一步按钮 / 被阻塞原因 */}
             {page !== "media" && (
-              <section data-testid="step-context-bar" className="rounded-lg border border-slate-800 bg-slate-900/90 p-3 text-xs flex flex-wrap items-center justify-between gap-2">
+              <section data-testid="step-context-bar" className="rounded-lg border border-studio-border bg-studio-panel/90 p-3 text-xs flex flex-wrap items-center justify-between gap-2">
                 <div className="space-y-0.5">
                   <div>
-                    <span className="text-slate-400">上一步产物：</span>
+                    <span className="text-studio-muted">上一步产物：</span>
                     <span>
                       {!ep
                         ? "系列模板与已授权素材库已就绪"
@@ -382,24 +274,24 @@ export function EpisodeStudio() {
                       setParentEpisodeId("");
                       navigate("/studio/create");
                     }}
-                    className="text-left rounded-xl border border-teal-600/60 bg-slate-900 hover:bg-slate-800/90 hover:border-teal-400 transition-colors p-4 space-y-2 cursor-pointer"
+                    className="text-left rounded-xl border border-teal-600/60 bg-studio-panel hover:bg-studio-elevated/90 hover:border-teal-400 transition-colors p-4 space-y-2 cursor-pointer"
                   >
                     <div className="text-xs font-mono text-teal-300">入口 A · Agent 主导拍片</div>
                     <h2 className="text-lg font-semibold text-white flex items-center justify-between">
                       <span>说个故事</span>
                       <span aria-hidden="true" className="text-teal-400">→</span>
                     </h2>
-                    <p className="text-xs text-slate-400">进入新剧创作工作区，输入故事或对白，一页审定定妆照、建模比例、场景画风和角色声音后自动拍片。</p>
+                    <p className="text-xs text-studio-muted">进入新剧创作工作区，输入故事或对白，一页审定定妆照、建模比例、场景画风和角色声音后自动拍片。</p>
                   </button>
                   <button
                     type="button"
                     data-testid="home-media-only-card"
                     onClick={() => navigate("/studio/media")}
-                    className="text-left rounded-xl border border-sky-600/60 bg-slate-900 hover:bg-slate-800/90 hover:border-sky-400 transition-colors p-4 space-y-2 cursor-pointer"
+                    className="text-left rounded-xl border border-sky-600/60 bg-studio-panel hover:bg-studio-elevated/90 hover:border-sky-400 transition-colors p-4 space-y-2 cursor-pointer"
                   >
                     <div className="text-xs font-mono text-sky-300">入口 B · 7类统一素材中心</div>
                     <h2 className="text-lg font-semibold text-white">只找素材或下载 →</h2>
-                    <p className="text-xs text-slate-400">按视频、图片、配乐、小说原文、电影原片、音效、人物定妆分治检索、预览、解析与直下，全程零新建项目。</p>
+                    <p className="text-xs text-studio-muted">按视频、图片、配乐、小说原文、电影原片、音效、人物定妆分治检索、预览、解析与直下，全程零新建项目。</p>
                   </button>
                   <button
                     type="button"
@@ -415,24 +307,24 @@ export function EpisodeStudio() {
                         navigate("/studio/sequel");
                       }
                     }}
-                    className="text-left rounded-xl border border-amber-600/60 bg-slate-900 hover:bg-slate-800/90 hover:border-amber-400 transition-colors p-4 space-y-2 cursor-pointer"
+                    className="text-left rounded-xl border border-amber-600/60 bg-studio-panel hover:bg-studio-elevated/90 hover:border-amber-400 transition-colors p-4 space-y-2 cursor-pointer"
                   >
                     <div className="text-xs font-mono text-amber-300">入口 C · 系列连续剧</div>
                     <h2 className="text-lg font-semibold text-white flex items-center justify-between">
                       <span>续做上集</span>
                       <span aria-hidden="true" className="text-amber-400">→</span>
                     </h2>
-                    <p className="text-xs text-slate-400">进入续集工作区，选择已有剧集作为上集，自动继承锁定角色与声线，仅换新场景与新冲突开拍下一集。</p>
+                    <p className="text-xs text-studio-muted">进入续集工作区，选择已有剧集作为上集，自动继承锁定角色与声线，仅换新场景与新冲突开拍下一集。</p>
                   </button>
                 </section>
 
                 {/* 首页快捷概览：模型永久路由 & 音频默认项 */}
-                <section className="rounded-xl border border-slate-800 bg-slate-900 p-4 text-xs flex flex-wrap items-center justify-between gap-3">
+                <section className="rounded-xl border border-studio-border bg-studio-panel p-4 text-xs flex flex-wrap items-center justify-between gap-3">
                   <div className="space-y-1">
-                    <div className="font-semibold text-slate-200">
+                    <div className="font-semibold text-studio-text">
                       永久生产路由：Qwen 视觉理解 → DeepSeek 导演 (OpenCode) → 分镜 → 生成模型 → 独立质量审查 → 后期合成
                     </div>
-                    <p className="text-slate-400">
+                    <p className="text-studio-muted">
                       默认关闭自动添加 BGM、怪声音效与方言配音（仅在用户主动启用时生效） · GPU 显存空闲自动卸载守护已接入
                     </p>
                   </div>
@@ -456,13 +348,13 @@ export function EpisodeStudio() {
 
                 {/* 系列模板版本管理、对比与回滚（Section 04） */}
                 {activeSeries && (
-                  <section data-testid="series-template-manager" className="rounded-xl border border-slate-800 bg-slate-900 p-5 space-y-3 text-xs">
+                  <section data-testid="series-template-manager" className="rounded-xl border border-studio-border bg-studio-panel p-5 space-y-3 text-xs">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <h3 className="text-sm font-semibold">
                           系列模板治理：{activeSeries.title_zh} · 当前 v{activeSeries.version}
                         </h3>
-                        <p className="text-slate-400">
+                        <p className="text-studio-muted">
                           版本历史：[{(activeSeries.available_versions || [1]).join(", ")}] · 历史剧集固定引用创建时的模板版本 ·
                           已记录偏好 {activeSeries.preferences?.length || 0} 条
                         </p>
@@ -479,7 +371,7 @@ export function EpisodeStudio() {
                                   );
                                 })
                               }
-                              className="px-2.5 py-1 rounded bg-slate-800 border border-slate-700"
+                              className="px-2.5 py-1 rounded bg-studio-elevated border border-studio-outline"
                             >
                               对比 v1 与 v{activeSeries.version}
                             </button>
@@ -516,9 +408,11 @@ export function EpisodeStudio() {
                       </div>
                     </div>
                     {seriesDiff && (
-                      <pre className="rounded bg-slate-950 p-2.5 text-[11px] overflow-x-auto text-sky-300">
-                        {JSON.stringify(seriesDiff, null, 2)}
-                      </pre>
+                      <DiagnosticRows rows={[
+                        ["起始版本", seriesDiff.v_from],
+                        ["比较版本", seriesDiff.v_to],
+                        ["变化字段", Object.keys(seriesDiff.changed_fields || {})],
+                      ]} />
                     )}
                   </section>
                 )}
@@ -533,7 +427,7 @@ export function EpisodeStudio() {
                     <h2 className="text-lg font-semibold text-white">
                       {page === "create" ? "入口 A · 说个故事（全新单集 / 首集创作）" : "入口 C · 续做上集（自动继承锁定角色与声线）"}
                     </h2>
-                    <p className="text-xs text-slate-400">
+                    <p className="text-xs text-studio-muted">
                       {page === "create"
                         ? "输入故事正文或关键对白，系统将按永久路由 Qwen 视觉 → DeepSeek 导演 生成提案并进入四卡审定。"
                         : "从下方历史剧集中选择要延续的上集，新集自动锁定同一系列与角色声线，仅替换场景与冲突。"}
@@ -542,14 +436,14 @@ export function EpisodeStudio() {
                   <button
                     type="button"
                     onClick={() => navigate("/studio")}
-                    className="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-xs"
+                    className="px-3 py-1.5 rounded bg-studio-elevated hover:bg-studio-hover text-xs"
                   >
                     ← 返回工作室首页
                   </button>
                 </div>
 
                 {page === "sequel" && (
-                  <section data-testid="sequel-picker-panel" className="rounded-xl border border-amber-600/50 bg-slate-900 p-4 space-y-3 text-xs">
+                  <section data-testid="sequel-picker-panel" className="rounded-xl border border-amber-600/50 bg-studio-panel p-4 space-y-3 text-xs">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-semibold text-amber-300">选择要续做的上集剧集（点击卡片立即继承角色与声线）：</span>
                       {parentEpisodeId && (
@@ -559,8 +453,8 @@ export function EpisodeStudio() {
                       )}
                     </div>
                     {history.length === 0 ? (
-                      <div className="rounded border border-slate-800 bg-slate-950 p-4 space-y-2">
-                        <p className="text-slate-400">当前尚无已保存的历史剧集可供续拍。</p>
+                      <div className="rounded border border-studio-border bg-studio-bg p-4 space-y-2">
+                        <p className="text-studio-muted">当前尚无已保存的历史剧集可供续拍。</p>
                         <button
                           type="button"
                           onClick={() => navigate("/studio/create")}
@@ -587,11 +481,11 @@ export function EpisodeStudio() {
                               className={`text-left p-3 rounded-lg border transition-colors ${
                                 selected
                                   ? "border-amber-400 bg-amber-950/40 text-white"
-                                  : "border-slate-800 bg-slate-950 hover:border-slate-600 text-slate-200"
+                                  : "border-studio-border bg-studio-bg hover:border-studio-outline text-studio-text"
                               }`}
                             >
                               <div className="font-medium truncate">{h.title}</div>
-                              <div className="text-[11px] text-slate-400 mt-0.5">
+                              <div className="text-[11px] text-studio-muted mt-0.5">
                                 {h.series_id} v{h.pinned_series_version} · 审定 {h.approved_cards} · {h.has_master_video ? "已成片" : "制作中"}
                               </div>
                             </button>
@@ -603,14 +497,14 @@ export function EpisodeStudio() {
                 )}
 
                 {/* 创作表单（入口 A 与入口 C 复用同一验证逻辑与草稿持久状态） */}
-                <section className="rounded-xl border border-slate-800 bg-slate-900 p-5 space-y-3">
+                <section className="rounded-xl border border-studio-border bg-studio-panel p-5 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-base font-semibold">
                       {page === "sequel" && parentEpisodeId
                         ? `编写续集故事（继承自 ${parentEpisodeId}）`
                         : "编写本集故事与参数"}
                     </h3>
-                    <span className="text-[11px] text-slate-400">草稿自动本地暂存，刷新不丢失 · 默认关闭自动 BGM / 怪声音效 / 方言</span>
+                    <span className="text-[11px] text-studio-muted">草稿自动本地暂存，刷新不丢失 · 默认关闭自动 BGM / 怪声音效 / 方言</span>
                   </div>
                   <div className="grid md:grid-cols-3 gap-3 text-xs">
                     <label className="block">
@@ -620,7 +514,7 @@ export function EpisodeStudio() {
                         data-testid="series-select"
                         value={selectedSeriesId}
                         onChange={(e) => setSelectedSeriesId(e.target.value)}
-                        className="mt-1 w-full rounded bg-slate-950 border border-slate-700 px-2.5 py-2"
+                        className="mt-1 w-full rounded bg-studio-bg border border-studio-outline px-2.5 py-2"
                       >
                         {seriesList.map((s) => (
                           <option key={s.series_id} value={s.series_id}>
@@ -636,7 +530,7 @@ export function EpisodeStudio() {
                         data-testid="scene-select"
                         value={sceneOverride}
                         onChange={(e) => setSceneOverride(e.target.value)}
-                        className="mt-1 w-full rounded bg-slate-950 border border-slate-700 px-2.5 py-2"
+                        className="mt-1 w-full rounded bg-studio-bg border border-studio-outline px-2.5 py-2"
                       >
                         <option value="">由剧本自动识别或沿用系列默认场景</option>
                         {Object.entries(activeSeries?.scene_presets || {}).map(([k, v]: any) => (
@@ -654,7 +548,7 @@ export function EpisodeStudio() {
                         value={titleInput}
                         onChange={(e) => setTitleInput(e.target.value)}
                         placeholder="留空由导演根据冲突自动拟题"
-                        className="mt-1 w-full rounded bg-slate-950 border border-slate-700 px-2.5 py-2"
+                        className="mt-1 w-full rounded bg-studio-bg border border-studio-outline px-2.5 py-2"
                       />
                     </label>
                   </div>
@@ -668,7 +562,7 @@ export function EpisodeStudio() {
                       value={storyInput}
                       onChange={(e) => setStoryInput(e.target.value)}
                       placeholder="输入完整冲突故事，例如：深夜下着雨的便利店，虾仁攥着一张纸质取餐单冲到收银台…"
-                      className="mt-1 w-full rounded bg-slate-950 border border-slate-700 p-3 text-sm"
+                      className="mt-1 w-full rounded bg-studio-bg border border-studio-outline p-3 text-sm"
                     />
                   </label>
                   <div className="flex flex-wrap gap-3 items-center">
@@ -696,7 +590,7 @@ export function EpisodeStudio() {
                     <button
                       type="button"
                       onClick={() => navigate("/studio/media")}
-                      className="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs"
+                      className="px-3.5 py-2 rounded-lg bg-studio-elevated hover:bg-studio-hover text-xs"
                     >
                       从统一素材中心导入小说或参考素材
                     </button>
@@ -707,7 +601,7 @@ export function EpisodeStudio() {
 
             {/* PAGE 2: 统一素材中心（7 大素材类型独立业务界面） */}
             {page === "media" && (
-              <AssetCenterV161
+              <Suspense fallback={<WorkspaceFeedback busy message="正在加载素材中心…" />}><AssetCenterV161
                 embeddedEpisodeId={episodeId}
                 initialEntry={pathname.startsWith("/studio/references") ? "references" : undefined}
                 onNavigate={navigate}
@@ -718,7 +612,7 @@ export function EpisodeStudio() {
                   navigate("/studio/create");
                   setBanner(`已将小说「${t}」章节正文导入入口 A 故事创作区`);
                 }}
-              />
+              /></Suspense>
             )}
 
             {/* PAGE 3: 故事 / 角色与风格（四卡审定页 — Section 09） */}
@@ -729,13 +623,13 @@ export function EpisodeStudio() {
                     <div className="font-semibold text-teal-300">Agent 目标复述与预算预览：</div>
                     <p>{agentProposal.goal_summary}</p>
                     <p className="text-amber-200">不可改原文台词：{agentProposal.immutable_verbatim_lines?.join(" / ")}</p>
-                    <p className="text-slate-400">可发挥范围：{agentProposal.creative_latitude}</p>
+                    <p className="text-studio-muted">可发挥范围：{agentProposal.creative_latitude}</p>
                   </section>
                 )}
 
                 <section className="grid md:grid-cols-2 gap-4">
                   {Object.entries(ep.approvals || {}).map(([ckey, card]: any) => (
-                    <article key={ckey} data-testid={`approval-card-${ckey}`} className="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-2.5 text-xs">
+                    <article key={ckey} data-testid={`approval-card-${ckey}`} className="rounded-xl border border-studio-border bg-studio-panel p-4 space-y-2.5 text-xs">
                       <div className="flex items-center justify-between gap-2">
                         <h2 className="text-sm font-semibold text-white">{card.title_zh}</h2>
                         <span
@@ -746,15 +640,15 @@ export function EpisodeStudio() {
                                 ? "bg-rose-500/20 text-rose-300"
                                 : card.status === "invalidated"
                                   ? "bg-amber-500/20 text-amber-300"
-                                  : "bg-slate-800 text-slate-300"
+                                  : "bg-studio-elevated text-studio-text"
                           }`}
                         >
                           {card.status} · v{card.asset_version}
                         </span>
                       </div>
-                      <p className="text-slate-300">{card.summary_zh}</p>
+                      <p className="text-studio-text">{card.summary_zh}</p>
                       {card.preview_urls?.length > 0 && (
-                        <div className="flex gap-2 overflow-x-auto bg-slate-950 p-2 rounded">
+                        <div className="flex gap-2 overflow-x-auto bg-studio-bg p-2 rounded">
                           {card.preview_urls.map((u: string) => (
                             <a key={u} href={u} target="_blank" rel="noreferrer">
                               <img src={u} alt={card.title_zh} className="h-40 object-contain rounded" />
@@ -792,7 +686,7 @@ export function EpisodeStudio() {
                               setBanner(`已单独替换 ${card.title_zh}（仅该卡重新进入待确认，其余已确认卡不受影响）`);
                             });
                           }}
-                          className="flex-1 rounded bg-slate-950 border border-slate-700 px-2 py-1.5"
+                          className="flex-1 rounded bg-studio-bg border border-studio-outline px-2 py-1.5"
                         >
                           <option value="">只换此项配置…</option>
                           {(card.options || []).map((o: any) => (
@@ -824,7 +718,7 @@ export function EpisodeStudio() {
                       </div>
 
                       {/* 系列偏好三动作：本集采用 / 今后沿用 / 拒绝并说明原因 (Section 04) */}
-                      <div className="flex flex-wrap gap-1.5 pt-1 border-t border-slate-800 text-[11px]">
+                      <div className="flex flex-wrap gap-1.5 pt-1 border-t border-studio-border text-[11px]">
                         {(
                           [
                             ["adopt_episode", "本集采用"],
@@ -849,7 +743,7 @@ export function EpisodeStudio() {
                                 setBanner(`已执行系列偏好动作：${pLabel}`);
                               })
                             }
-                            className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300"
+                            className="px-2 py-0.5 rounded bg-studio-elevated hover:bg-studio-hover text-studio-text"
                           >
                             {pLabel}
                           </button>
@@ -860,7 +754,7 @@ export function EpisodeStudio() {
                 </section>
 
                 {/* 审批提交栏 */}
-                <section className="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-3 text-xs">
+                <section className="rounded-xl border border-studio-border bg-studio-panel p-4 space-y-3 text-xs">
                   <div className="flex flex-wrap gap-3 items-center">
                     <label>
                       确认人标识 *
@@ -870,7 +764,7 @@ export function EpisodeStudio() {
                         value={approver}
                         onChange={(e) => setApprover(e.target.value)}
                         placeholder="输入您的名字或测试会话ID"
-                        className="ml-1.5 rounded bg-slate-950 border border-slate-700 px-2.5 py-1.5"
+                        className="ml-1.5 rounded bg-studio-bg border border-studio-outline px-2.5 py-1.5"
                       />
                     </label>
                     <label className="inline-flex items-center gap-1.5">
@@ -896,7 +790,7 @@ export function EpisodeStudio() {
                           setPrefReason(e.target.value);
                         }}
                         placeholder="拒绝某卡时必填原因"
-                        className="ml-1.5 w-48 rounded bg-slate-950 border border-slate-700 px-2 py-1.5"
+                        className="ml-1.5 w-48 rounded bg-studio-bg border border-studio-outline px-2 py-1.5"
                       />
                     </label>
                   </div>
@@ -930,7 +824,7 @@ export function EpisodeStudio() {
                     >
                       一次确认全部四项并自动继续生产 →
                     </button>
-                    <span className="text-slate-400">批准仅针对当前资产哈希版本，生成的是草稿与成片，绝不自动公开发布。</span>
+                    <span className="text-studio-muted">批准仅针对当前资产哈希版本，生成的是草稿与成片，绝不自动公开发布。</span>
                   </div>
                 </section>
               </div>
@@ -973,7 +867,7 @@ export function EpisodeStudio() {
                 </div>
 
                 {lipReport && (
-                  <section data-testid="lipsync-eval-panel" className="rounded-xl border border-sky-700/60 bg-slate-900 p-4 space-y-3 text-xs">
+                  <section data-testid="lipsync-eval-panel" className="rounded-xl border border-sky-700/60 bg-studio-panel p-4 space-y-3 text-xs">
                     <div className="flex flex-wrap justify-between gap-2">
                       <span className="font-semibold text-sky-300">
                         独立成片音画同步报告 · 可评事件: {lipReport.evaluable_event_count} · 中位误差: {lipReport.median_abs_error_frames} 帧 ·
@@ -984,13 +878,13 @@ export function EpisodeStudio() {
                     <img
                       src={`/api/v16/episodes/${ep.episode_id}/media/${lipReport.label}_mouth_waveform_sync.png`}
                       alt="嘴部与波形同步核验图"
-                      className="w-full rounded border border-slate-800"
+                      className="w-full rounded border border-studio-border"
                     />
                   </section>
                 )}
 
                 {(!ep.shots || ep.shots.length === 0) ? (
-                  <div className="rounded-xl border border-slate-800 bg-slate-900 p-8 text-center text-xs text-slate-400">
+                  <div className="rounded-xl border border-studio-border bg-studio-panel p-8 text-center text-xs text-studio-muted">
                     尚未生成分镜。请先在『3. 故事 / 角色与风格』确认四张卡片，确认后将自动生成分镜与口型轨。
                   </div>
                 ) : (
@@ -1005,22 +899,22 @@ export function EpisodeStudio() {
                         bill_amount: sh.prop_states?.main_prop?.bill_amount || "",
                       };
                       return (
-                        <article key={sh.shot_id} data-testid={`shot-card-${sh.shot_id}`} className="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-2.5 text-xs">
+                        <article key={sh.shot_id} data-testid={`shot-card-${sh.shot_id}`} className="rounded-xl border border-studio-border bg-studio-panel p-4 space-y-2.5 text-xs">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="font-semibold text-sm text-amber-300">
                               {sh.shot_id} · {sh.shot_type} · {sh.duration_s}s · 说话人: {sh.speaker_name || sh.speaker_id}
                             </span>
-                            <span className="font-mono text-[11px] text-slate-400">轴线: {sh.axis_180}</span>
+                            <span className="font-mono text-[11px] text-studio-muted">轴线: {sh.axis_180}</span>
                           </div>
 
-                          <div className="grid md:grid-cols-3 gap-2 bg-slate-950 p-2.5 rounded border border-slate-800 text-[11px]">
-                            <div><b className="text-slate-400">上一动作：</b>{sh.prev_action}</div>
+                          <div className="grid md:grid-cols-3 gap-2 bg-studio-bg p-2.5 rounded border border-studio-border text-[11px]">
+                            <div><b className="text-studio-muted">上一动作：</b>{sh.prev_action}</div>
                             <div><b className="text-teal-300">观众此刻必看：</b>{sh.viewer_must_see_now}</div>
                             <div><b className="text-sky-300">下一镜新增信息：</b>{sh.next_new_info}</div>
                           </div>
 
                           {utt && (
-                            <div className="rounded bg-slate-950/80 border border-slate-800 p-2.5 space-y-1.5">
+                            <div className="rounded bg-studio-bg/80 border border-studio-border p-2.5 space-y-1.5">
                               <div className="flex flex-wrap justify-between text-[11px] text-emerald-300">
                                 <span>
                                   干声对齐：{utt.alignment_method} (±{utt.alignment_precision_ms}ms) ·
@@ -1030,7 +924,7 @@ export function EpisodeStudio() {
                               </div>
                               <div className="flex flex-wrap gap-1">
                                 {(utt.visemes || []).slice(0, 18).map((vk: any, vi: number) => (
-                                  <span key={vi} className="px-1.5 py-0.5 rounded bg-slate-800 font-mono text-[10px]">
+                                  <span key={vi} className="px-1.5 py-0.5 rounded bg-studio-elevated font-mono text-[10px]">
                                     {vk.char}:{vk.viseme}(F{vk.start_frame})
                                   </span>
                                 ))}
@@ -1049,13 +943,13 @@ export function EpisodeStudio() {
                               value={editState.dialogue}
                               onChange={(e) => setShotEdits({ ...shotEdits, [sh.shot_id]: { ...editState, dialogue: e.target.value } })}
                               placeholder="修改本镜台词（留空为无台词反应镜）"
-                              className="md:col-span-2 rounded bg-slate-950 border border-slate-700 px-2.5 py-1.5"
+                              className="md:col-span-2 rounded bg-studio-bg border border-studio-outline px-2.5 py-1.5"
                             />
                             <select
                               aria-label={`${sh.shot_id}说话人`}
                               value={editState.speaker_id}
                               onChange={(e) => setShotEdits({ ...shotEdits, [sh.shot_id]: { ...editState, speaker_id: e.target.value } })}
-                              className="rounded bg-slate-950 border border-slate-700 px-2 py-1.5"
+                              className="rounded bg-studio-bg border border-studio-outline px-2 py-1.5"
                             >
                               <option value="NONE">无说话人 (闭嘴反应)</option>
                               {(activeSeries?.characters || []).map((c: any) => (
@@ -1113,13 +1007,13 @@ export function EpisodeStudio() {
                             </div>
                           </div>
 
-                          <details className="text-[11px] text-slate-400">
+                          <details className="text-[11px] text-studio-muted">
                             <summary className="cursor-pointer">展开本镜道具参数与 7 级真实请求溯源 JSON</summary>
                             <div className="flex flex-wrap gap-2 my-2">
                               <select
                                 value={editState.prop_kind}
                                 onChange={(e) => setShotEdits({ ...shotEdits, [sh.shot_id]: { ...editState, prop_kind: e.target.value } })}
-                                className="rounded bg-slate-950 border border-slate-700 px-2 py-1"
+                                className="rounded bg-studio-bg border border-studio-outline px-2 py-1"
                               >
                                 <option value="phone_payment">手机扫码余额界面</option>
                                 <option value="paper_pickup_slip">纸质取餐单 (无手机)</option>
@@ -1128,18 +1022,21 @@ export function EpisodeStudio() {
                                 placeholder="账单金额 (如 68.00)"
                                 value={editState.bill_amount}
                                 onChange={(e) => setShotEdits({ ...shotEdits, [sh.shot_id]: { ...editState, bill_amount: e.target.value } })}
-                                className="rounded bg-slate-950 border border-slate-700 px-2 py-1 w-36"
+                                className="rounded bg-studio-bg border border-studio-outline px-2 py-1 w-36"
                               />
                               <input
                                 placeholder="可用余额 (如 87.60)"
                                 value={editState.balance_amount}
                                 onChange={(e) => setShotEdits({ ...shotEdits, [sh.shot_id]: { ...editState, balance_amount: e.target.value } })}
-                                className="rounded bg-slate-950 border border-slate-700 px-2 py-1 w-36"
+                                className="rounded bg-studio-bg border border-studio-outline px-2 py-1 w-36"
                               />
                             </div>
-                            <pre className="max-h-48 overflow-auto rounded bg-slate-950 p-2 text-[10px]">
-                              {JSON.stringify(sh.trace || {}, null, 2)}
-                            </pre>
+                            <details>
+                              <summary className="cursor-pointer text-studio-muted">高级：镜头诊断记录</summary>
+                              <pre className="max-h-48 overflow-auto rounded border border-studio-border bg-studio-bg p-2 text-[10px]">
+                                {JSON.stringify(sh.trace || {}, null, 2)}
+                              </pre>
+                            </details>
                           </details>
                         </article>
                       );
@@ -1152,7 +1049,7 @@ export function EpisodeStudio() {
             {/* PAGE 5: 时间线 / 导出与草稿 */}
             {page === "timeline" && ep && (
               <div className="space-y-4">
-                <section className="rounded-xl border border-slate-800 bg-slate-900 p-5 space-y-4">
+                <section className="rounded-xl border border-studio-border bg-studio-panel p-5 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h2 className="text-base font-semibold">成片预览、增量合成与下载 ({ep.title})</h2>
                     {ep.master_video_url && (
@@ -1172,11 +1069,11 @@ export function EpisodeStudio() {
                       data-testid="episode-master-video"
                       controls
                       src={`${ep.master_video_url}?v=${ep.optimistic_version}`}
-                      className="max-h-[520px] mx-auto rounded-lg border border-slate-800 bg-slate-950"
+                      className="max-h-[520px] mx-auto rounded-lg border border-studio-border bg-studio-bg"
                     />
                   ) : (
-                    <div className="rounded-xl border border-dashed border-slate-700 bg-slate-950/60 p-10 text-center space-y-3">
-                      <p className="text-sm text-slate-300">当前剧集尚未完成总装导出</p>
+                    <div className="rounded-xl border border-dashed border-studio-outline bg-studio-bg/60 p-10 text-center space-y-3">
+                      <p className="text-sm text-studio-text">当前剧集尚未完成总装导出</p>
                       <button
                         type="button"
                         disabled={busy || !ep.all_approved}
@@ -1194,7 +1091,7 @@ export function EpisodeStudio() {
                   )}
 
                   {/* 换字幕颜色仅重做合成（Section 06 增量重算验证入口） */}
-                  <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-800 text-xs">
+                  <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-studio-border text-xs">
                     <label>
                       字幕主色调
                       <select
@@ -1202,7 +1099,7 @@ export function EpisodeStudio() {
                         data-testid="subtitle-color-select"
                         value={subtitleColor}
                         onChange={(e) => setSubtitleColor(e.target.value)}
-                        className="ml-2 rounded bg-slate-950 border border-slate-700 px-2.5 py-1.5"
+                        className="ml-2 rounded bg-studio-bg border border-studio-outline px-2.5 py-1.5"
                       >
                         <option value="#FFE05C">经典黄金黄 (#FFE05C)</option>
                         <option value="#38BDF8">冰川青蓝 (#38BDF8)</option>
@@ -1231,9 +1128,7 @@ export function EpisodeStudio() {
                   </div>
 
                   {incrementalProof && (
-                    <pre data-testid="incremental-proof-box" className="rounded bg-slate-950 border border-emerald-800/50 p-3 text-[11px] text-emerald-300 overflow-x-auto">
-                      {JSON.stringify(incrementalProof, null, 2)}
-                    </pre>
+                    <IncrementalSummary proof={incrementalProof} />
                   )}
                 </section>
               </div>
@@ -1242,120 +1137,17 @@ export function EpisodeStudio() {
             {/* PAGE 6: 高级工作流 / 任务中心 & 本地补强开关（Sections 05, 06, 10） */}
             {page === "workflow" && (
               <div className="space-y-5">
-                {ep && dagInfo && (
-                  <section data-testid="dag-workflow-panel" className="rounded-xl border border-slate-800 bg-slate-900 p-5 space-y-4 text-xs">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <h2 className="text-base font-semibold">可运行有向节点图 (与 SQLite 任务队列实时双向同步)</h2>
-                        <p className="text-slate-400">
-                          最近运行：{dagInfo.latest_run?.run_id || "尚未运行"} · 状态：
-                          <b className="ml-1 text-teal-300">{dagInfo.latest_run?.status || "idle"}</b> ·
-                          累计缓存命中：{ep.telemetry?.cache_hits || 0} 节点
-                        </p>
-                      </div>
-                      <div className="flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          onClick={() => act(async () => { await v16Req(`episodes/${ep.episode_id}/run`, {}); setBanner("已启动全图增量执行"); })}
-                          className="px-3 py-1.5 rounded bg-teal-600 text-white font-medium"
-                        >
-                          运行全图
-                        </button>
-                        {dagInfo.latest_run && ["running", "queued"].includes(dagInfo.latest_run.status) && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => act(async () => { await v16Req(`runs/${dagInfo.latest_run.run_id}/pause`, {}); await refreshAll(ep.episode_id); })}
-                              className="px-3 py-1.5 rounded bg-amber-600 text-white"
-                            >
-                              暂停于检查点
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => act(async () => { await v16Req(`runs/${dagInfo.latest_run.run_id}/cancel`, {}); await refreshAll(ep.episode_id); })}
-                              className="px-3 py-1.5 rounded bg-rose-700 text-white"
-                            >
-                              取消运行
-                            </button>
-                          </>
-                        )}
-                        {dagInfo.latest_run && ["paused", "failed", "cancelled"].includes(dagInfo.latest_run.status) && (
-                          <button
-                            type="button"
-                            data-testid="dag-resume-btn"
-                            onClick={() => act(async () => { await v16Req(`runs/${dagInfo.latest_run.run_id}/resume`, {}); setBanner("已从断点检查点恢复运行（已完成节点自动跳过）"); })}
-                            className="px-3 py-1.5 rounded bg-emerald-600 text-white font-medium"
-                          >
-                            从断点检查点恢复
-                          </button>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="grid md:grid-cols-2 gap-2.5">
-                      {(dagInfo.nodes || []).map((n: any) => {
-                        const st = dagInfo.latest_run?.node_states?.[n.node_id]?.status || "pending";
-                        const sha = dagInfo.latest_run?.node_states?.[n.node_id]?.artifact_sha256 || "";
-                        return (
-                          <div key={n.node_id} data-testid={`dag-node-${n.node_id}`} className="rounded border border-slate-800 bg-slate-950 p-3 flex items-center justify-between gap-2">
-                            <div className="min-w-0">
-                              <div className="font-medium text-slate-100 truncate">{n.label_zh}</div>
-                              <div className="font-mono text-[10px] text-slate-400 truncate">
-                                ID: {n.node_id} · 依赖: [{(n.depends_on || []).join(", ") || "根"}]
-                                {sha ? ` · SHA:${sha.slice(0, 8)}` : ""}
-                              </div>
-                            </div>
-                            <div className="flex items-center gap-1.5 shrink-0">
-                              <span
-                                className={`px-2 py-0.5 rounded font-mono text-[10px] ${
-                                  st === "cached"
-                                    ? "bg-sky-500/20 text-sky-300"
-                                    : st === "succeeded"
-                                      ? "bg-emerald-500/20 text-emerald-300"
-                                      : st === "failed"
-                                        ? "bg-rose-500/20 text-rose-300"
-                                        : "bg-slate-800 text-slate-400"
-                                }`}
-                              >
-                                {st}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  act(async () => {
-                                    await v16Req(`episodes/${ep.episode_id}/run`, { target_node_id: n.node_id });
-                                    setBanner(`正在局部执行到目标节点 ${n.node_id}…`);
-                                  })
-                                }
-                                className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px]"
-                              >
-                                执行到此
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    {dagInfo.latest_run?.logs?.length > 0 && (
-                      <details open className="rounded bg-slate-950 border border-slate-800 p-2.5">
-                        <summary className="cursor-pointer font-medium text-slate-300">真实节点执行日志与成本台账（已自动脱敏）</summary>
-                        <pre className="mt-2 max-h-48 overflow-auto text-[10px] font-mono text-slate-300">
-                          {JSON.stringify({ telemetry: ep.telemetry, logs: dagInfo.latest_run.logs }, null, 2)}
-                        </pre>
-                      </details>
-                    )}
-                  </section>
-                )}
+                {ep && dagInfo && <EpisodeWorkflowPanel episodeId={ep.episode_id} cacheHits={ep.telemetry?.cache_hits || 0}
+                  dagInfo={dagInfo} busy={busy} act={act} refresh={() => refreshAll(ep.episode_id)} setBanner={setBanner} />}
 
                 {/* Section 05 本地补强模型开关、健康检查、回退与卸载说明 */}
-                <section data-testid="local-enhancers-panel" className="rounded-xl border border-slate-800 bg-slate-900 p-5 space-y-3 text-xs">
+                <section data-testid="local-enhancers-panel" className="rounded-xl border border-studio-border bg-studio-panel p-5 space-y-3 text-xs">
                   <h2 className="text-base font-semibold">本机补强模型矩阵（同机实测胜出项 · 支持开关、健康检查与自动回退）</h2>
                   <div className="grid md:grid-cols-2 gap-3">
                     {enhancers.map((en) => (
-                      <div key={en.enhancer_id} className="rounded border border-slate-800 bg-slate-950 p-3 space-y-1.5">
+                      <div key={en.enhancer_id} className="rounded border border-studio-border bg-studio-bg p-3 space-y-1.5">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-slate-100">{en.label_zh}</span>
+                          <span className="font-semibold text-studio-text">{en.label_zh}</span>
                           <label className="inline-flex items-center gap-1 cursor-pointer">
                             <input
                               type="checkbox"
@@ -1370,7 +1162,7 @@ export function EpisodeStudio() {
                             <span>{en.enabled ? "已启用" : "已回退"}</span>
                           </label>
                         </div>
-                        <div className="text-[11px] text-slate-400">
+                        <div className="text-[11px] text-studio-muted">
                           模型：{en.model_id} · 许可：{en.license_spdx} · 范围：
                           <b className={en.publish_scope === "commercial_publishable" ? "text-emerald-300 ml-1" : "text-amber-300 ml-1"}>
                             {en.publish_scope === "commercial_publishable" ? "可商用发布" : "仅研究试听"}
@@ -1390,10 +1182,10 @@ export function EpisodeStudio() {
 
         {/* 右侧按需展开详情栏（模型路由健康、GPU 空闲显存控制与剧集属性） */}
         {detailOpen && (
-          <aside className="w-76 shrink-0 border-l border-slate-800 bg-slate-900 p-3 overflow-y-auto text-xs space-y-3">
-            <div className="font-semibold text-slate-200">系统健康与 GPU 显存守护</div>
+          <aside className="w-76 shrink-0 border-l border-studio-border bg-studio-panel p-3 overflow-y-auto text-xs space-y-3">
+            <div className="font-semibold text-studio-text">系统健康与 GPU 显存守护</div>
             {systemHealth ? (
-              <div className="rounded bg-slate-950 border border-slate-800 p-2.5 space-y-1.5 text-[11px]">
+              <div className="rounded bg-studio-bg border border-studio-border p-2.5 space-y-1.5 text-[11px]">
                 <div>Qwen 视觉：{systemHealth.services?.qwen_vision_relay?.health?.ok ? "在线" : "未就绪"}</div>
                 <div>DeepSeek 导演：{systemHealth.services?.deepseek_director_gateway?.status}</div>
                 <div>Tela 引擎：{systemHealth.services?.tela_video_engine?.health?.ok ? "在线" : "未就绪"}</div>
@@ -1412,32 +1204,26 @@ export function EpisodeStudio() {
                       setBanner(`GPU 显存释放完成：${r.vram_before_mib} -> ${r.vram_after_mib} MiB`);
                     })
                   }
-                  className="w-full mt-1 px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-teal-300"
+                  className="w-full mt-1 px-2 py-1 rounded bg-studio-elevated hover:bg-studio-hover text-teal-300"
                 >
                   手动释放空闲显存
                 </button>
               </div>
             ) : (
-              <p className="text-slate-400">正在读取本机服务状态…</p>
+              <p className="text-studio-muted" role={healthError ? "alert" : "status"}>{healthError || "正在读取本机服务状态…"}</p>
             )}
-            <div className="font-semibold text-slate-200 pt-2 border-t border-slate-800">项目与资源实时统计</div>
+            <div className="font-semibold text-studio-text pt-2 border-t border-studio-border">项目与资源实时统计</div>
             {ep ? (
-              <pre className="rounded bg-slate-950 p-2 text-[10px] overflow-x-auto text-slate-300">
-                {JSON.stringify(
-                  {
-                    episode_id: ep.episode_id,
-                    version: ep.optimistic_version,
-                    series: `${ep.series_id}@v${ep.pinned_series_version}`,
-                    scene: ep.scene_key,
-                    bound_assets: ep.bound_extracted_assets,
-                    telemetry: ep.telemetry,
-                  },
-                  null,
-                  2,
-                )}
-              </pre>
+              <DiagnosticRows rows={[
+                ["剧集编号", ep.episode_id],
+                ["版本", ep.optimistic_version],
+                ["系列", `${ep.series_id}@v${ep.pinned_series_version}`],
+                ["场景", ep.scene_key],
+                ["镜头渲染请求", ep.telemetry?.shot_render_requests],
+                ["配音请求", ep.telemetry?.tts_requests],
+              ]} />
             ) : (
-              <p className="text-slate-400">选择或新建一集后，此处展示资产绑定哈希、推理次数与缓存命中明细。</p>
+              <p className="text-studio-muted">选择或新建一集后，此处展示资产绑定哈希、推理次数与缓存命中明细。</p>
             )}
           </aside>
         )}

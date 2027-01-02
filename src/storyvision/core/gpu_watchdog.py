@@ -9,7 +9,6 @@
 
 from __future__ import annotations
 
-import fcntl
 import json
 import os
 import subprocess
@@ -19,6 +18,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
+from storyvision.core.file_lock import lock_fd, unlock_fd
 from storyvision.visual_quality.gpu_lock import (
     release_comfy_vram,
     release_tela_vram,
@@ -92,8 +92,8 @@ def is_gpu_lock_held(lock_path: str = DEFAULT_LOCK_PATH) -> bool:
     fd = os.open(str(p), os.O_CREAT | os.O_RDWR, 0o664)
     try:
         try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            fcntl.flock(fd, fcntl.LOCK_UN)
+            lock_fd(fd, blocking=False)
+            unlock_fd(fd)
             return False
         except BlockingIOError:
             return True

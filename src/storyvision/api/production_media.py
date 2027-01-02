@@ -12,6 +12,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException, Request
 
+from storyvision.core.file_lock import lock_fd
 from storyvision.api import studio
 
 router = APIRouter()
@@ -74,7 +75,6 @@ def _probe(path: Path, demux: str, kind: str) -> dict:
 
 @router.post("/api/production/drafts/{draft_id}/media", status_code=201)
 async def upload(draft_id: str, request: Request, role: Role, name: str):
-    import fcntl
     root = _draft(draft_id)
     if request.headers.get("content-type") != "application/octet-stream":
         raise HTTPException(415, "请上传媒体文件")
@@ -87,7 +87,7 @@ async def upload(draft_id: str, request: Request, role: Role, name: str):
     handle = (root / ".draft.lock").open("a")
     try:
         try:
-            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            lock_fd(handle.fileno(), blocking=False)
         except BlockingIOError as exc:
             raise HTTPException(409, "这一草稿正在接收另一个文件") from exc
         if (root / ".submitted").exists():
@@ -129,13 +129,12 @@ async def upload(draft_id: str, request: Request, role: Role, name: str):
 
 
 def import_draft(wd: Path, draft_id: str) -> list[dict]:
-    import fcntl
     if not draft_id:
         return []
     draft = _draft(draft_id)
     with (draft / ".draft.lock").open("a") as lock:
         try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            lock_fd(lock.fileno(), blocking=False)
         except BlockingIOError as exc:
             raise HTTPException(409, "草稿仍在上传") from exc
         stamp = draft / ".submitted"

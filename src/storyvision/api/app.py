@@ -11,7 +11,9 @@
 
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 import json
+import logging
 import os
 from uuid import uuid4
 import re
@@ -25,6 +27,8 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 
+from storyvision import __version__
+from storyvision.api.diagnostics import failure_message, report_error
 from storyvision.core.pipeline.production import ProductionOptions, produce
 from storyvision.core.taskstore import TaskStore
 from storyvision.core.resources import ResourceBusy, ResourceScheduler, host_resources
@@ -32,7 +36,20 @@ from storyvision.core.resources import ResourceBusy, ResourceScheduler, host_res
 STATIC = Path(__file__).parent / "static"
 ARTIFACTS = Path(os.environ.get("STORYVISION_WEB_DIR", "./artifacts/web"))
 
-app = FastAPI(title="StoryVision", version="1.0.0")
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    _start_crawler_guard()
+    try:
+        resume_pending()
+        yield
+    finally:
+        _stop_gpu_watchdog()
+
+
+app = FastAPI(title="StoryVision", version=__version__, lifespan=lifespan)
 
 _jobs: dict[str, dict[str, Any]] = {}
 _lock = threading.Lock()
@@ -61,31 +78,29 @@ def _submit_job(task_id, fn, *args):
         raise
 
 
-@app.on_event("startup")
 def _start_crawler_guard() -> None:
     """Launch the startup anti-crawl policy monitor and GPU idle VRAM watchdog."""
     try:
         from storyvision.adapters.crawlers import guard
 
         guard.start_guard()
-    except Exception:  # noqa: BLE001 - monitoring must never block the web UI
-        pass
+    except Exception as exc:  # noqa: BLE001 - monitoring must never block the web UI
+        report_error(logger, "crawler_guard_start_failed", exc)
     try:
         from storyvision.core.gpu_watchdog import get_gpu_watchdog
 
         get_gpu_watchdog().start()
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as exc:  # noqa: BLE001
+        report_error(logger, "gpu_watchdog_start_failed", exc)
 
 
-@app.on_event("shutdown")
 def _stop_gpu_watchdog() -> None:
     try:
         from storyvision.core.gpu_watchdog import get_gpu_watchdog
 
         get_gpu_watchdog().stop()
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as exc:  # noqa: BLE001
+        report_error(logger, "gpu_watchdog_stop_failed", exc)
 
 
 @app.get("/favicon.ico", include_in_schema=False)
@@ -622,7 +637,7 @@ def task_detail(task_id: str) -> dict:
         if not d.is_dir():
             return []
         return sorted(
-            str(p.relative_to(wd)) for p in d.iterdir()
+            p.relative_to(wd).as_posix() for p in d.iterdir()
             if p.suffix.lower() in exts and p.stat().st_size >= min_bytes
         )
 
@@ -733,7 +748,7 @@ def get_file(task_id: str, rel_path: str):
     shown_exts = {".mp4", ".png", ".jpg", ".webp", ".mp3", ".wav", ".srt", ".ass"}
     if relative.parts and relative.parts[0] == "takes" and target.suffix.lower() not in {".png", ".mp4"}:
         raise HTTPException(404, "产物不存在")
-    if not (str(relative) in material_files or
+    if not (relative.as_posix() in material_files or
             (relative.parts and relative.parts[0] in shown_dirs and target.suffix.lower() in shown_exts)):
         raise HTTPException(404, "产物不存在")
     if not target.is_file():
@@ -742,8 +757,14 @@ def get_file(task_id: str, rel_path: str):
 
 
 @app.exception_handler(Exception)
-def on_error(_req, exc):  # noqa: ANN001
-    return JSONResponse(status_code=500, content={"error": str(exc)[:800]})
+async def on_error(request: Request, exc: Exception):
+    route = getattr(request.scope.get("route"), "path", "<unmatched>")
+    request_id = report_error(logger, "unhandled_request", exc, method=request.method, route=route)
+    message = failure_message(request_id)
+    return JSONResponse(
+        status_code=500, content={"detail": message, "error": message, "request_id": request_id},
+        headers={"X-Request-ID": request_id},
+    )
 
 
 @app.get("/classic", response_class=HTMLResponse)
@@ -797,7 +818,6 @@ def main() -> None:  # pragma: no cover - 入口
 
 from storyvision.api.production import router as production_router, resume_pending  # noqa: E402
 app.include_router(production_router)
-app.on_event("startup")(resume_pending)
 
 try:
     from storyvision.visual_quality.api import router as visual_quality_router  # noqa: E402
@@ -830,10 +850,12 @@ if (_DIST_DIR / "assets").is_dir():
     app.mount("/app/assets", StaticFiles(directory=str(_DIST_DIR / "assets")), name="v114_assets")
 
 
-@app.get("/app", response_class=HTMLResponse)
-@app.get("/app/{subpath:path}", response_class=HTMLResponse)
-def v114_workbench_spa(subpath: str = ""):
-    index_file = _DIST_DIR / "index.html"
-    if not index_file.is_file():
-        raise HTTPException(503, "V11.4 前端尚未构建，请运行 frontend npm run build")
-    return HTMLResponse(index_file.read_text(encoding="utf-8"))
+@app.get("/app", include_in_schema=False)
+@app.get("/app/{subpath:path}", include_in_schema=False)
+def archived_workbench_url(request: Request, subpath: str = ""):
+    from fastapi.responses import RedirectResponse
+
+    target = "/" + subpath if subpath in {"materials", "novel", "production"} else "/studio"
+    if request.url.query:
+        target += "?" + request.url.query
+    return RedirectResponse(target, status_code=307)

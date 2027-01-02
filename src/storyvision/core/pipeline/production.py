@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import json
 import subprocess
-import fcntl
 from contextlib import contextmanager
 from urllib.parse import urlsplit
 import time
@@ -17,6 +16,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
+from storyvision.core.file_lock import lock_fd
 from storyvision.core.acceptance import delivery_gate
 from storyvision.core.acceptance.quality import run_full_qc
 from storyvision.core.audio import AudioDirector, ShotTiming, write_report as write_mix_report
@@ -369,7 +369,7 @@ def job_lock(workdir: Path):
     workdir.mkdir(parents=True, exist_ok=True)
     with (workdir / ".production.lock").open("a") as lock:
         try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            lock_fd(lock.fileno(), blocking=False)
         except BlockingIOError as exc:
             raise RuntimeError("该制作目录已有任务运行，请等待完成。") from exc
         yield

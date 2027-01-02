@@ -11,7 +11,6 @@
 
 from __future__ import annotations
 
-import fcntl
 import json
 import subprocess
 from pathlib import Path
@@ -20,6 +19,7 @@ from typing import Any
 import cv2
 import numpy as np
 
+from storyvision.core.file_lock import lock_fd, unlock_fd
 from storyvision.core.backends.base import RenderRequest
 from storyvision.core.backends.image_base import ImageRequest
 from storyvision.core.shot_manager.shot import ShotCard
@@ -325,8 +325,8 @@ def render_cgi_shot_with_unified_clock(
         img_prompt, vid_prompt = prefix + img_prompt, prefix + vid_prompt
 
     LOCK_PATH.parent.mkdir(parents=True, exist_ok=True)
-    with open(LOCK_PATH, "w") as lf:
-        fcntl.flock(lf.fileno(), fcntl.LOCK_EX)
+    with open(LOCK_PATH, "a+b") as lf:
+        lock_fd(lf.fileno())
         try:
             # Stage A: 9:16 空间比例锚定首帧
             img_backend = TelaImageBackend(checkpoint=REF2VA_CHECKPOINT)
@@ -401,7 +401,7 @@ def render_cgi_shot_with_unified_clock(
                 if vid_res.error or not vid_res.output:
                     raise RuntimeError(f"{sid} CGI 视频生成失败: {vid_res.error}")
         finally:
-            fcntl.flock(lf.fileno(), fcntl.LOCK_UN)
+            unlock_fd(lf.fileno())
 
     raw_native_mp4 = Path(vid_res.output)
     aligned_1080_mp4 = out_dir / f"{sid}_v16_aligned_1080x1920.mp4"

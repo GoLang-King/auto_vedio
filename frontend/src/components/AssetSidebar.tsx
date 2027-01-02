@@ -54,7 +54,7 @@ export const AssetSidebar: React.FC<Props> = () => {
     [target, setTarget] = useState("project");
   const [musicLibrary, setMusicLibrary] = useState<Card[]>([]);
   const [preview, setPreview] = useState<Card | null>(null),
-    [attempts, setAttempts] = useState("");
+    [attempts, setAttempts] = useState<Card[]>([]);
   const [refs, setRefs] = useState<Card[]>([]),
     [dimensions, setDimensions] = useState(["color", "rhythm"]),
     [report, setReport] = useState<Card | null>(null),
@@ -89,7 +89,7 @@ export const AssetSidebar: React.FC<Props> = () => {
     setItems([]);
     setPreview(null);
     setError("");
-    setAttempts("");
+    setAttempts([]);
     setSearching(false);
     return () => {
       seq.current++;
@@ -138,7 +138,7 @@ export const AssetSidebar: React.FC<Props> = () => {
     setSearching(true);
     setError("");
     setItems([]);
-    setAttempts("");
+    setAttempts([]);
     try {
       let data: Card = {};
       let found: Card[] = [];
@@ -160,7 +160,8 @@ export const AssetSidebar: React.FC<Props> = () => {
       }
       if (ticket !== seq.current) return;
       setItems(found);
-      setAttempts(JSON.stringify(data.providers || data.attempts || [], null, 2));
+      const reports = data.providers || data.attempts;
+      setAttempts(Array.isArray(reports) ? reports : []);
       setError(
         data.notice ||
           (data.warnings || []).join("；") ||
@@ -256,7 +257,9 @@ export const AssetSidebar: React.FC<Props> = () => {
           dl = await req<Card>(`/api/v16/downloads/${dl.download_id}`);
         }
         if (dl.status !== "completed") throw new Error(dl.error || "平台视频下载未完成");
-        const blob = await fetch(`/api/v16/downloads/${dl.download_id}/file`).then((r) => r.blob());
+        const response = await fetch(`/api/v16/downloads/${encodeURIComponent(dl.download_id)}/file`);
+        if (!response.ok) throw new HttpError(response.status, `下载文件失败（HTTP ${response.status}），请重试。`);
+        const blob = await response.blob();
         const a = await req<Asset>(`${base(pid)}/upload?kind=video&name=${encodeURIComponent(dl.filename || "clip.mp4")}`, {
           method: "POST",
           headers: { "Content-Type": "application/octet-stream" },
@@ -313,7 +316,9 @@ export const AssetSidebar: React.FC<Props> = () => {
 
   const upload = async (file: File) =>
     guarded(async (pid) => {
-      const k = file.type.startsWith("audio/") ? "music" : file.type.startsWith("video/") ? "video" : "image";
+      const suffix = file.name.split(".").pop()?.toLowerCase() || "";
+      const k = file.type.startsWith("audio/") || ["wav", "mp3", "m4a", "ogg", "flac", "aac"].includes(suffix) ? "music"
+        : file.type.startsWith("video/") || ["mp4", "mov", "webm"].includes(suffix) ? "video" : "image";
       const a = await req<Asset>(`${base(pid)}/upload?kind=${k}&name=${encodeURIComponent(file.name)}`, {
         method: "POST",
         headers: { "Content-Type": "application/octet-stream" },
@@ -368,7 +373,7 @@ export const AssetSidebar: React.FC<Props> = () => {
     s.setField("projectTitle", title);
     if (s.activeWorkbench === "materials") s.setField("materialTopic", title);
     setError("");
-    s.setField("statusBanner", timeline ? `已打开 ${id}（StoryVision V16.0 兼容恢复）` : `已打开 ${id} · 尚无时间轴，可继续采用素材`);
+    s.setField("statusBanner", timeline ? `已打开 ${id}（兼容恢复）` : `已打开 ${id} · 尚无时间轴，可继续采用素材`);
   };
 
   return (
@@ -562,10 +567,15 @@ export const AssetSidebar: React.FC<Props> = () => {
               )}
             </div>
           )}
-          {attempts && (
+          {attempts.length > 0 && (
             <details className="text-xs">
               <summary>各来源查询记录</summary>
-              <pre className="whitespace-pre-wrap text-[10px]">{attempts}</pre>
+              <ul className="space-y-1 p-1">
+                {attempts.map((attempt, i) => <li key={`${attempt.provider || attempt.provider_id}-${i}`}>
+                  {attempt.label_zh || attempt.provider || attempt.provider_id || "来源"} ·
+                  {" "}{attempt.status || "状态未返回"}{typeof attempt.count === "number" ? ` · ${attempt.count} 条` : ""}
+                </li>)}
+              </ul>
             </details>
           )}
           {preview && (

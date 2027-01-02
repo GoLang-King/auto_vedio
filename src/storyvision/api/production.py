@@ -15,6 +15,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
+from storyvision.core.file_lock import lock_fd
 from storyvision.api import production_media, studio
 from storyvision.core.director.routes import ROUTES
 
@@ -199,11 +200,10 @@ def _execute(wd: Path) -> None:
 
 
 def _leased(wd: Path) -> None:
-    import fcntl
     try:
         with (wd / ".production-controller.lock").open("a") as fh:
             try:
-                fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                lock_fd(fh.fileno(), blocking=False)
             except BlockingIOError:
                 return
             _execute(wd)

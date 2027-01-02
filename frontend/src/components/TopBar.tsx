@@ -1,3 +1,5 @@
+import { navigateApp, workbenchPath } from "../studioRoutes";
+import { releaseLabel } from "../version";
 import React from "react";
 import {
   Clapperboard,
@@ -57,18 +59,15 @@ export const TopBar: React.FC<TopBarProps> = ({
           <Clapperboard className="w-4 h-4 text-studio-accent shrink-0" />
           <span>StoryVision</span>
           <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-studio-elevated border border-studio-border text-studio-amber">
-            V16.1
+            {releaseLabel}
           </span>
           <button
             type="button"
             data-testid="switch-to-studio-btn"
-            onClick={() => {
-              window.history.pushState(null, "", "/studio");
-              window.dispatchEvent(new Event("sv:navigate"));
-            }}
+            onClick={() => navigateApp("/studio")}
             className="text-[11px] px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25"
           >
-            切换分页工作室
+            返回工作室首页
           </button>
         </div>
 
@@ -82,16 +81,11 @@ export const TopBar: React.FC<TopBarProps> = ({
               <button
                 key={tab.id}
                 type="button"
+                aria-current={active ? "page" : undefined}
                 data-testid={`tab-${tab.id}`}
                 onClick={() => {
                   setActiveWorkbench(tab.id);
-                  const path =
-                    tab.id === "novel"
-                      ? "/novel"
-                      : tab.id === "materials"
-                        ? "/materials"
-                        : "/production";
-                  window.history.replaceState(null, "", path);
+                  navigateApp(workbenchPath(tab.id));
                 }}
                 className={`flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
                   active
